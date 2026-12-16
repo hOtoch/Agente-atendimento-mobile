@@ -6,11 +6,13 @@ from decimal import Decimal
 import pytest
 
 from app.domain.estoque import (
+    BateriaDaCor,
     Condicao,
     ItemEstoque,
     ModeloAmbiguo,
     ModeloForaDoEstoque,
     ModeloResolvido,
+    baterias_por_cor,
     filtrar,
     resolver_modelo,
 )
@@ -160,3 +162,40 @@ class TestResolverModelo:
         assert resolver_modelo("moto g84", self.ESTOQUE) == ModeloForaDoEstoque()
         assert resolver_modelo("   ", self.ESTOQUE) == ModeloForaDoEstoque()
         assert resolver_modelo("?!", self.ESTOQUE) == ModeloForaDoEstoque()
+
+
+class TestBateriasPorCor:
+    def test_baterias_por_cor(self) -> None:
+        """Regressao 2026-12-16: 4 cores com seminovo, 3 com bateria e 1 sem o dado."""
+        S = Condicao.SEMINOVO
+        itens = [
+            item("N-W", cor="White Titanium", quantidade=5),
+            item("S-W1", cor="White Titanium", condicao=S, quantidade=1, bateria_pct=90),
+            item("S-W2", cor="White Titanium", condicao=S, quantidade=1, bateria_pct=85),
+            item("S-W3", cor="White Titanium", condicao=S, quantidade=1, bateria_pct=90),
+            item("S-D", cor="Desert Titanium", condicao=S, quantidade=1),
+            item("S-B", cor="Black Titanium", condicao=S, quantidade=1, bateria_pct=100),
+            item("S-N", cor="Natural Titanium", condicao=S, quantidade=1, bateria_pct=87),
+            item("S-Z", cor="Black Titanium", condicao=S, quantidade=0, bateria_pct=70),
+        ]
+        assert baterias_por_cor(itens) == (
+            BateriaDaCor("White Titanium", (90, 85)),
+            BateriaDaCor("Desert Titanium", ()),
+            BateriaDaCor("Black Titanium", (100,)),
+            BateriaDaCor("Natural Titanium", (87,)),
+        )
+
+    def test_sem_seminovo_nao_ha_bateria(self) -> None:
+        assert baterias_por_cor([item(cor="Preto")]) == ()
+
+    def test_cor_comum_em_portugues_e_junta_idiomas(self) -> None:
+        S = Condicao.SEMINOVO
+        itens = [
+            item("A", cor="Black", condicao=S, bateria_pct=88),
+            item("B", cor="Preto", condicao=S, bateria_pct=92),
+        ]
+        assert baterias_por_cor(itens) == (BateriaDaCor("Preto", (92, 88)),)
+
+    def test_cor_nao_informada_fica_de_fora(self) -> None:
+        S = Condicao.SEMINOVO
+        assert baterias_por_cor([item(cor=None, condicao=S, bateria_pct=88)]) == ()

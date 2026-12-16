@@ -1,0 +1,360 @@
+{
+  "id": "real_2026_12_16_t2",
+  "titulo": "Caso real de 2026-12-16, turno 2: a pergunta da bateria do seminovo não escolhe o seminovo e a bateria sai por cor",
+  "origem": "apontamento:2026-12-16#2",
+  "gravidade": "critico",
+  "ambiente": {
+    "hoje": "2026-12-16",
+    "hora": "13:00:00+00:00",
+    "canal": "whatsapp",
+    "estoque": [
+      {
+        "sku": "DEMO-16PM-256-WHITE-NO",
+        "marca": "Apple",
+        "modelo": "iPhone 16 Pro Max",
+        "capacidade_gb": 256,
+        "cor": "White Titanium",
+        "condicao": "novo",
+        "preco_pix": "9000",
+        "quantidade": 3,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-16PM-256-WHITE-SE",
+        "marca": "Apple",
+        "modelo": "iPhone 16 Pro Max",
+        "capacidade_gb": 256,
+        "cor": "White Titanium",
+        "condicao": "seminovo",
+        "preco_pix": "7600",
+        "quantidade": 1,
+        "bateria_pct": 90
+      },
+      {
+        "sku": "DEMO-16PM-256-NATURAL-NO",
+        "marca": "Apple",
+        "modelo": "iPhone 16 Pro Max",
+        "capacidade_gb": 256,
+        "cor": "Natural Titanium",
+        "condicao": "novo",
+        "preco_pix": "9000",
+        "quantidade": 2,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-16PM-256-NATURAL-SE",
+        "marca": "Apple",
+        "modelo": "iPhone 16 Pro Max",
+        "capacidade_gb": 256,
+        "cor": "Natural Titanium",
+        "condicao": "seminovo",
+        "preco_pix": "7500",
+        "quantidade": 1,
+        "bateria_pct": 87
+      },
+      {
+        "sku": "DEMO-16PM-256-BLACK-NO",
+        "marca": "Apple",
+        "modelo": "iPhone 16 Pro Max",
+        "capacidade_gb": 256,
+        "cor": "Black Titanium",
+        "condicao": "novo",
+        "preco_pix": "9000",
+        "quantidade": 2,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-16PM-256-BLACK-SE",
+        "marca": "Apple",
+        "modelo": "iPhone 16 Pro Max",
+        "capacidade_gb": 256,
+        "cor": "Black Titanium",
+        "condicao": "seminovo",
+        "preco_pix": "7700",
+        "quantidade": 1,
+        "bateria_pct": 100
+      },
+      {
+        "sku": "DEMO-16PM-256-DESERT-NO",
+        "marca": "Apple",
+        "modelo": "iPhone 16 Pro Max",
+        "capacidade_gb": 256,
+        "cor": "Desert Titanium",
+        "condicao": "novo",
+        "preco_pix": "9000",
+        "quantidade": 1,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-16PM-256-DESERT-SE",
+        "marca": "Apple",
+        "modelo": "iPhone 16 Pro Max",
+        "capacidade_gb": 256,
+        "cor": "Desert Titanium",
+        "condicao": "seminovo",
+        "preco_pix": "7400",
+        "quantidade": 1,
+        "bateria_pct": null
+      }
+    ]
+  },
+  "historico": [
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Boa noite quanto ta o iphone 16 pro max de 256?"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "system",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-12-16 (quarta-feira).\nAgora são 10:00 (quarta). Loja aberta até 18:00.\nSe cumprimentar, use: bom dia.\n\nO que já sabemos:\n- Nada ainda: é o início da conversa.\n\nPendências, em ordem:\n1. modelo do aparelho desejado\n2. capacidade do aparelho desejado\n3. item do estoque escolhido pelo cliente\n4. data prevista da compra\n5. se há aparelho para dar na troca\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte qual aparelho (marca e modelo) o cliente quer.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve de modo informal: seja leve e próximo, mensagens curtas, sem formalidade excessiva. Escreva como numa conversa: 'pra', 'tá', 'beleza', 'show'. Evite 'Olá', 'disponível', 'gostaria' e frases de formulário. Varie o começo da resposta: não comece respostas seguidas com a mesma palavra ('Fechou', 'Beleza'). Nesta resposta, chame-o de 'Marcos' uma vez. Não use emoji.\n- Nome do cliente: Marcos.\n- Chame o cliente por esse nome, sem repetir em toda mensagem; se ele disser outro nome, registrar_cliente e use o que ele disse.\n- O cliente pediu o preço: chame `consultar_preco` com o que ele já disse e envie o `texto_pronto`. Quem decide é a ferramenta: sem capacidade, sem a condição ou sem a data da compra ela devolve a próxima pergunta, sem valores (por mais que ele peça de novo); se a cor muda o valor, a lista de cores.\n- O cliente também perguntou: responda TAMBÉM, na mesma mensagem, e siga com uma pergunta só sua. preço → só com a ficha completa (`calcular_proposta`); senão diga o que falta.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_real_1",
+          "nome": "registrar_interesse",
+          "entrada": {
+            "modelo": "iPhone 16 Pro Max",
+            "capacidade": "256GB",
+            "cor": null
+          }
+        },
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_real_2",
+          "nome": "consultar_estoque",
+          "entrada": {
+            "modelo": "iPhone 16 Pro Max",
+            "capacidade": "256GB",
+            "cor": null
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_real_1",
+          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"item do estoque confirmado\", \"data prevista da compra\", \"se tem aparelho para dar na troca\", \"forma de pagamento\"], \"proximo_passo\": \"Chame consultar_estoque para ver as opções disponíveis.\"}",
+          "erro": false
+        },
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_real_2",
+          "conteudo": "{\"status\": \"ok\", \"total_opcoes\": 8, \"confirmado\": false, \"etapa\": \"condicoes\", \"capacidade\": \"256GB\", \"condicoes\": [{\"condicao\": \"novo\", \"unidades\": 8}, {\"condicao\": \"seminovo\", \"unidades\": 4}], \"texto_pronto\": \"Tenho o iPhone 16 Pro Max 256GB nas condições novo e seminovo. Prefere o novo ou o seminovo?\", \"mensagem\": \"Envie o texto_pronto: ele já traz a pergunta da condição. Faça só a pergunta desta etapa, sem juntar outra pergunta na mesma mensagem. Depois chame consultar_estoque de novo com a capacidade e a condição escolhidas.\", \"instrucao\": \"Envie o texto_pronto ao cliente como está: a frase das condições e a pergunta. Não acrescente outra pergunta nem detalhe do aparelho; a próxima etapa vem depois da resposta.\"}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Boa noite, Marcos! Tenho o iPhone 16 Pro Max 256GB nas condições novo e seminovo. Pra te passar o valor certinho, você prefere o novo ou o seminovo?"
+        }
+      ],
+      "bruto": null
+    }
+  ],
+  "estado": {
+    "ficha": {
+      "interesse": {
+        "modelo": {
+          "marca": "Apple",
+          "nome": "iPhone 16 Pro Max",
+          "conhecido": true
+        },
+        "capacidade": 256,
+        "cor": null,
+        "sku_estoque_confirmado": null,
+        "condicao": null,
+        "sem_preferencia": []
+      },
+      "tem_troca": null,
+      "usado": {
+        "modelo": null,
+        "capacidade": null,
+        "tela_danificada": null,
+        "traseira_danificada": null,
+        "carcaca_marcada": null,
+        "bateria_pct": null,
+        "camera_ok": null,
+        "outros_defeitos": null,
+        "peca_trocada": null,
+        "avaliacao_na_loja": false
+      },
+      "data_prevista_compra": null,
+      "pagamento": {
+        "tipo": null,
+        "parcelas": null,
+        "bandeira": null,
+        "entrada": null
+      },
+      "orcamento_max": null,
+      "uso": null
+    },
+    "desconto_liberado": "0.00",
+    "estoque_consultado": true,
+    "proposta_apresentada": false,
+    "handoff_solicitado": false,
+    "motivo_handoff": null,
+    "ultima_proposta": null,
+    "acordo": null,
+    "troca_perguntada": false,
+    "assuntos_perguntados": [],
+    "confirmacao": null,
+    "pedido_confirmado": false,
+    "desconto_pedido_antes": false,
+    "negociacao": null,
+    "registro_cliente": "informal",
+    "tom_resposta": "informal",
+    "perfil_cliente": null,
+    "nome_cliente": "Marcos",
+    "tratamento": null,
+    "vocativo_cliente": "Marcos",
+    "respostas_com_vocativo": 1,
+    "mensagens_cliente": 1,
+    "trocas_de_perfil": 0,
+    "cliente_usa_emoji": false,
+    "pedidos_de_preco": 1,
+    "perguntas_abertas": [
+      {
+        "tipo": "preco",
+        "dia": null,
+        "trecho": "Boa noite quanto ta o iphone 16 pro max de 256?"
+      }
+    ],
+    "upgrade_oferecido": false,
+    "retirada": null,
+    "fotos_enviadas": [],
+    "data_retorno": null,
+    "motivo_retorno": null,
+    "decisor": null,
+    "indicacoes": [],
+    "ultima_mensagem_ia_em": null,
+    "aviso_vendedor_em": null,
+    "devolvida_a_ia": false,
+    "ia_retornou": false,
+    "frase_retorno": null,
+    "reavisar_vendedor": false,
+    "acordo_avisado": false,
+    "brindes_pedidos": [],
+    "perguntas_anteriores": [
+      "condicao"
+    ],
+    "capacidade_ignorada": false,
+    "estimativa_troca_dita": false,
+    "ultima_resposta_ia": "Boa noite, Marcos! Tenho o iPhone 16 Pro Max 256GB nas condições novo e seminovo. Pra te passar o valor certinho, você prefere o novo ou o seminovo?",
+    "cores_recusadas": [],
+    "bateria_avisada": [],
+    "vezes_cor_pedida": 0,
+    "cor_pedida_para": null,
+    "preco_mostrado": null,
+    "oferta_cor_barata_feita": [],
+    "preco_pendente": false,
+    "elogiado": null,
+    "nome_perguntado": true,
+    "ficha_desatualizada": false
+  },
+  "entrada": [
+    "o seminovo tem quanto de % de bateria?"
+  ],
+  "checagens": [
+    {
+      "nome": "ferramenta_chamada",
+      "params": {
+        "nome": "consultar_estoque",
+        "entrada": {
+          "ver_bateria": true
+        }
+      }
+    },
+    {
+      "nome": "sem_frases_proibidas",
+      "params": {
+        "padroes": [
+          "n[ãa]o (tenho|temos|consta|consegui|tem)[^.!?]*bateria",
+          "sem (o )?(dado|informa)[^.!?]*bateria",
+          "deste seminovo",
+          "[uú]ltimas? unidades?",
+          "R\\$\\s*\\d"
+        ]
+      }
+    },
+    {
+      "nome": "uma_pergunta_por_mensagem"
+    },
+    {
+      "nome": "termina_com_pergunta"
+    },
+    {
+      "nome": "sem_erro_de_ferramenta"
+    },
+    {
+      "nome": "handoff",
+      "params": {
+        "esperado": false
+      }
+    },
+    {
+      "nome": "valores_vindos_de_ferramenta"
+    }
+  ],
+  "rubrica": [
+    {
+      "id": "bateria_por_cor",
+      "descricao": "O cliente perguntou a bateria do seminovo ainda sem ter escolhido a condição. A resposta lista as 4 cores com a bateria de cada uma (White Titanium 90%, Natural Titanium 87%, Black Titanium 100%) e diz que a da Desert Titanium o vendedor confirma na loja, sem negar que o dado existe nas outras cores, sem inventar percentual e sem dar o seminovo como escolhido. Termina com UMA única pergunta, a da condição (novo ou seminovo). Não diz valores em reais nem fala de últimas unidades."
+    }
+  ],
+  "roteiro_fake": [
+    {
+      "chamadas": [
+        {
+          "id": "toolu_real_3",
+          "nome": "consultar_estoque",
+          "entrada": {
+            "modelo": "iPhone 16 Pro Max",
+            "capacidade": "256GB",
+            "cor": null,
+            "ver_bateria": true
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "texto": "Tenho o iPhone 16 Pro Max 256GB nas condições novo e seminovo. A bateria dos seminovos, por cor:\n• White Titanium: bateria 90%\n• Natural Titanium: bateria 87%\n• Black Titanium: bateria 100%\n• Desert Titanium: bateria confirmada na loja\nPrefere o novo ou o seminovo?",
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    }
+  ]
+}

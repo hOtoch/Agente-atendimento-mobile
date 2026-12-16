@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 
+from app.domain.estoque import Condicao
 from app.domain.evidencia import Assunto, afirma_troca, fala_cita
 from app.domain.preco_aparelho import pede_preco
 from app.domain.preferencia import CampoPreferencia
@@ -141,6 +142,48 @@ def _assuntos_da_frase(frase: str) -> list[AssuntoPergunta]:
     return [a for a in AssuntoPergunta if a in achados]
 
 
+_VERBO_DE_ESCOLHA = re.compile(
+    r"\b(quero|queria|prefiro|pode ser|vou (de|no|na|com|levar|querer)|fico com|ficar com|"
+    r"levo|vou levar|manda|fecha|bora)\b"
+)
+_PALAVRA_DE_PERGUNTA = re.compile(
+    r"\b(quanto|quantos|quanta|quantas|qual|quais|como|onde|quando|tem|temos|tinha|existe|"
+    r"porque|por que|o que)\b|%"
+)
+_NEGACAO = frozenset({"nao", "nunca", "nem", "sem", "nada"})
+_PALAVRAS_DA_CONDICAO: dict[Condicao, re.Pattern[str]] = {
+    Condicao.NOVO: re.compile(r"\b(novo|nova|novos|lacrad[oa]s?)\b"),
+    Condicao.SEMINOVO: re.compile(r"\b(seminov\w*|usad[oa]s?)\b"),
+}
+
+
+def _e_pergunta(normal: str) -> bool:
+    """Pergunta, nao escolha: termina em '?' ou tem palavra de pergunta, sem verbo de escolha."""
+    if _VERBO_DE_ESCOLHA.search(normal):
+        return False
+    return "?" in normal or _PALAVRA_DE_PERGUNTA.search(normal) is not None
+
+
+def _citada_sem_negar(normal: str, palavras: re.Pattern[str]) -> bool:
+    """A condicao aparece na fala sem um "nao"/"nada de" nas 3 palavras antes dela."""
+    for achado in palavras.finditer(normal):
+        antes = re.findall(r"[a-z]+", normal[: achado.start()])[-3:]
+        if not _NEGACAO.intersection(antes):
+            return True
+    return False
+
+
+def escolheu_condicao(fala: str, condicao: Condicao) -> bool:
+    """O cliente ESCOLHEU a condicao ("quero o seminovo", "vou de novo", "seminovo"); pergunta
+    sobre ela ("o seminovo tem quanto de bateria?") nao e escolha. Na duvida, False: a IA repete
+    a pergunta da condicao, o que custa uma mensagem; assumir uma escolha que o cliente nao fez
+    custaria mais (regressao de 2026-12-16)."""
+    normal = _normalizar(fala)
+    if not _citada_sem_negar(normal, _PALAVRAS_DA_CONDICAO[condicao]):
+        return False
+    return not _e_pergunta(normal)
+
+
 def cita_cor(fala: str) -> bool:
     """A fala traz o nome de uma cor ("quero o azul"); "sim" ou "tanto faz a cor" nao."""
     return re.search(_NOME_DE_COR, _normalizar(fala)) is not None
@@ -153,7 +196,8 @@ def _respondeu_uma(assunto: AssuntoPergunta, fala: str) -> bool:
     if assunto is AssuntoPergunta.CAPACIDADE:
         return _CAPACIDADE.search(normal) is not None
     if assunto is AssuntoPergunta.CONDICAO:
-        return _CONDICAO.search(normal) is not None
+        # "o seminovo tem quanto de bateria?" cita a condicao mas nao a escolhe
+        return _CONDICAO.search(normal) is not None and not _e_pergunta(normal)
     if assunto is AssuntoPergunta.COR:
         return _COR.search(normal) is not None
     if assunto is AssuntoPergunta.ORCAMENTO:

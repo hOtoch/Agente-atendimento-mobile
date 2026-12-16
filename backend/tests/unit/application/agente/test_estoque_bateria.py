@@ -248,16 +248,34 @@ async def test_seminovo_unico_mostra_bateria_sem_o_cliente_escolher() -> None:
 
 async def test_ver_bateria() -> None:
     """O cliente perguntou da bateria sem ter escolhido a condicao: a consulta traz a bateria dos
-    seminovos e o aviso dos sem dado (uma vez)."""
+    seminovos por cor (spec 050: antes saia anonima). Uma cor com o dado: sem aviso."""
     amb = await criar_ambiente(ITENS_15)
     entrada = {**_consulta("iPhone 15", None, condicao=None), "ver_bateria": True}
     r = await _consultar(amb, entrada)
     assert r.conteudo["etapa"] == "condicoes"
-    assert r.conteudo["baterias_seminovos"] == [96, 92, 85, None]
+    assert r.conteudo["baterias_por_cor"] == [{"cor": "Preto", "baterias": [96, 92, 85]}]
+    assert "baterias_seminovos" not in r.conteudo
+    assert "• Preto: bateria 96% ou 92% ou 85%" in r.conteudo["texto_pronto"]
+    assert "instrucao_bateria" not in r.conteudo
+    assert r.estado.bateria_avisada == ()
+
+
+async def test_ver_bateria_sem_nenhum_dado_avisa_uma_vez() -> None:
+    amb = await criar_ambiente(
+        [
+            item("N14", "iPhone 14", 128, "Preto", 4000),
+            item("S14-X", "iPhone 14", 128, "Preto", 2900, condicao=Condicao.SEMINOVO),
+        ]
+    )
+    entrada = {**_consulta("iPhone 14", None, condicao=None), "ver_bateria": True}
+    r = await _consultar(amb, entrada)
+    assert r.conteudo["baterias_por_cor"] == [{"cor": "Preto", "baterias": []}]
+    assert "• Preto: bateria confirmada na loja" in r.conteudo["texto_pronto"]
     assert "instrucao_bateria" in r.conteudo
-    assert r.estado.bateria_avisada == ("S15-XX",)
+    assert r.estado.bateria_avisada == ("S14-X",)
     de_novo = await amb.rodar("consultar_estoque", entrada, r.estado)
     assert "instrucao_bateria" not in de_novo.conteudo
+    assert "confirmada na loja" in de_novo.conteudo["texto_pronto"]
 
 
 async def test_ver_bateria_com_a_condicao_dita_mostra_nas_opcoes() -> None:

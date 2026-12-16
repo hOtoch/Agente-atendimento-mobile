@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import pytest
 
+from app.domain.estoque import Condicao
 from app.domain.preferencia import CampoPreferencia
 from app.domain.repeticao import (
     CAMPO_DO_ASSUNTO,
     AssuntoPergunta,
     assuntos_da_resposta,
     cita_cor,
+    escolheu_condicao,
     frases_repetidas,
     ignoradas,
     padrao,
@@ -114,6 +116,20 @@ def test_passa_a_visao_nao_responde_nada(assunto: A) -> None:
 )
 def test_fala_com_a_condicao_responde(fala: str) -> None:
     assert respondeu(A.CONDICAO, [fala]) is True
+
+
+@pytest.mark.parametrize(
+    "fala",
+    [
+        "o seminovo tem quanto de % de bateria?",
+        "o novo tem garantia?",
+        "seminovo tem?",
+        "qual a bateria do seminovo",
+    ],
+)
+def test_pergunta_sobre_a_condicao_nao_responde(fala: str) -> None:
+    """Regressao 2026-12-16: perguntar da bateria do seminovo nao e escolher o seminovo."""
+    assert respondeu(A.CONDICAO, [fala]) is False
 
 
 def test_condicao_nao_e_respondida_por_outro_assunto() -> None:
@@ -398,3 +414,32 @@ def test_negativa_no_comeco_da_oracao_responde_o_estado_do_usado(fala: str) -> N
     pergunta do vidro traseiro; sem aceitar a negativa, o estado do usado contava como ignorado e
     a pergunta da carcaca era cortada."""
     assert respondeu(A.ESTADO_USADO, [fala]) is True
+
+
+# --- pergunta nao e escolha (regressao 2026-12-16) ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("fala", "condicao", "esperado"),
+    [
+        ("quero o seminovo", Condicao.SEMINOVO, True),
+        ("pode ser seminovo", Condicao.SEMINOVO, True),
+        ("vou de novo", Condicao.NOVO, True),
+        ("seminovo", Condicao.SEMINOVO, True),
+        ("o novo mesmo", Condicao.NOVO, True),
+        ("prefiro o Seminovo!", Condicao.SEMINOVO, True),
+        ("fico com o seminovo, qual a bateria dele?", Condicao.SEMINOVO, True),
+        ("novo, não seminovo", Condicao.NOVO, True),
+        ("o seminovo tem quanto de % de bateria?", Condicao.SEMINOVO, False),
+        ("o novo tem garantia?", Condicao.NOVO, False),
+        ("seminovo tem?", Condicao.SEMINOVO, False),
+        ("qual a bateria do seminovo", Condicao.SEMINOVO, False),
+        ("como é o seminovo", Condicao.SEMINOVO, False),
+        ("não quero o seminovo", Condicao.SEMINOVO, False),
+        ("quero o seminovo", Condicao.NOVO, False),
+        ("quero esse", Condicao.SEMINOVO, False),
+        ("", Condicao.SEMINOVO, False),
+    ],
+)
+def test_escolheu_condicao(fala: str, condicao: Condicao, esperado: bool) -> None:
+    assert escolheu_condicao(fala, condicao) is esperado

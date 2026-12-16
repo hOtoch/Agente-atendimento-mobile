@@ -49,6 +49,45 @@ class ItemEstoque:
 
 
 @dataclass(frozen=True, slots=True)
+class BateriaDaCor:
+    """A bateria dos seminovos de uma cor: percentuais distintos, do maior para o menor.
+    Vazia = a cor tem seminovo, mas o cadastro nao traz o dado (o vendedor confirma na loja)."""
+
+    cor: str
+    baterias: tuple[int, ...]
+
+
+def baterias_por_cor(itens: Iterable[ItemEstoque]) -> tuple[BateriaDaCor, ...]:
+    """Bateria dos seminovos com unidade, por cor (spec 050: a IA citava a bateria sem dizer de
+    qual cor, e negou o dado de uma cor que o tinha).
+
+    A ordem e a da lista de cores (mais unidades primeiro, contando todos os itens passados;
+    empate pela ordem de entrada) e o nome e o que o cliente le ("Preto", "White Titanium").
+    Cor nao informada nao entra: nao e opcao para o cliente."""
+    # `catalogo` e `cores` importam este modulo: o import fica aqui para nao fechar o ciclo
+    from app.domain.catalogo import chave_cor, normalizar_cor
+    from app.domain.cores import cor_ao_cliente
+
+    lista = list(itens)
+    nomes: dict[str, str] = {}
+    unidades: dict[str, int] = {}
+    baterias: dict[str, set[int]] = {}
+    for i in lista:
+        if i.cor is None or not normalizar_cor(i.cor, i.modelo).informada:
+            continue
+        chave = chave_cor(i.cor, i.modelo)
+        comum = cor_ao_cliente(i.cor)
+        nomes.setdefault(chave, comum[:1].upper() + comum[1:])
+        unidades[chave] = unidades.get(chave, 0) + i.quantidade
+        if i.condicao is Condicao.SEMINOVO and i.disponivel:
+            achadas = baterias.setdefault(chave, set())
+            if i.bateria_pct is not None:
+                achadas.add(i.bateria_pct)
+    ordem = sorted((c for c in nomes if c in baterias), key=lambda c: -unidades[c])
+    return tuple(BateriaDaCor(nomes[c], tuple(sorted(baterias[c], reverse=True))) for c in ordem)
+
+
+@dataclass(frozen=True, slots=True)
 class MapeamentoSku:
     """Traducao de um SKU do ERP (da loja) para o modelo do dominio."""
 

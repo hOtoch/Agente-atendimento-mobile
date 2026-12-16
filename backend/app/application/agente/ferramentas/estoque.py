@@ -18,10 +18,12 @@ from app.domain.catalogo import (
 )
 from app.domain.cores import cor_ao_cliente, familia_da_cor, formatar_lista_cores, lista_de_cores
 from app.domain.estoque import (
+    BateriaDaCor,
     Condicao,
     ItemEstoque,
     ModeloForaDoEstoque,
     ModeloResolvido,
+    baterias_por_cor,
     filtrar,
     resolver_modelo,
 )
@@ -30,6 +32,7 @@ from app.domain.pergunta_pendente import PERGUNTA_CONDICAO
 from app.domain.preco_aparelho import frase_assumida, opcao_mais_cara
 from app.domain.preferencia import CampoPreferencia, resolver_sem_preferencia
 from app.domain.recomendacao import formatar_orcamento, teto_da_busca
+from app.domain.repeticao import escolheu_condicao
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 from ._comum import (
@@ -187,6 +190,25 @@ _INSTRUCAO_SEM_BATERIA = (
     "O vendedor confirma a saúde da bateria deste seminovo na loja: diga isso ao cliente e "
     "siga o atendimento; não invente percentual."
 )
+
+
+_INSTRUCAO_SEM_BATERIA_POR_COR = (
+    "O vendedor confirma na loja a saúde da bateria destes seminovos (nenhuma cor traz o dado no "
+    "cadastro; o texto_pronto já diz isso): diga ao cliente e siga o atendimento; não invente "
+    "percentual."
+)
+
+
+def _texto_da_bateria(bateria: BateriaDaCor) -> str:
+    """'bateria 90%', 'bateria 92% ou 85%' ou, sem o dado, 'bateria confirmada na loja'."""
+    if not bateria.baterias:
+        return "bateria confirmada na loja"
+    return "bateria " + " ou ".join(f"{p}%" for p in bateria.baterias)
+
+
+def _linhas_da_bateria(baterias: tuple[BateriaDaCor, ...]) -> str:
+    """Uma linha por cor: '• White Titanium: bateria 90%'."""
+    return "\n".join(f"• {b.cor}: {_texto_da_bateria(b)}" for b in baterias)
 
 
 def _sem_bateria(item: ItemEstoque) -> bool:
@@ -408,11 +430,13 @@ def _etapa_cores(
     unica: bool = False,
     nao_tem: str = "",
     condicao_unica: Condicao | None = None,
+    baterias: tuple[BateriaDaCor, ...] = (),
 ) -> dict[str, Any]:
     """Todas as cores da capacidade, em lista pronta (`texto_pronto`). `nao_tem`: a(s) cor(es) que
     o cliente pediu e nao existe(m): o texto diz isso e lista as que existem (spec 023).
     `condicao_unica`: so ha uma condicao e o cliente nao a disse: vai no campo `condicao_unica`, e o
-    texto a diz antes da lista quando e o seminovo."""
+    texto a diz antes da lista quando e o seminovo. `baterias`: o cliente pediu a bateria; cada cor
+    com seminovo traz a sua na propria linha da lista (spec 050)."""
     ja_dito = "Esta é a única capacidade do modelo; avise o cliente. " if unica else ""
     todas = _resumo_cores(itens)
     if not todas:
@@ -429,6 +453,12 @@ def _etapa_cores(
             ),
         }
     lista = formatar_lista_cores(lista_de_cores(itens))
+    if baterias:
+        por_cor = {b.cor: b for b in baterias}
+        lista = "\n".join(
+            f"• {c}: {_texto_da_bateria(por_cor[c])}" if c in por_cor else f"• {c}"
+            for c in lista_de_cores(itens)
+        )
     abertura = f"Não temos {nao_tem} nessa versão, mas temos:\n" if nao_tem else ""
     if condicao_unica is Condicao.SEMINOVO:
         # so o seminovo: o cliente precisa saber que nao e novo (so novo e o esperado, nao se diz)
@@ -459,15 +489,25 @@ def _cor_unica(itens: list[ItemEstoque]) -> str | None:
 
 
 def _etapa_condicoes(
-    itens: list[ItemEstoque], capacidade: Capacidade, aviso: str = ""
+    itens: list[ItemEstoque],
+    capacidade: Capacidade,
+    aviso: str = "",
+    baterias: tuple[BateriaDaCor, ...] = (),
 ) -> dict[str, Any]:
     """Novo e seminovo na capacidade escolhida: so a pergunta da condicao (spec 037). Sem bateria,
-    sem preco, sem escassez; a cor entra no texto quando e uma so."""
+    sem preco, sem escassez; a cor entra no texto quando e uma so. Com `baterias` (o cliente pediu a
+    bateria), uma linha por cor com seminovo entre a frase e a pergunta (spec 050)."""
     unidades: dict[Condicao, int] = {}
     for i in itens:
         unidades[i.condicao] = unidades.get(i.condicao, 0) + i.quantidade
     cor = _cor_unica(itens)
     nome = f"{_nome_exibicao(itens[0].modelo)} {capacidade}" + (f" {cor}" if cor else "")
+    frase = f"Tenho o {nome} nas condições novo e seminovo."
+    linhas = (
+        f"\nA bateria dos seminovos, por cor:\n{_linhas_da_bateria(baterias)}\n"
+        if baterias
+        else " "
+    )
     return {
         "etapa": "condicoes",
         "capacidade": str(capacidade),
@@ -475,7 +515,7 @@ def _etapa_condicoes(
             {"condicao": c.value, "unidades": n}
             for c, n in sorted(unidades.items(), key=lambda par: _ordem_condicao(par[0]))
         ],
-        "texto_pronto": (f"Tenho o {nome} nas condições novo e seminovo. {PERGUNTA_CONDICAO}"),
+        "texto_pronto": f"{frase}{linhas}{PERGUNTA_CONDICAO}",
         "mensagem": (
             f"{aviso}Envie o texto_pronto: ele já traz a pergunta da condição. {_PERGUNTA_ETAPA} "
             "Depois chame consultar_estoque de novo com a capacidade e a condição escolhidas."
@@ -506,6 +546,7 @@ async def _consultar_estoque(
     varias = len(pedidas) > 1
     cor = pedidas[0] if len(pedidas) == 1 else None
     condicao = _condicao_opcional(entrada)
+    condicao_da_entrada = condicao
     bateria_minima = _int_opcional(entrada, "bateria_minima")
     _bool_opcional(entrada, "todas_as_cores")  # aceito por compatibilidade, sem efeito (spec 023)
     ver_bateria = bool(_bool_opcional(entrada, "ver_bateria"))
@@ -583,8 +624,18 @@ async def _consultar_estoque(
         bool(itens) and all(i.condicao is Condicao.SEMINOVO for i in itens)
     )
     condicao_dita = condicao is not None
+    # a condicao so e gravada se o cliente a escolheu: "o seminovo tem quanto de bateria?" filtra
+    # a consulta, mas nao e a escolha do seminovo (regressao de 2026-12-16)
+    pergunta_da_bateria = (
+        ver_bateria
+        and condicao_da_entrada is not None
+        and not escolheu_condicao(ctx.fala_do_cliente or "", condicao_da_entrada)
+    )
+    baterias_cor = baterias_por_cor(itens) if bateria_pedida else ()
 
-    ficha, _ = _aplicar_interesse(estado.ficha, modelo, capacidade, cor, condicao, prefs)
+    ficha, _ = _aplicar_interesse(
+        estado.ficha, modelo, capacidade, cor, None if pergunta_da_bateria else condicao, prefs
+    )
     if aviso_condicao:
         ficha = ficha.com_interesse(
             capacidade=None, cor=None, condicao=None, sku_estoque_confirmado=None
@@ -620,6 +671,7 @@ async def _consultar_estoque(
                 capacidade,
                 f"Não há a cor {faltou} nessa capacidade. ",
                 nao_tem=faltou,
+                baterias=baterias_cor,
             )
         else:
             etapa, unica = _etapa_apos_filtros(
@@ -628,6 +680,7 @@ async def _consultar_estoque(
                 aviso=f"Não há a cor {faltou} neste modelo. ",
                 nao_tem=faltou,
                 condicao_dita=condicao_dita,
+                baterias=baterias_cor,
             )
             if unica is not None:
                 ficha = ficha.com_interesse(capacidade=unica)
@@ -646,7 +699,9 @@ async def _consultar_estoque(
             ),
         }
     else:
-        etapa, unica = _etapa_apos_filtros(itens, capacidade, condicao_dita=condicao_dita)
+        etapa, unica = _etapa_apos_filtros(
+            itens, capacidade, condicao_dita=condicao_dita, baterias=baterias_cor
+        )
         if unica is not None:
             ficha = ficha.com_interesse(capacidade=unica)
 
@@ -669,10 +724,14 @@ async def _consultar_estoque(
     _instrucao_de_opcoes(conteudo)
     # a bateria dos seminovos que a lista (de cores ou de condicoes) nao detalha, so quando pedida
     listagem = conteudo.get("etapa") in ("cores", "condicoes")
+    por_cor = bool(bateria_pedida and listagem and baterias_cor)
     if bateria_pedida and listagem:
-        baterias = _baterias_dos_seminovos(itens)
-        if baterias:
-            conteudo["baterias_seminovos"] = baterias
+        if por_cor:
+            conteudo["baterias_por_cor"] = [
+                {"cor": b.cor, "baterias": list(b.baterias)} for b in baterias_cor
+            ]
+        elif baterias := _baterias_dos_seminovos(itens):
+            conteudo["baterias_seminovos"] = baterias  # sem cor informada: so a lista anonima
         exibidos = [i for i in itens if i.condicao is Condicao.SEMINOVO]
     if assumidas:
         conteudo["assumida"] = " ".join(frase_assumida(c, i) for c, i in assumidas)
@@ -681,8 +740,12 @@ async def _consultar_estoque(
         conteudo["instrucao_cor"] = _COR_A_CONFIRMAR
     # o aviso da bateria sem dado sai uma vez por aparelho (sku): quem ja foi avisado nao repete
     a_avisar = [i.sku for i in exibidos if bateria and _sem_bateria(i) and i.sku not in avisados]
+    if por_cor and any(b.baterias for b in baterias_cor):
+        a_avisar = []  # a linha da cor sem o dado ja diz que o vendedor confirma na loja
     if a_avisar:
-        conteudo["instrucao_bateria"] = _INSTRUCAO_SEM_BATERIA
+        conteudo["instrucao_bateria"] = (
+            _INSTRUCAO_SEM_BATERIA_POR_COR if por_cor else _INSTRUCAO_SEM_BATERIA
+        )
     if aviso_bateria:
         conteudo["aviso_bateria"] = aviso_bateria
     novos_avisados = _sem_repetir(estado.bateria_avisada, [*a_avisar, *citados_no_aviso])
@@ -868,6 +931,7 @@ def _etapa_apos_filtros(
     aviso: str = "",
     nao_tem: str = "",
     condicao_dita: bool = True,
+    baterias: tuple[BateriaDaCor, ...] = (),
 ) -> tuple[dict[str, Any], Capacidade | None]:
     """Varios itens compativeis: capacidades se ainda houver mais de uma, depois condicoes (novo e
     seminovo, se o cliente nao disse e ha os dois), depois cores.
@@ -882,7 +946,7 @@ def _etapa_apos_filtros(
         capacidade = unica = next(iter(capacidades))
     condicoes = {i.condicao for i in itens}
     if len(condicoes) > 1 and not condicao_dita:
-        return _etapa_condicoes(itens, capacidade, aviso), unica
+        return _etapa_condicoes(itens, capacidade, aviso, baterias), unica
     if len({_chave_cor(i) for i in itens}) > 1:
         etapa_cores = _etapa_cores(
             itens,
@@ -893,6 +957,7 @@ def _etapa_apos_filtros(
             condicao_unica=next(iter(condicoes))
             if len(condicoes) == 1 and not condicao_dita
             else None,
+            baterias=baterias,
         )
         return etapa_cores, unica
     etapa = {
@@ -965,8 +1030,11 @@ _DEF_CONSULTAR_ESTOQUE = DefinicaoFerramenta(
         "se pedida, bateria): use-o como o nome da opção na lista. Só existindo um item "
         "compatível ele já é confirmado. "
         "Se o cliente disse que quer novo ou seminovo, passe condicao: a consulta traz só "
-        "essa condição (e lembra dela nas próximas). A bateria do seminovo só vem depois de ele "
-        "escolher o seminovo; se perguntar da bateria, passe ver_bateria: true. Se ele pediu "
+        "essa condição (e lembra dela nas próximas). Perguntar do seminovo ('tem quanto de "
+        "bateria?', 'o novo tem garantia?') não é escolher: não passe condicao. A bateria do "
+        "seminovo só vem depois de ele escolher o seminovo; se perguntar da bateria, passe "
+        "ver_bateria: true, sem condicao: a consulta traz a bateria de cada cor no "
+        "texto_pronto (envie-o como está). Se ele pediu "
         "bateria mínima em um seminovo, passe bateria_minima: a consulta filtra pelos que têm "
         "bateria cadastrada e avisa dos sem dado ou da falta de um que atenda (siga o aviso e "
         "a instrucao_bateria). "
@@ -1008,7 +1076,8 @@ _DEF_CONSULTAR_ESTOQUE = DefinicaoFerramenta(
             "condicao": _condicao_esquema(),
             "sem_preferencia": sem_preferencia_esquema(),
             "ver_bateria": _bool(
-                "O cliente perguntou da bateria; true para ver a bateria dos seminovos."
+                "O cliente perguntou da bateria; true para ver a bateria dos seminovos, por cor. "
+                "Não passe condicao junto: perguntar da bateria não escolhe o seminovo."
             ),
             "bateria_minima": {
                 "type": ["integer", "null"],
