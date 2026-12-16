@@ -229,3 +229,77 @@ async def test_falha_de_rede_vira_erro_do_gateway(gateway: EvolutionGateway) -> 
     )
     with pytest.raises(ErroGateway):
         await gateway.enviar_texto(LOJA, "1", "x")
+
+
+# --- desvincular e numero conectado (spec 051) -----------------------------------------------
+
+
+@respx.mock
+async def test_desconectar_faz_logout(gateway: EvolutionGateway) -> None:
+    rota = respx.delete(f"{BASE}/instance/logout/{INSTANCIA}").respond(
+        200, json={"status": "SUCCESS", "error": False}
+    )
+    await gateway.desconectar(LOJA)
+    assert rota.called
+    assert rota.calls.last.request.headers["apikey"] == "chave"
+
+
+@pytest.mark.parametrize("status", [400, 404])
+@respx.mock
+async def test_desconectar_aceita_400_e_404(gateway: EvolutionGateway, status: int) -> None:
+    """400 = ja desconectada; 404 = sem instancia (Evolution v2.3.7): nao e erro."""
+    respx.delete(f"{BASE}/instance/logout/{INSTANCIA}").respond(
+        status, json={"status": status, "response": {"message": ["instance is not connected"]}}
+    )
+    await gateway.desconectar(LOJA)
+
+
+@respx.mock
+async def test_desconectar_com_erro_do_servidor_e_erro_gateway(gateway: EvolutionGateway) -> None:
+    respx.delete(f"{BASE}/instance/logout/{INSTANCIA}").respond(500, json={"error": "x"})
+    with pytest.raises(ErroGateway):
+        await gateway.desconectar(LOJA)
+
+
+@respx.mock
+async def test_desconectar_evolution_fora_e_erro_gateway(gateway: EvolutionGateway) -> None:
+    respx.delete(f"{BASE}/instance/logout/{INSTANCIA}").mock(
+        side_effect=httpx.ConnectError("sem rede")
+    )
+    with pytest.raises(ErroGateway):
+        await gateway.desconectar(LOJA)
+
+
+@respx.mock
+async def test_numero_conectado_le_o_owner_jid(gateway: EvolutionGateway) -> None:
+    rota = respx.get(f"{BASE}/instance/fetchInstances", params={"instanceName": INSTANCIA}).respond(
+        200,
+        json=[
+            {
+                "name": INSTANCIA,
+                "connectionStatus": "open",
+                "ownerJid": "552799990000@s.whatsapp.net",
+            }
+        ],
+    )
+    assert await gateway.numero_conectado(LOJA) == "552799990000"
+    assert rota.called
+
+
+@pytest.mark.parametrize(
+    "resposta",
+    [[], [{"name": "x", "connectionStatus": "open"}], [{"ownerJid": None}], {"nao": "lista"}],
+)
+@respx.mock
+async def test_numero_conectado_sem_dono_e_none(
+    gateway: EvolutionGateway, resposta: object
+) -> None:
+    respx.get(f"{BASE}/instance/fetchInstances").respond(200, json=resposta)
+    assert await gateway.numero_conectado(LOJA) is None
+
+
+@respx.mock
+async def test_numero_conectado_evolution_fora_e_erro_gateway(gateway: EvolutionGateway) -> None:
+    respx.get(f"{BASE}/instance/fetchInstances").mock(side_effect=httpx.ConnectError("sem rede"))
+    with pytest.raises(ErroGateway):
+        await gateway.numero_conectado(LOJA)

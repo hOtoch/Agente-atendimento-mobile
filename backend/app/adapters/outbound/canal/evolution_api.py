@@ -109,6 +109,23 @@ class EvolutionGateway:
         estado = instancia.get("state") if isinstance(instancia, dict) else None
         return _ESTADOS.get(str(estado), EstadoConexao.DESCONECTADO)
 
+    async def desconectar(self, loja_id: UUID) -> None:
+        # 400 = ja desconectada, 404 = sem instancia (Evolution v2.3.7): o resultado e o mesmo.
+        await self._chamar(
+            "DELETE", f"/instance/logout/{nome_instancia(loja_id)}", aceitar=(400, 404)
+        )
+
+    async def numero_conectado(self, loja_id: UUID) -> str | None:
+        nome = nome_instancia(loja_id)
+        _, dados = await self._chamar("GET", f"/instance/fetchInstances?instanceName={quote(nome)}")
+        if not isinstance(dados, list) or not dados or not isinstance(dados[0], dict):
+            return None
+        dono = dados[0].get("ownerJid")
+        if not isinstance(dono, str):
+            return None
+        digitos = "".join(c for c in dono.split("@", 1)[0] if c.isdigit())
+        return digitos or None
+
     async def obter_qr(self, loja_id: UUID) -> QrWhatsApp:
         _, dados = await self._chamar("GET", f"/instance/connect/{nome_instancia(loja_id)}")
         qr = dados.get("base64") if isinstance(dados, dict) else None

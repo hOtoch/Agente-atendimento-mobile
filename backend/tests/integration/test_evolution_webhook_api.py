@@ -77,6 +77,12 @@ class GatewayFalso:
             raise ErroGateway("fora do ar", status=502)
         return self.estado
 
+    async def desconectar(self, loja_id: UUID) -> None:
+        self.estado = EstadoConexao.DESCONECTADO
+
+    async def numero_conectado(self, loja_id: UUID) -> str | None:
+        return None
+
 
 class AvisoGravador:
     """Gancho do handoff falso (o real abriria sessoes no banco de dev e usaria a Evolution)."""
@@ -449,10 +455,11 @@ async def test_eco_de_mensagem_enviada_pela_api_nao_pausa_a_ia(amb: Ambiente) ->
 async def test_status_do_whatsapp_da_loja(amb: Ambiente) -> None:
     loja = await amb.loja()
     r = await amb.client.get(f"/lojas/{loja}/whatsapp/status")
-    assert (r.status_code, r.json()) == (200, {"status": "inexistente"})
+    assert (r.status_code, r.json()) == (200, {"status": "inexistente", "numero": None})
     amb.gateway.estado = EstadoConexao.CONECTADO
     assert (await amb.client.get(f"/lojas/{loja}/whatsapp/status")).json() == {
-        "status": "conectado"
+        "status": "conectado",
+        "numero": None,
     }
 
 

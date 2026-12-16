@@ -15,16 +15,19 @@ from app.application.config.modelos import LojaNaoEncontrada
 from app.application.config.portas import RepositorioLojas
 from app.application.whatsapp import (
     ConectarWhatsApp,
+    DesvincularWhatsApp,
     EstadoConexao,
     ProcessarMensagemWhatsApp,
     ResultadoWebhook,
+    SituacaoConexao,
+    SituacaoWhatsApp,
     WhatsAppGateway,
 )
 from app.infra.dependencias import (
     get_lojas,
     get_processar_whatsapp,
     get_whatsapp_gateway,
-    loja_autorizada,
+    loja_autorizada_admin_altera,
 )
 from app.infra.settings import Settings, get_settings
 
@@ -32,12 +35,14 @@ log = logging.getLogger(__name__)
 
 router = APIRouter(tags=["whatsapp"])
 """Webhooks (token proprio)."""
-router_loja = APIRouter(tags=["whatsapp"], dependencies=[Depends(loja_autorizada)])
-"""Conectar/status do numero da loja: exige a sessao dela."""
+router_loja = APIRouter(tags=["whatsapp"], dependencies=[Depends(loja_autorizada_admin_altera)])
+"""Status, conectar e desvincular o numero da loja: o gerente dela e o admin geral (spec 051)."""
 
 
 class StatusWhatsAppSchema(BaseModel):
     status: EstadoConexao
+    numero: str | None
+    """Digitos do numero conectado (DDI+DDD+numero); None se nao estiver conectado."""
 
 
 class ConexaoWhatsAppSchema(BaseModel):
@@ -55,6 +60,10 @@ async def _exigir_loja(lojas: RepositorioLojas, loja_id: UUID) -> None:
         raise LojaNaoEncontrada(loja_id)
 
 
+def _status(situacao: SituacaoConexao) -> StatusWhatsAppSchema:
+    return StatusWhatsAppSchema(status=situacao.status, numero=situacao.numero)
+
+
 @router_loja.get(
     "/lojas/{loja_id}/whatsapp/status",
     response_model=StatusWhatsAppSchema,
@@ -70,7 +79,25 @@ async def status_whatsapp(
     gateway: Annotated[WhatsAppGateway, Depends(get_whatsapp_gateway)],
 ) -> StatusWhatsAppSchema:
     await _exigir_loja(lojas, loja_id)
-    return StatusWhatsAppSchema(status=await gateway.status_conexao(loja_id))
+    return _status(await SituacaoWhatsApp(gateway)(loja_id))
+
+
+@router_loja.post(
+    "/lojas/{loja_id}/whatsapp/desvincular",
+    response_model=StatusWhatsAppSchema,
+    summary="Desvincula o numero do WhatsApp da loja (logout; idempotente)",
+    responses={
+        404: {"description": "Loja nao encontrada."},
+        502: {"description": "Evolution fora."},
+    },
+)
+async def desvincular_whatsapp(
+    loja_id: UUID,
+    lojas: Annotated[RepositorioLojas, Depends(get_lojas)],
+    gateway: Annotated[WhatsAppGateway, Depends(get_whatsapp_gateway)],
+) -> StatusWhatsAppSchema:
+    await _exigir_loja(lojas, loja_id)
+    return _status(await DesvincularWhatsApp(gateway)(loja_id))
 
 
 @router_loja.post(
