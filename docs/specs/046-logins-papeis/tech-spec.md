@@ -1,6 +1,6 @@
 # Tech-spec 046 — Logins da equipe da loja: gerente e vendedor
 
-- **Status:** aprovado em 2026-12-15
+- **Status:** aprovado em 2026-12-15 · implementada em 2026-12-16
 - **PRD:** [prd.md](prd.md)
 - **Formato:** tarefa com subtarefas (EQ-331)
 - **Branch:** `task/046-logins-papeis`
@@ -79,7 +79,7 @@ class Solicitante:      # quem pede, nas rotas de conversa
 
 ## Dados e migrations
 Migration `0031_papeis` (**só aditiva**, para o rollback do CD rodar o código antigo):
-- `usuarios.papel` `text` nulo com CHECK `papel IN ('gerente','vendedor')`, e CHECK `(admin AND papel IS NULL) OR (NOT admin AND papel IS NOT NULL)`. O backfill põe `'gerente'` em todo login de loja.
+- `usuarios.papel` `text` nulo com um só CHECK `papel IS NULL OR papel IN ('gerente','vendedor')` (sem amarrar ao `admin`: no rollback do CD o código antigo cria login de loja e admin sem papel). O backfill põe `'gerente'` em todo login de loja, e **papel nulo num login de loja vale gerente** na leitura (repositório, sessão e `/auth/eu`).
 - `usuarios.vendedor_id` UUID nulo, FK `vendedores.id` `ON DELETE SET NULL`, com índice único parcial (`WHERE vendedor_id IS NOT NULL`): um login por vendedor.
 - `usuarios.nome` `text` nulo.
 
@@ -108,7 +108,7 @@ A spec 045 entrou antes na `main` com a `0030`; esta virou `0031` (`down_revisio
 ## Plano de tarefas
 | T | Título | Onda | Depende de | Arquivos (posse) | Jira |
 |---|---|---|---|---|---|
-| T1 | Papéis: migration, domínio de acesso, sessão, `/auth/eu` e classificação das rotas | 1 | — | `backend/migrations/versions/0031_papeis.py`, `backend/app/domain/{acesso,equipe}.py`, `backend/app/application/auth/{modelos,casos_de_uso}.py`, `backend/app/adapters/outbound/auth/{usuarios,sessoes}.py`, `backend/app/adapters/outbound/db/models.py`, `backend/app/infra/dependencias.py`, `backend/app/adapters/inbound/http/auth.py`, os `APIRouter` de loja (só a dependência: `loja_autorizada` → `loja_autorizada_equipe` em `painel`, `sse`, `midias`, `fotos` e no POST de `apontamentos`), `backend/tests/unit/test_rotas_protegidas.py`, `backend/app/application/auth/contas.py` + `backend/scripts/criar_loja.py` (login nasce gerente), `openapi.json` + cliente TS (`/auth/eu`, `assumir` com `vendedor_id` opcional) | EQ-333 |
+| T1 | Papéis: migration, domínio de acesso, sessão, `/auth/eu` e classificação das rotas | 1 | — | `backend/migrations/versions/0031_papeis.py`, `backend/app/domain/{acesso,equipe}.py`, `backend/app/application/auth/{modelos,casos_de_uso}.py`, `backend/app/adapters/outbound/auth/{usuarios,sessoes}.py`, `backend/app/adapters/outbound/db/models.py`, `backend/app/infra/dependencias.py`, `backend/app/adapters/inbound/http/auth.py`, os `APIRouter` de loja (só a dependência: `loja_autorizada` → `loja_autorizada_equipe` em `painel` (inclui o SSE) e no POST de `apontamentos`; `fotos` é do estoque e fica só do gerente; `/midias/{nome}` não tem `loja_id` e não muda), `backend/tests/unit/test_rotas_protegidas.py`, `backend/app/application/auth/contas.py` + `backend/scripts/criar_loja.py` (login nasce gerente), `openapi.json` + cliente TS (`/auth/eu`, `assumir` com `vendedor_id` opcional) | EQ-333 |
 | T2 | Gestão de acessos: casos de uso, rotas `/acessos` e remoção do vendedor desativando o login | 2 | T1 | `backend/app/application/auth/acessos.py`, `backend/app/adapters/outbound/auth/acessos.py`, `backend/app/adapters/inbound/http/acessos.py` (+ schemas), `backend/app/application/config/vendedores*.py` (só o gancho de desativar), `main.py` (incluir o router), `openapi.json` + cliente TS | EQ-334 |
 | T3 | Conversas por papel: recorte, 404, assumir pelo login, vendedor do gerente, filtro do SSE | 2 | T1 | `backend/app/application/painel/casos_de_uso.py`, `backend/app/adapters/inbound/http/painel.py`, `backend/app/adapters/inbound/http/sse.py`, `backend/app/adapters/outbound/db/painel*.py`, `backend/app/application/handoff.py` (se o assumir pedir) | EQ-335 |
 | T4 | Painel por papel: sessão, menu, guardas de rota e Inbox sem "Atendendo como" | 3 | T1, T3 | `frontend/src/lib/sessao/`, `frontend/src/components/layout/{nav-items,app-shell,...}`, `frontend/src/features/inbox/{inbox,conversa,use-inbox,vendedor-atual}.ts(x)` (`vendedor-atual` sai), `frontend/src/features/hoje/` (se precisar) | EQ-336 |
@@ -139,3 +139,4 @@ A spec 045 entrou antes na `main` com a `0030`; esta virou `0031` (`down_revisio
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
+| 2026-12-16 | Na implementação: CHECK do papel só de valores (rollback do CD), papel nulo = gerente; `fotos` (estoque) e `midias` (sem loja) fora da área de equipe; a lista `GET /apontamentos` também é de equipe, com recorte pelo `pode_ver_lead` (404 sem `conversa_id`), e o vendedor não edita nem retira apontamento; o vendedor não vê "Testar a IA"; migration renumerada para 0031 (a 045 entrou antes) |
