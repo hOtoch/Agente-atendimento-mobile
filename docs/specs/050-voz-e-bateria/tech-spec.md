@@ -139,3 +139,4 @@ Nenhuma migration. Os campos novos vivem no JSON do estado do atendimento. O `fi
 | Data | Mudança |
 |---|---|
 | 2026-12-16 | Rascunho inicial |
+| 2026-12-16 | Ajustes da execução: o ritmo chega às ferramentas por `ContextoFerramentas.ritmo` (preenchido no `ProcessarConversa` a partir da voz do turno, EQ-357); `baterias_por_cor` fica em `domain/estoque.py` com imports locais de `catalogo`/`cores` para não fechar ciclo, e seminovo sem cor cai no formato anônimo antigo (EQ-356); `escolheu_condicao` também trata negação e fala sem a condição; sem perfil a etapa de capacidades segue só com a instrução à LLM (sem texto pronto) |
