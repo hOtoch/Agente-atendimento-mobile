@@ -12,7 +12,7 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 
 1. Abra o endereço do painel: quem ainda não entrou vê a **página de apresentação** da EquAItor (veja "Tela: Página inicial" abaixo) e clica em **Entrar** para chegar ao login; quem já está logado cai direto no painel. Informe **e-mail e senha**. Não existe cadastro público: o acesso é criado pelo time técnico, que entrega uma **senha provisória**.
 2. No primeiro acesso (senha provisória) o painel leva direto para **Trocar senha**; só depois libera o resto. Se a loja ainda não enviou o onboarding, depois de trocar a senha o painel **abre direto no Onboarding** (a entrada `/inicio` também leva para lá); as demais lojas vão para o **Hoje**.
-3. A **barra lateral** à esquerda tem **cinco itens** no dia a dia (a loja que ainda não enviou o onboarding vê também **Minha loja**, no topo):
+3. A **barra lateral** à esquerda tem **cinco itens** no dia a dia (a loja que ainda não enviou o onboarding vê também **Minha loja**, no topo). Isso vale para o **gerente**; o **vendedor** vê só **Hoje** e **Conversas** (ver "Gerente e vendedor: cada um com o seu login", logo abaixo):
 
 | Item do menu | Para que serve |
 |---|---|
@@ -25,11 +25,25 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 | Qualidade da IA | **Só aparece para o admin da plataforma** (o dono da loja não vê): o boletim diário da IA nas conversas reais de todas as lojas. |
 | Eval da IA | **Só aparece para o admin da plataforma**: rodar o eval da IA, conferir o juiz e decidir cada caso (ver [Tela: Eval da IA](#tela-eval-da-ia-eval-só-admin)). |
 | Erros apontados (admin) | **Só aparece para o admin da plataforma**, com o número de apontamentos **pendentes** ao lado: a fila dos erros que as lojas apontaram, para decidir e escrever regras (ver [Tela: Erros apontados da equipe](#tela-erros-apontados-da-equipe-apontamentos-só-admin)). |
-| Ajustes | Uma grade de blocos, em três grupos, com o estado de cada ajuste à vista (voz da IA, horário, regras da equipe, follow-up, retorno da IA, indicação, conexão com o ERP, Minha loja e comandos de teste); cada bloco abre o seu painel. No topo, o botão **Testar a IA** (Simulador). |
+| Ajustes | Uma grade de blocos, em três grupos, com o estado de cada ajuste à vista (voz da IA, horário, regras da equipe, follow-up, retorno da IA, indicação, conexão com o ERP, Minha loja, comandos de teste e **Equipe e acessos**); cada bloco abre o seu painel. No topo, o botão **Testar a IA** (Simulador). |
 | (rodapé) Trocar senha | Mudar a sua senha. |
 | (rodapé) Tema escuro / Tema claro | Alternar a aparência do painel. A escolha fica salva neste navegador; **sem escolha, o painel abre no tema escuro** (não depende mais do tema do seu computador ou celular). A barra lateral e a tela de login ficam sempre no escuro, mesmo no tema claro. |
 | (rodapé) Sair | Encerrar a sessão. |
 | (rodapé) Recolher menu / Expandir menu | Só no computador: encolhe a barra para mostrar só os ícones (passe o mouse para ver o nome). A escolha também fica salva neste navegador. |
+
+### Gerente e vendedor: cada um com o seu login
+
+Cada pessoa da loja entra com o **próprio e-mail e senha**, e o login tem um **papel**:
+
+| Papel | O que vê e faz |
+|---|---|
+| **Gerente** | Tudo: o dia a dia (Hoje, Conversas, Desempenho, Erros apontados) e Ajustes. É o login que a loja já tinha (as lojas antigas viraram gerente sozinhas, sem ninguém fazer nada). Pode **dar e tirar acessos** em Ajustes > Equipe e acessos. |
+| **Vendedor** | Só **Hoje** e **Conversas** (o menu mostra só esses dois). Vê **as conversas dele**, as que a IA ainda atende e **ainda não têm vendedor** e as que **aguardam um vendedor** e ninguém assumiu; **não vê** a conversa de outro vendedor. Assume, responde, devolve, move de etapa no Quadro e **aponta erro da IA** nas conversas que vê. Não vê Ajustes, Desempenho, Minha loja nem **Testar a IA**, não edita nem retira apontamento e não usa **Resetar conversa**. |
+
+- Depois de entrar, o vendedor cai em **Conversas**. Se ele digitar o endereço de uma tela que não é dele (ex.: `/configuracoes`), o painel o leva de volta para Conversas, e o servidor também recusa a chamada.
+- **Quem atende vem do login.** O campo **Atendendo como** saiu: ao clicar em **Assumir conversa**, a conversa fica com quem está logado. O vendedor assume como ele mesmo. O **gerente** assume pelo vendedor ligado ao login dele; se ainda não houver, o sistema cria **na primeira vez** um vendedor com o nome do gerente (ou "Gerente"), com **0%** de distribuição (fica fora do rodízio de clientes novos) e o liga ao login. Esse vendedor aparece em Minha loja > Vendedores, onde o gerente pode pôr um percentual se também vende.
+- O nome (ou o e-mail) de quem está logado aparece no rodapé do menu.
+- Conversa de outro vendedor aberta por endereço ou pela API dá **"não encontrada"** (não revela que existe), e o tempo real (SSE) do vendedor também não traz o conteúdo das conversas alheias.
 
 **Se você é o admin da plataforma** (login sem loja, criado pelo time técnico com `scripts/admin.py`), o painel funciona diferente:
 
@@ -141,7 +155,7 @@ A visão escolhida fica no endereço da página, então dá para guardar ou comp
 
 ### Como a tela é organizada (visão Lista)
 
-- **Atendendo como** (topo): escolha qual vendedor você é. A escolha fica salva neste navegador, por loja. Se o vendedor guardado deixou de existir ou foi desativado, o painel usa o primeiro vendedor ativo. Sem nenhum vendedor ativo, o campo mostra "Nenhum vendedor ativo" e não dá para assumir (cadastre vendedores no Onboarding).
+- **Quem atende vem do seu login** (o antigo campo "Atendendo como" saiu): assumir e responder ficam no seu nome, sem escolher nada. O vendedor só vê as conversas que podem ser dele (ver "Gerente e vendedor", no começo deste guia); o gerente vê todas.
 - **Lista de conversas** (esquerda): da mais recente para a mais antiga, atualizada em tempo real.
 - **Conversa** (centro): as mensagens (cliente, IA e vendedor, com horário; áudios mostram a transcrição quando houver), a situação e o campo de resposta.
 - **Ficha do cliente** (direita; em telas menores, botão **Ver ficha** abre uma gaveta): tudo o que a IA coletou.
@@ -152,7 +166,7 @@ A visão escolhida fica no endereço da página, então dá para guardar ou comp
 |---|---|---|
 | IA atendendo | A IA responde sozinha. | **Assumir conversa**. |
 | Aguardando vendedor | A IA chamou um vendedor e ninguém assumiu ainda. | **Assumir conversa**. |
-| Você está atendendo | O dono é o vendedor escolhido em "Atendendo como". | Responder ou **Devolver para a IA**. |
+| Você está atendendo | O dono é o vendedor do seu login. | Responder ou **Devolver para a IA**. |
 | Atendida por (nome) | Outro vendedor está com a conversa. | Só ler (o campo de resposta fica bloqueado). |
 
 ### A ficha do cliente (painel da direita)
@@ -168,12 +182,11 @@ A visão escolhida fica no endereço da página, então dá para guardar ou comp
 
 ### Tarefa: assumir uma conversa e responder
 
-1. Em **Conversas**, escolha em **Atendendo como** o seu nome.
-2. Clique na conversa na lista (ou chegue pelo nome de um cartão do Quadro ou pelo **Assumir** do Hoje).
-3. Leia a ficha e o **Resumo do handoff**.
-4. Clique em **Assumir conversa**. A situação muda para "Você está atendendo" e o campo de resposta é liberado. A IA **para de responder** esse cliente.
-5. Escreva no campo "Escreva a resposta ao cliente" e tecle **Enter** (ou clique em **Enviar**). **Shift+Enter** quebra a linha.
-6. Se o canal ainda não envia a mensagem (por exemplo, o WhatsApp não está conectado), a mensagem fica salva no painel com o aviso "Salva no painel; o canal ainda não envia.".
+1. Em **Conversas**, clique na conversa na lista (ou chegue pelo nome de um cartão do Quadro ou pelo **Assumir** do Hoje).
+2. Leia a ficha e o **Resumo do handoff**.
+3. Clique em **Assumir conversa**. A situação muda para "Você está atendendo" e o campo de resposta é liberado. A IA **para de responder** esse cliente. O gerente que assume pela primeira vez ganha o vendedor com 0% descrito acima.
+4. Escreva no campo "Escreva a resposta ao cliente" e tecle **Enter** (ou clique em **Enviar**). **Shift+Enter** quebra a linha.
+5. Se o canal ainda não envia a mensagem (por exemplo, o WhatsApp não está conectado), a mensagem fica salva no painel com o aviso "Salva no painel; o canal ainda não envia.".
 
 ### Tarefa: devolver a conversa para a IA
 
@@ -189,13 +202,13 @@ Embaixo de **cada mensagem da IA** (nas conversas da Lista) há o botão **Apont
 1. Clique em **Apontar erro**. Abre uma janela com o que a IA disse.
 2. Escreva a **resposta certa** (obrigatória, até 2000 caracteres). Se quiser, explique **por que** a resposta estava errada (até 1000).
 3. Clique em **Enviar**. A mensagem passa a mostrar o selo **Apontado · em análise** com a sua resposta certa.
-4. Enquanto estiver em análise, dá para **Editar** ou **Retirar** o apontamento. Depois que a equipe decidir, o selo muda (**Virou regra**, **Não é erro** ou **Já resolvido**), a nota da equipe aparece ("Equipe: ...") e o apontamento **não pode mais ser alterado**.
+4. Enquanto estiver em análise, o **gerente** pode **Editar** ou **Retirar** o apontamento (o vendedor aponta, mas não edita nem retira). Depois que a equipe decidir, o selo muda (**Virou regra**, **Não é erro** ou **Já resolvido**), a nota da equipe aparece ("Equipe: ...") e o apontamento **não pode mais ser alterado**.
 
-Só o login da loja aponta (o admin vendo como loja só lê). Uma mesma mensagem pode ser apontada mais de uma vez, por pessoas diferentes. Mensagens do cliente e do vendedor não têm o botão.
+Só o login da loja aponta, gerente ou vendedor (o vendedor só nas conversas que ele vê; o admin vendo como loja só lê). Uma mesma mensagem pode ser apontada mais de uma vez, por pessoas diferentes. Mensagens do cliente e do vendedor não têm o botão.
 
 ### Tarefa: resetar uma conversa (apagar e recomeçar)
 
-Útil para **testes**. **Apaga mensagens, ficha e cliente, e não tem volta.**
+Útil para **testes**. **Apaga mensagens, ficha e cliente, e não tem volta.** **Só o gerente** vê o botão (para o vendedor ele não aparece e a API recusa).
 
 1. Abra a conversa e, na ficha, vá em **Recomeçar do zero**.
 2. Clique em **Resetar conversa** e confirme em **Apagar conversa**.
@@ -206,7 +219,7 @@ Só o login da loja aponta (o admin vendo como loja só lê). Uma mesma mensagem
 - Se alguém resetar a conversa em outra aba ou máquina, a conversa aberta fecha sozinha e você volta à lista.
 - No chat web, o "telefone" é só um código de sessão e nunca é exibido; aparece "Chat web".
 
-**Bloco técnico:** `frontend/src/features/conversas/conversas.tsx` (os botões Quadro/Lista e o `?visao=`) e `frontend/src/features/inbox/` (`inbox.tsx`, `use-inbox.ts`, `conversa.tsx`, `painel-ficha.tsx`, `regras.ts`, `resumo-handoff.ts`). Chamadas: `GET /leads`, `GET /leads/{id}`, `POST /leads/{id}/assumir`, `/devolver`, `/mensagens`, `DELETE /leads/{id}`. O dono vem como `ia`, `vendedor:<uuid>` ou `vendedor` (aguardando). "Atendendo como" é uma conveniência (`localStorage`), **não** controle de acesso. Ver [apps/frontend.md](apps/frontend.md#featuresinbox-conversas), [apps/painel-api.md](apps/painel-api.md) e [apps/atendimento-handoff.md](apps/atendimento-handoff.md).
+**Bloco técnico:** `frontend/src/features/conversas/conversas.tsx` (os botões Quadro/Lista e o `?visao=`) e `frontend/src/features/inbox/` (`inbox.tsx`, `use-inbox.ts`, `conversa.tsx`, `painel-ficha.tsx`, `regras.ts`, `resumo-handoff.ts`). Chamadas: `GET /leads`, `GET /leads/{id}`, `POST /leads/{id}/assumir`, `/devolver`, `/mensagens`, `DELETE /leads/{id}`. O dono vem como `ia`, `vendedor:<uuid>` ou `vendedor` (aguardando). Quem atende vem do login (`useSessao().vendedorId`; `POST /leads/{id}/assumir` com corpo vazio); o recorte e o 404 por papel são do servidor (`CasosPainel` com o `Solicitante`; o vendedor também recebe o SSE filtrado). Ver [apps/frontend.md](apps/frontend.md#featuresinbox-conversas), [apps/painel-api.md](apps/painel-api.md) e [apps/atendimento-handoff.md](apps/atendimento-handoff.md).
 
 ---
 
@@ -520,7 +533,7 @@ Sem nenhum apontamento aparece "Nenhum erro apontado" (use **Apontar erro** numa
 
 Antes chamada Configurações (o endereço continua `/configuracoes`). **Em uma frase:** é o quadro de avisos da loja: cada ajuste é um **bloco** com ícone, nome e o estado de relance ("Ligado", "24h", "2 regras"), e clicar no bloco abre o painel daquele ajuste. Você vê o estado de tudo sem abrir nada e só entra no que quer mudar.
 
-No topo, ao lado do título, o interruptor **IA atendendo** (ver abaixo) e o botão **Testar a IA** (abre o Simulador). Abaixo, a grade em três grupos (nove blocos):
+No topo, ao lado do título, o interruptor **IA atendendo** (ver abaixo) e o botão **Testar a IA** (abre o Simulador). Abaixo, a grade em três grupos (dez blocos):
 
 | Grupo | Bloco | Estado que o bloco mostra | O que acontece ao clicar |
 |---|---|---|---|
@@ -533,6 +546,7 @@ No topo, ao lado do título, o interruptor **IA atendendo** (ver abaixo) e o bot
 | **Loja e sistema** | Conexão com o ERP | O mesmo selo de sempre (Não conectado, Sem sincronizar, Em dia, Com avisos, Falhou, Chave recusada); sem a chave (inclusive depois de **Remover chave**) é sempre **Não conectado** | Painel [Conexão com o ERP](#conexão-com-o-erp-mercado-phone) |
 | | Minha loja | Completa (verde) ou "N de M passos" (amarelo) | Vai para o Onboarding (link) |
 | | Comandos de teste | Ligados (amarelo, pede atenção em produção) ou Desligados | Painel dos comandos `/reset` e `/ia` do cliente |
+| | Equipe e acessos | "N de M vendedores com acesso" (verde se todos têm; amarelo se falta algum), ou "Sem vendedores" | Painel [Equipe e acessos](#equipe-e-acessos-só-o-gerente) |
 
 **IA atendendo (liga e desliga a IA da loja).** É o botão do topo de Ajustes. Ligado, a IA atende normalmente; **desligado, ela fica calada para os clientes reais** (WhatsApp): não responde, não manda "Recebi sua mensagem", não faz follow-up nem retoma a conversa sozinha, e os comandos `/reset` e `/ia` do cliente também ficam sem efeito. As conversas continuam entrando no Quadro e em Conversas, e o vendedor atende pelo painel. Serve para o dono dar uma pausa (feriado, reforma, "quero conferir uma coisa") sem pedir nada à equipe. O **Simulador** continua respondendo com a IA desligada, para você testar.
 
@@ -545,7 +559,7 @@ Se o salvamento falhar, o interruptor volta ao estado anterior e aparece "Não f
 
 Enquanto o estado carrega o bloco mostra um esqueleto; se a leitura falhar, o estado vira **Não carregou** (amarelo). Quando o estado tem cor, ele vem sempre com bolinha e palavra (nunca só cor).
 
-**Como o painel funciona.** No computador o painel abre **à direita** da grade; no celular ocupa a **tela toda**, com o botão **Voltar** no topo. Fecham o painel **Esc**, **Voltar** (celular) ou **Fechar** (computador). O título do painel leva o **"?"** com a explicação mais longa daquele ajuste. Ao salvar dentro do painel, o bloco da grade **atualiza o estado na hora** (salve o horário e o bloco passa a "Horário próprio"). Também dá para abrir direto um painel por endereço, com `?ajuste=<id>` (`horario`, `regras`, `followup`, `retorno`, `indicacao`, `erp`, `comandos`); por exemplo, a aba Taxas do Onboarding traz o link "Abrir a conexão com o ERP" para `/configuracoes?ajuste=erp`. Id desconhecido (ou `voz`/`loja`, que são links) mostra só a grade. Fechar um painel aberto por endereço limpa o `?ajuste=`.
+**Como o painel funciona.** No computador o painel abre **à direita** da grade; no celular ocupa a **tela toda**, com o botão **Voltar** no topo. Fecham o painel **Esc**, **Voltar** (celular) ou **Fechar** (computador). O título do painel leva o **"?"** com a explicação mais longa daquele ajuste. Ao salvar dentro do painel, o bloco da grade **atualiza o estado na hora** (salve o horário e o bloco passa a "Horário próprio"). Também dá para abrir direto um painel por endereço, com `?ajuste=<id>` (`horario`, `regras`, `followup`, `retorno`, `indicacao`, `erp`, `comandos`, `acessos`); por exemplo, a aba Taxas do Onboarding traz o link "Abrir a conexão com o ERP" para `/configuracoes?ajuste=erp`. Id desconhecido (ou `voz`/`loja`, que são links) mostra só a grade. Fechar um painel aberto por endereço limpa o `?ajuste=`.
 
 **Como cada painel salva.** O interruptor do follow-up e a caixa de **Comandos de teste** salvam **na hora** e avisam ("Follow-up ligado", "Comandos do cliente ligados."). Os demais têm o seu próprio botão **Salvar** (um por painel: salvar um não leva o que você digitou no outro). Dentro do painel o que raramente se mexe fica num **bloco fechado** ("Ajustar detalhes", "Ver detalhes"). Os blocos da grade não têm linha de apoio: a explicação fica atrás do "?" do painel.
 
@@ -667,6 +681,26 @@ Os dois são ajustes pequenos, cada um com o seu bloco na grade e o seu painel.
 - **Programa de indicação** (grupo Atendimento): um campo de texto (até 500 caracteres) com o que a IA oferece a quem não vai comprar agora ("Indique um amigo e ganhe uma capinha"). **Vazio = programa desligado.** Salvar mostra "Programa de indicação: salvo." e o bloco passa a **Ligado** ou **Desligado**.
 - **Comandos de teste** (grupo Loja e sistema): uma caixa "Aceitar /reset e /ia digitados pelo cliente", com a etiqueta **Só para testes**. Marcar ou desmarcar **salva na hora** ("Comandos do cliente ligados."). A caixa fica desabilitada enquanto a loja não tem perfil (preencha os dados da loja no Onboarding primeiro). O bloco mostra **Ligados** em amarelo porque, em produção, o cliente poderia reiniciar a própria conversa; desligue para não perder o histórico.
 
+### Equipe e acessos (só o gerente)
+
+**Para que serve:** dar a cada vendedor o **próprio login** (e, se precisar, criar outro gerente), sem a loja depender de um login só. O "?" do painel resume: "Cada vendedor entra com o próprio login e vê só as conversas dele. O gerente vê tudo. A senha provisória aparece uma vez, e a pessoa troca no primeiro acesso."
+
+O painel tem duas listas:
+
+- **Vendedores**: cada vendedor **ativo** de Minha loja > Vendedores, com o estado do acesso: **Sem acesso** (cinza), **Acesso tirado** (amarelo, já teve login) ou o **e-mail do login** (verde; leva a etiqueta **Gerente** se o login ligado a ele for de gerente). Sem acesso: botão **Dar acesso**. Com acesso: **Redefinir senha** e **Tirar acesso**.
+- **Gerentes**: os gerentes ativos, cada um com **Redefinir senha** e **Tirar acesso**, e o botão **Criar gerente** (pede nome e e-mail).
+
+| Quero... | Faça | O que acontece |
+|---|---|---|
+| Dar login a um vendedor | **Dar acesso** na linha dele, informe o e-mail | Aparece a **senha provisória** num diálogo, com **Copiar**. Ela **some ao fechar** (o servidor só guarda o hash): copie antes. No primeiro acesso a pessoa é levada a trocar a senha |
+| Criar outro gerente | **Criar gerente**, nome e e-mail | Mesma senha provisória, uma vez |
+| Refazer a senha de quem esqueceu | **Redefinir senha** | Senha nova, mostrada uma vez; as sessões abertas da pessoa caem |
+| Tirar o acesso de alguém | **Tirar acesso** e confirme | O login é desativado e as sessões caem: a próxima chamada da pessoa leva ao login. O e-mail pode voltar depois (**Dar acesso** de novo reativa com senha nova) |
+
+Regras que a tela mostra: e-mail já usado em login ativo, ou de outra loja, dá "Este e-mail já tem acesso"; o **último gerente ativo não sai** (o botão fica desabilitado com o motivo "A loja precisa de ao menos um gerente."); um vendedor só tem um login. **Tirar um vendedor de Minha loja > Vendedores** desativa também o login de vendedor ligado a ele (o login de gerente ligado não é tocado). O admin da plataforma também enxerga e altera este bloco, para ajudar a loja.
+
+**Bloco técnico:** `frontend/src/features/configuracoes/acessos.tsx` (`AcessosPainel`, `DialogoSenhaProvisoria`) e `use-acessos.ts` (`lerEquipe`, `linhasDosVendedores`, `darAcesso`, `redefinirSenha`, `tirarAcesso`; traduz o `codigo` do 409). API `/lojas/{id}/acessos` (ver [apps/auth.md](apps/auth.md#acessos-da-equipe-da-loja-spec-046)). O estado do bloco vem de `useResumoAcessos` (`resumoAcessos`).
+
 ### Conexão com o ERP (Mercado Phone)
 
 **O que é:** liga a loja ao ERP de onde vêm **estoque e preços**. Cada loja cola a **própria chave** do Mercado Phone; o sistema a guarda cifrada e **nunca a mostra de volta** (o **"?"** do título diz isso: "A chave fica guardada com segurança e nunca é mostrada de novo. Estoque e preços vêm do Mercado Phone."). O dono e o admin geral podem trocar; a chave só entra, nunca sai.
@@ -780,7 +814,8 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 |---|---|---|
 | Ver como está o dia e quem espera por você | Hoje | Olhe os números e a lista **Precisa de você**; **Assumir** abre a conversa. |
 | Ver onde cada cliente está no funil | Conversas > Quadro | Olhe as colunas; filtre por vendedor. |
-| Falar com um cliente que a IA está atendendo | Conversas | Escolha seu nome em "Atendendo como" e clique em **Assumir conversa**. |
+| Falar com um cliente que a IA está atendendo | Conversas | Abra a conversa e clique em **Assumir conversa** (fica no nome de quem está logado). |
+| Dar login a um vendedor ou gerente, redefinir senha ou tirar o acesso (gerente) | Ajustes > bloco **Equipe e acessos** | **Dar acesso** (ou **Criar gerente**), copiar a senha provisória (aparece uma vez), **Redefinir senha** ou **Tirar acesso**. |
 | Passar o cliente de volta para a IA | Conversas | **Devolver para a IA**. |
 | Mudar a etapa de um cliente | Conversas > Quadro | Arraste o cartão (venda fechada é final). |
 | Atualizar o preço de troca ou o estoque em lote | Onboarding (Ajustes > Minha loja; Tabela de troca / Estoque) | Baixar modelo, preencher, importar, **Aplicar importação**. |
@@ -813,7 +848,9 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | "Tempo real indisponível, reconectando…" | Conexão com o servidor caiu. | Aguarde; volta sozinha. Se persistir, recarregue a página. |
 | "Não foi possível carregar o kanban" / "...o desempenho" | Servidor fora do ar ou sem rede. | **Tentar de novo**; se persistir, avise o time técnico. |
 | "Não foi possível carregar a sessão" | A API não respondeu ao abrir o painel. | **Tentar de novo**. |
-| Não consigo assumir a conversa | Nenhum vendedor ativo em "Atendendo como". | Cadastre vendedores ativos no Onboarding. |
+| Não consigo assumir a conversa | A conversa não é sua (outro vendedor a atende), ou o login de vendedor não está ligado a um vendedor ativo. | Conversa de outro vendedor: só o gerente a vê. Login sem vendedor ligado: o gerente refaz o acesso em Ajustes > Equipe e acessos. |
+| O vendedor é levado ao login ao abrir uma tela de gerente | O painel trata 403 como sessão inválida; o vendedor só tem Hoje e Conversas. | Voltar a **Conversas**. Se aconteceu numa tela dele, é um bug (a tela chamou uma rota só do gerente): avise o time técnico. |
+| "Este e-mail já tem acesso" ao dar acesso | O e-mail pertence a um login ativo, ou a um login de **outra** loja (o e-mail é único no sistema). | Usar outro e-mail. Um login **tirado** da mesma loja volta com senha nova. |
 | Campo de resposta bloqueado | A conversa está com a IA ou com outro vendedor. | **Assumir conversa** (se for sua vez) ou aguarde. |
 | Mensagem do vendedor com "o canal ainda não envia" | O canal do cliente não está conectado ou não envia. | Conecte o WhatsApp ou fale pelo canal original. |
 | Etapa do Onboarding que continua como "Falta" na trilha | Falta algum item (o texto amarelo sob o título diz qual; com vários, "Faltam N itens" e a lista no "?"). | Complete e use **Salvar e continuar**; o progresso atualiza sozinho. |

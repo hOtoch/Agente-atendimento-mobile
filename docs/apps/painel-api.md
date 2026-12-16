@@ -8,6 +8,7 @@ O painel é a "mesa" do vendedor da loja. Ele mostra:
 
 - **Kanban**: cinco colunas (Novo contato, Interesse identificado, Interesse qualificado, Com o vendedor, Venda fechada) com um cartão por cliente/lead.
 - **Inbox**: a conversa de cada cliente (mensagens do cliente, da IA e do vendedor), a ficha de qualificação, a proposta, o resumo que a IA escreveu quando passou o cliente a um vendedor.
+- **Papéis (spec 046)**: o login da loja é **gerente** (vê todas as conversas) ou **vendedor** (só as dele, as da IA sem vendedor e as aguardando sem vendedor). Quem assume vem do login, não de um campo "Atendendo como".
 - **Ações do vendedor**: mover o cartão de coluna, **assumir** a conversa (a IA fica em silêncio), **devolver** para a IA, **mandar mensagem** como vendedor e **resetar** a conversa (apagar o cliente de teste).
 - **Tempo real**: quando chega mensagem, a IA responde, o cliente muda de etapa ou o dono da conversa muda, a tela atualiza sozinha, sem recarregar.
 - **Desempenho da IA**: uma tela com números do período (conversas, handoffs, acordos, custo em dólar, tempo de resposta...) comparados ao período anterior.
@@ -27,6 +28,7 @@ Conceitos importantes:
 ## Responsabilidades
 
 - Expor leitura (kanban, detalhe do lead) e as ações do vendedor (mover etapa, assumir, devolver, enviar mensagem, resetar).
+- **Recortar por papel** (spec 046): `CasosPainel` recebe o `Solicitante` e aplica `pode_ver_lead` (404 para conversa alheia), assume em nome do login e filtra o SSE do vendedor.
 - Aplicar a regra de movimento do kanban **delegando ao domínio** (`mover_manual_com_evento`, `backend/app/domain/kanban.py:97-127`).
 - Publicar eventos de tempo real por loja, sem nunca derrubar o atendimento se o tempo real falhar.
 - Entregar o stream SSE (`/lojas/{id}/eventos`) com heartbeat.
@@ -41,7 +43,8 @@ Conceitos importantes:
 | Arquivo | Papel |
 |---|---|
 | `backend/app/application/painel/portas.py` | `RepositorioPainel` (Protocol), registros (`LeadRegistro`, `MensagemRegistro`, `EventoRegistro`), constantes `DONO_IA`/`DONO_VENDEDOR`/`AUTOR_*` |
-| `backend/app/application/painel/casos_de_uso.py` | `CasosPainel` (kanban, detalhe, mover_etapa, assumir, devolver, enviar_mensagem, resetar); `CardLead`, `ColunaKanban`, `DetalheLead`, `EnvioMensagem`; `card_de`, `dono_exibicao`, `valor_estimado`; erro `MovimentoEtapaInvalido` |
+| `backend/app/application/painel/casos_de_uso.py` | `CasosPainel` (kanban, detalhe, mover_etapa, assumir, devolver, enviar_mensagem, resetar, `exigir_visivel`; todos aceitam `solicitante: Solicitante | None`: sem ele é chamada interna, sem recorte); `_visivel_para`, `_vendedor_de` (quem assume); `CardLead`, `ColunaKanban`, `DetalheLead`, `EnvioMensagem`; `card_de`, `dono_exibicao`, `valor_estimado`; erro `MovimentoEtapaInvalido` |
+| `backend/app/application/painel/filtro_eventos.py` | Filtro do SSE do vendedor: `decidir_entrega` (pura), `FiltroEventosVendedor` (consulta o lead por evento, cache de 30 s por `lead_id`, invalidado em `DonoMudou`) e `filtrar_eventos` (envolve o iterador do barramento e o fecha ao terminar) |
 | `backend/app/application/painel/eventos.py` | Os 4 eventos SSE (dataclasses) e `para_dict()` (contrato do payload); união `EventoPainel` |
 | `backend/app/application/painel/publicador.py` | Porta `PublicadorPainel`, `PublicadorPainelNulo`, `publicar_sem_falhar` |
 | `backend/app/application/painel/pausar_ia.py` | `PausarIAProvisorio`: pausa a IA quando o vendedor fala pelo celular da loja (`fromMe`) |
@@ -88,24 +91,27 @@ O detalhe do lead devolve **só os 200 eventos mais recentes** do lead (`LIMITE_
 
 ## Interfaces (rotas: método/rota → handler → o que faz)
 
-Todas as rotas desta tabela estão em routers com `dependencies=[Depends(loja_autorizada)]` ([auth.md](auth.md)): 401 sem sessão, 403 se a loja da sessão for outra. O **admin geral** (sessão sem loja) só lê aqui: `painel` usa `loja_autorizada`, então toda escrita dele (assumir, devolver, responder, mover etapa, resetar) dá 403, e o stream SSE (GET) abre normalmente. Respostas de erro 404/409/422 seguem o corpo `ErrosSchema` `{"erros":[{"caminho","mensagem"}]}`.
+As rotas do painel estão num router com `dependencies=[Depends(loja_autorizada_equipe)]` ([auth.md](auth.md)): **gerente e vendedor** entram; 401 sem sessão, 403 se a loja da sessão for outra. As de métricas usam `loja_autorizada` (só gerente). O `DELETE /leads/{id}` (resetar) soma `loja_autorizada` e por isso é só do gerente. O **admin geral** (sessão sem loja) só lê aqui: toda escrita dele (assumir, devolver, responder, mover etapa, resetar) dá 403 (`Escrita.SO_LOJA`), e o stream SSE (GET) abre normalmente.
+
+**Recorte por papel (spec 046).** `get_solicitante` (`painel.py`) monta o `Solicitante` da sessão já autorizada (sessão sem papel vale gerente; admin = `admin=True`, vê tudo) e o passa a cada caso de uso. Para o **vendedor**: `GET /leads` devolve só os leads que `pode_ver_lead` permite; `GET`, `POST` e `DELETE` numa conversa que ele não vê, e o rastro, dão **404** `LeadNaoEncontrado` (não revela que existe); `POST .../etapa` vale para conversas que ele vê. **Assumir**: o `vendedor_id` do corpo (agora opcional) é **ignorado** em sessão de loja: o vendedor assume como o `vendedor_id` da sessão (422 se o login não está ligado a um vendedor) e o gerente pelo vendedor ligado ao login, lido do banco; sem vínculo, `RepositorioPainel.vendedor_do_gerente` cria um vendedor (nome do login ou "Gerente", `peso_percentual = 0`) na mesma transação e o liga ao login. Só sem solicitante ou com admin vale o `vendedor_id` do corpo (422 se faltar). Respostas de erro 404/409/422 seguem o corpo `ErrosSchema` `{"erros":[{"caminho","mensagem"}]}`.
 
 ### Tabela completa de rotas
 
 | Método | Rota | Handler | Caso de uso | O que faz | Resposta / erros |
 |---|---|---|---|---|---|
-| GET | `/lojas/{loja_id}/leads` | `listar_leads` (`painel.py`) | `CasosPainel.kanban` | Leads agrupados nas 5 etapas, sempre as 5 em ordem; em cada coluna, quem está há mais tempo vem primeiro | 200 `KanbanSchema`; 404 loja |
+| GET | `/lojas/{loja_id}/leads` | `listar_leads` (`painel.py`) | `CasosPainel.kanban` | Leads agrupados nas 5 etapas, sempre as 5 em ordem; em cada coluna, quem está há mais tempo vem primeiro. Vendedor: só os que vê | 200 `KanbanSchema`; 404 loja |
 | GET | `/lojas/{loja_id}/leads/{lead_id}` | `detalhe_lead` | `detalhe` | Cartão, ficha, pendências, mensagens, eventos, proposta, flags de handoff e resumo do handoff | 200 `DetalheLeadSchema`; 404 lead |
 | POST | `/lojas/{loja_id}/leads/{lead_id}/etapa` | `mover_etapa` | `mover_etapa` | Movimento **manual** (ator vendedor). Grava etapa + evento e publica `EtapaMudou` | 200 `CardLeadSchema`; 404 lead; 409 movimento recusado |
-| POST | `/lojas/{loja_id}/leads/{lead_id}/assumir` | `assumir` | `assumir` (-> `CasosHandoff.assumir`) | Vendedor assume; IA fica em silêncio. Idempotente para o mesmo vendedor; aceita a conversa "aguardando vendedor". Publica `DonoMudou` | 200 `CardLeadSchema`; 404 lead/vendedor (outra loja conta); 409 já com outro vendedor |
+| POST | `/lojas/{loja_id}/leads/{lead_id}/assumir` | `assumir` | `assumir` (-> `CasosHandoff.assumir`) | Quem está logado assume (corpo `{vendedor_id?}` opcional e ignorado em sessão de loja); IA fica em silêncio. Idempotente para o mesmo vendedor; aceita a conversa "aguardando vendedor". Publica `DonoMudou` | 200 `CardLeadSchema`; 404 lead (inclusive o que o vendedor não vê)/vendedor (outra loja conta); 409 já com outro vendedor; 422 sem vendedor para assumir |
 | POST | `/lojas/{loja_id}/leads/{lead_id}/devolver` | `devolver` | `devolver` (-> `CasosHandoff.devolver`) | Devolve para a IA: acrescenta à memória da IA o que aconteceu durante o atendimento humano, limpa as flags de handoff, dono = `ia`. Publica `DonoMudou` | 200 `CardLeadSchema`; 404; 409 já está com a IA |
 | POST | `/lojas/{loja_id}/leads/{lead_id}/mensagens` | `enviar_mensagem` | `enviar_mensagem` | Mensagem do vendedor: exige ter assumido; entrega pelo canal do lead (se houver adaptador), registra e publica `MensagemNova` | **201** `EnvioMensagemSchema` (`enviada=false` se o canal não tem adaptador); 404; 409 sem ter assumido / lead sem conversa; 422 texto vazio ou > 4000 |
-| DELETE | `/lojas/{loja_id}/leads/{lead_id}` | `resetar` | `resetar` | Apaga lead, conversas, mensagens, ficha e memória da IA (FKs em CASCADE); eventos de métricas ficam com `lead_id` nulo (`SET NULL`). Publica `LeadRemovido`. **Sem volta** | 204; 404 |
-| GET | `/lojas/{loja_id}/eventos` | `eventos` | (barramento) | Stream SSE da loja (ver seção abaixo) | 200 `text/event-stream`; 404 loja |
+| DELETE | `/lojas/{loja_id}/leads/{lead_id}` | `resetar` | `resetar` | **Só gerente** (403 ao vendedor). Apaga lead, conversas, mensagens, ficha e memória da IA (FKs em CASCADE); eventos de métricas ficam com `lead_id` nulo (`SET NULL`). Publica `LeadRemovido`. **Sem volta** | 204; 404 |
+| GET | `/lojas/{loja_id}/eventos` | `eventos` | (barramento) | Stream SSE da loja (ver seção abaixo); para o vendedor, filtrado por `filtro_eventos.py` | 200 `text/event-stream`; 404 loja |
 | GET | `/lojas/{loja_id}/metricas?de=&ate=` | `obter_metricas` (`metricas.py`) | `MetricasAgente.executar` | Desempenho da IA no período (padrão: últimos 30 dias, até hoje) com comparação ao período anterior | 200 `MetricasSchema`; 404 loja; 422 período inválido |
 
 Notas das rotas:
 
+- Os apontamentos (`POST` e `GET /lojas/{id}/apontamentos`) também são de equipe, em [apontamentos.md](apontamentos.md): o vendedor só aponta e lê os de conversa que vê (`pode_ver_lead`; 404 senão; o `GET` sem `conversa_id` dá 404 para ele).
 - `listar_leads` e `eventos` checam `lojas.existe` e dão 404 `loja_id` ("Loja não encontrada."); as demais rotas por lead dão 404 `lead_id`.
 - O `dono` do cartão é a string de exibição (`dono_exibicao`): `ia`, `vendedor:<uuid>` ou `vendedor`.
 - `enviar_mensagem` aceita `texto` com 1 a 4000 caracteres (após `strip`) e **entrega primeiro, registra depois**: se o canal falhar (`ErroGateway` -> 502), a mensagem não é registrada.
@@ -122,6 +128,8 @@ Canal: tópico Redis `painel:<loja_id>`, um por loja. Cada bloco enviado é `dat
 | `DonoMudou` | `lead_id`, `dono` (`ia`/`vendedor`/`vendedor:<id>`), `vendedor_id` (nulo ao devolver ou ao chamar vendedor), `em` | `CasosHandoff` (assumir/devolver/chamar_vendedor, `handoff.py:502`); `NotificarVendedor` (distribuição, `notificar_vendedor.py:218`); `PausarIAProvisorio` (`pausar_ia.py:52`) | Kanban e inbox (badge de quem atende) |
 | `LeadRemovido` | `lead_id`, `em` | `CasosPainel.resetar` (`casos_de_uso.py:231`) | Kanban e inbox (retira o cartão; `onLeadRemovido`) |
 
+**Filtro para o vendedor (spec 046).** O gerente e o admin recebem o stream inteiro, como sempre. Para o vendedor, `eventos` envolve o iterador do barramento em `filtrar_eventos`: `MensagemNova` e `EtapaMudou` (têm conteúdo) só passam se `pode_ver_lead` permite aquele lead (uma consulta `RepositorioPainelSql.dono_do_lead` por evento, com cache de 30 s por `lead_id`, descartado em `DonoMudou`); `DonoMudou` e `LeadRemovido` **passam sempre** (sem conteúdo; a tela os usa para tirar ou trazer a conversa); evento de tipo desconhecido **não passa** (um tipo novo com conteúdo não vaza sem alguém decidir). Cada consulta abre uma sessão curta por `get_abrir_sessao`, para o stream não segurar conexão do banco.
+
 Contrato: `para_dict()` em `eventos.py` (backend) e `EventoPainelSchema` (documentação no OpenAPI). O TypeScript tem a mesma união em `frontend/src/lib/api/eventos.ts`, tipada a partir do `schema.d.ts` gerado, e **ignora** eventos de nome desconhecido (`EVENTOS_CONHECIDOS`) e linhas que não são JSON (heartbeat).
 
 ## Fluxos principais (com diagramas)
@@ -137,12 +145,15 @@ sequenceDiagram
     participant S as GET /lojas/ID/eventos (API)
     participant F as Frontend (EventSource)
     F->>S: abre o stream (cookie de sessao, withCredentials)
-    S->>S: loja_autorizada (lojista: só o Redis; admin: confere o banco) + lojas.existe (a sessao do banco fecha aqui)
+    S->>S: loja_autorizada_equipe (lojista: só o Redis; admin: confere o banco) + lojas.existe (a sessao do banco fecha aqui)
     S->>R: SUBSCRIBE painel:LOJA (ao iniciar a leitura)
     X->>X: grava o estado no banco (ja commitado)
     X->>P: publicar_sem_falhar(loja_id, evento)
     P->>R: PUBLISH painel:LOJA {evento: ...}
     R-->>S: mensagem
+    opt sessao de vendedor
+        S->>S: FiltroEventosVendedor (pode_ver_lead; DonoMudou e LeadRemovido passam sempre)
+    end
     S-->>F: data: {...}\n\n
     loop a cada 15 s sem mensagem
         S-->>F: ": heartbeat"
@@ -164,7 +175,7 @@ Pontos de projeto:
 stateDiagram-v2
     [*] --> IA: lead criado (dono = ia)
     IA --> AguardandoVendedor: IA chama o vendedor (chamar_vendedor)
-    AguardandoVendedor --> ComVendedor: POST assumir (vendedor_id)
+    AguardandoVendedor --> ComVendedor: POST assumir (quem esta logado)
     IA --> AguardandoVendedor: vendedor fala pelo celular (PausarIAProvisorio)
     IA --> ComVendedor: POST assumir direto
     ComVendedor --> IA: POST devolver
@@ -178,7 +189,7 @@ stateDiagram-v2
 
 Detalhes (`backend/app/application/handoff.py`, `CasosHandoff`):
 
-- `assumir`: vendedor precisa existir **na loja** (senão 404). Se o dono já é um vendedor com id: o mesmo -> devolve sem mudar (idempotente); outro -> `ConflitoDono` (409).
+- `assumir` (painel): `CasosPainel._vendedor_de` decide quem assume antes de chamar o `CasosHandoff` (ver o recorte por papel acima). No `CasosHandoff`, o vendedor precisa existir **na loja** (senão 404). Se o dono já é um vendedor com id: o mesmo -> devolve sem mudar (idempotente); outro -> `ConflitoDono` (409).
 - `devolver`: se já é da IA -> 409. Antes de mudar o dono, acrescenta à memória da IA (transcrição) uma mensagem `system` com o que o humano e o cliente trocaram, para a IA retomar com contexto; limpa `handoff_solicitado`/`motivo_handoff` da ficha de atendimento e marca `devolvida_a_ia=true` (grava uma nova versão do estado sempre, mesmo sem handoff pendente); grava `dono_mudou` e publica.
 - `PausarIAProvisorio.pausar_por_vendedor` só age se o lead existe e **ainda não** é do vendedor; preserva a atribuição de vendedor existente (`vendedor_id=None` no repositório = não mexe), grava o evento com `origem: celular_da_loja`.
 
@@ -353,7 +364,9 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 | `backend/tests/unit/adapters/test_sse.py` | Heartbeat, desconexão do cliente fecha a fonte (inclusive sob cancel scope do Starlette), headers |
 | `backend/tests/unit/application/test_metricas.py` | KPIs, variação, período, custo sem preço, séries completas |
 | `backend/tests/unit/test_openapi.py` | Rotas no OpenAPI, união de eventos SSE, `openapi.json` do frontend em dia |
-| `backend/tests/unit/test_rotas_protegidas.py` | 401/403 em toda rota `/lojas/{loja_id}` ([auth.md](auth.md)) |
+| `backend/tests/unit/application/painel/test_casos_painel.py`, `backend/tests/unit/test_filtro_sse.py` | Recorte por papel, 404, assumir pelo login, vendedor do gerente com 0% e o filtro do SSE (cache, `DonoMudou`, evento desconhecido) |
+| `backend/tests/integration/test_painel_papeis.py`, `test_apontamentos_vendedor.py` | Rotas do painel e dos apontamentos com Postgres, como vendedor e como gerente |
+| `backend/tests/unit/test_rotas_protegidas.py` | 401/403 em toda rota `/lojas/{loja_id}` e a lista `ROTAS_DE_EQUIPE` ([auth.md](auth.md)) |
 | `backend/tests/integration/test_painel_api.py`, `test_painel_sql.py` | Rotas e repositório do painel com Postgres |
 | `backend/tests/integration/test_barramento_redis.py` | Pub/sub real |
 | `backend/tests/integration/test_metricas_api.py`, `test_metricas_sql.py` | Agregação SQL e rota de métricas |
@@ -376,6 +389,11 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 - **`mover_etapa` aceita retroceder.** O domínio só bloqueia "mesma etapa" e sair de "venda fechada"; o agente automático nunca regride a etapa (`calcular_etapa`), mas o vendedor pode, e nada impede mover para `com_o_vendedor` sem handoff.
 - **`popular_metricas_demo.py` escreve no banco** de verdade; a proteção contra banco de teste é por porta (5433) e nome (`teste*`), não por ambiente: rodar com `DATABASE_URL` de produção apontado por engano funciona (e o `--remover` só apaga o que ele criou).
 - **O corpo extra `codigo` dos 409 de apontamentos não está no `ErrosSchema` (spec 033).** O `_corpo(..., codigo=...)` do handler acrescenta o campo, mas o schema do OpenAPI (`ErrosSchema`) só declara `erros`; o cliente TS gerado não o conhece. Quem precisa distinguir `apontamento_travado` de `limite_regras` lê o JSON cru ou decide pela rota.
+- **A guarda de equipe sozinha não recorta nada.** `loja_autorizada_equipe` só deixa o vendedor passar; quem esconde a conversa alheia é o `CasosPainel` (404). Rota nova de conversa que devolva dados de lead precisa receber o `Solicitante` e chamar `_lead(..., solicitante)` ou `exigir_visivel`, senão o vendedor lê tudo. Chamada sem solicitante é "interna" (comandos do cliente, depuração do Simulador) e **não** recorta.
+- **`get_solicitante` devolve `None` quando a autorização é liberada por override nos testes** (a fixture autouse): os testes de rota que não marcam `autenticacao_real` rodam sem recorte. O teste do recorte usa `test_painel_papeis.py` com sessão real.
+- **O gerente "sem vendedor" só ganha vínculo no primeiro assumir** (e a sessão dele continua com `vendedor_id` nulo até o próximo login): por isso `_vendedor_de` lê o vínculo do banco, e o painel recarrega a identidade (`recarregarIdentidade`) depois do primeiro assumir. Um vendedor com 0% fica fora do rodízio de distribuição, mas aparece em Minha loja > Vendedores e nas listas de dono.
+- **O filtro do SSE usa cache de 30 s por lead.** Uma conversa que passa a ser do vendedor por outro caminho que não emita `DonoMudou` (ex.: edição direta no banco) pode demorar até 30 s para o stream dele a mostrar; o `DonoMudou` normal invalida na hora.
+- **A docstring do `eventos` continua listando só 3 eventos** e não cita o filtro por papel.
 
 ## Specs relacionadas
 
@@ -385,3 +403,4 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 - [014-admin-geral](../specs/014-admin-geral/prd.md) — `loja_autorizada` passa a aceitar o admin geral só para leitura nas rotas do painel; handlers 409/404 com `codigo` para `/admin/lojas` e `AdminNaoAutorizado` no lugar de `EquipeNaoAutorizada` (#285, #286, #287) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
 - [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md) — os motivos `midia_nao_suportada` e `turno_falhou` entram em `falha_tecnica` em `domain/metricas.py` ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).
 - [033-erros-apontados](../specs/033-erros-apontados/prd.md) — handlers 422, 409 (com `codigo`) e 404 dos apontamentos e das regras da equipe em `erros.py` ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).
+- [046-logins-papeis](../specs/046-logins-papeis/prd.md) — `CasosPainel` com `Solicitante` (recorte, 404, assumir pelo login, vendedor do gerente), `filtro_eventos.py`, rotas do painel e dos apontamentos em `loja_autorizada_equipe`, `AssumirIn.vendedor_id` opcional (EQ-333, EQ-335) ([tech-spec](../specs/046-logins-papeis/tech-spec.md)).

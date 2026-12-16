@@ -110,7 +110,8 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/palavroes.py` | Lista fixa de palavrões e `tem_palavrao` (por palavra inteira); ver a seção 18 |
 | `backend/app/domain/anonimizar.py` | `anonimizar(texto, nomes)`: telefone, e-mail, CPF (validado pelos dígitos), cartão e nomes do cliente viram `[telefone]`, `[email]`, `[cpf]`, `[cartao]`, `[cliente]`; não mexe em valores `R$` (M25); ver a seção 24 |
 | `backend/app/domain/qualidade/{modelos,checagens,agregacao}.py` | Qualidade da IA nas conversas reais (M25): tipos (`Metrica`, `ConversaAnalisada`, `TurnoAnalisado`, `Violacao`, `Limites`), as checagens das 4 métricas e a agregação em % por metrica; ver a seção 24 e [qualidade-ia.md](qualidade-ia.md) |
-| `backend/app/domain/acesso.py` | Quem passa numa rota de loja (M26): `Escrita` (`SO_LOJA`, `ADMIN_ALTERA`) e `decidir_acesso_loja`; ver a seção 25 |
+| `backend/app/domain/acesso.py` | Quem passa numa rota de loja (M26): `Escrita` (`SO_LOJA`, `ADMIN_ALTERA`), `decidir_acesso_loja` e, desde a spec 046, `Papel` e `Area`; ver a seção 25 |
+| `backend/app/domain/equipe.py` | Regras da equipe da loja (spec 046): `pode_ver_lead` e `pode_remover_gerente`; ver a seção 25 |
 | `backend/app/domain/__init__.py` | Vazio |
 
 ## Entidades e dados (resumo + link para ../database.md quando houver tabela)
@@ -690,12 +691,15 @@ Quem consome: `application/qualidade/` (a análise diária monta e anonimiza os 
 
 ### 25. Acesso às rotas de loja (`acesso.py`, M26)
 
-**Visão leiga:** é o "porteiro" que decide quem entra em cada porta de uma loja. O dono só entra na própria loja. O admin da plataforma (login sem loja) entra em qualquer uma para **olhar**, e para **mexer** só nas portas marcadas como liberadas a ele; conversas, kanban e WhatsApp ficam só para a loja.
+**Visão leiga:** é o "porteiro" que decide quem entra em cada porta de uma loja. O login da loja só entra na própria loja e, desde a spec 046, tem um papel: o **gerente** entra em tudo e o **vendedor** só nas portas do atendimento (conversas, tempo real, apontar erro), e mesmo ali só vê as conversas dele (`pode_ver_lead`). O admin da plataforma (login sem loja) entra em qualquer uma para **olhar**, e para **mexer** só nas portas marcadas como liberadas a ele; conversas, kanban e WhatsApp ficam só para a loja.
 
 | Função / tipo | O que faz |
 |---|---|
 | `Escrita` (`StrEnum`) | `SO_LOJA` (conversas, kanban, WhatsApp, métricas: o admin só lê) e `ADMIN_ALTERA` (configurações, ERP, follow-up, onboarding, perfil, estoque, vendedores, simulador) |
-| `decidir_acesso_loja(*, loja_da_url, loja_da_sessao, admin_ativo, metodo, escrita) -> bool` | Sessão **com** loja: só a própria (`loja_da_sessao == loja_da_url`). Sessão **sem** loja: recusa se não é admin ativo; `GET`/`HEAD` passam sempre; escrita só com `Escrita.ADMIN_ALTERA` |
+| `Papel` (`StrEnum`) e `Area` (`StrEnum`) | `Papel`: `GERENTE`, `VENDEDOR`. `Area`: `GERENTE` (padrão: config, desempenho, onboarding, simulador...) e `EQUIPE` (gerente e vendedor: conversas, SSE, apontar erro) |
+| `pode_ver_lead(*, papel, vendedor_do_login, dono, vendedor_do_lead) -> bool` (`equipe.py`) | Gerente: sempre. Vendedor: o lead com o `vendedor_id` dele; ou sem vendedor e com a IA (`dono == "ia"`); ou sem vendedor e aguardando (`dono == "vendedor"`). O resto, não |
+| `pode_remover_gerente(gerentes_ativos, alvo) -> bool` (`equipe.py`) | Falso só se `alvo` é o único gerente ativo: a loja nunca fica sem gerente |
+| `decidir_acesso_loja(*, loja_da_url, loja_da_sessao, papel, admin_ativo, metodo, escrita, area) -> bool` | Sessão **com** loja: só a própria (`loja_da_sessao == loja_da_url`) e, se o `papel` é `VENDEDOR`, só na `Area.EQUIPE` (papel `None` = sessão antiga, vale gerente). Sessão **sem** loja: recusa se não é admin ativo; `GET`/`HEAD` passam sempre; escrita só com `Escrita.ADMIN_ALTERA` |
 
 Pura, sem IO: a dependência `loja_autorizada` / `loja_autorizada_admin_altera` (`infra/dependencias.py`) busca a sessão e confere o admin no banco, e chama esta função. Ver [auth.md](auth.md).
 
@@ -1081,7 +1085,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_chave_pix.py`, `test_conexao_erp.py` | normalizações e validações, vencimento da sincronização |
 | `test_cadastro_erp_{tipos,traducao,validacao}.py` | Cadastro do ERP por loja (spec 042): tipos e regras padrão, cada regra da tradução, `chave_modelo`, `aplicar_decisao`, regressão do caso real da Laviola (2026-12-15), validação da sugestão, teto e alertas |
 | `test_taxas_erp.py` | `montar_taxas_erp` (spec 038): classificação pelo nome, bandeira, maior taxa entre duplicadas, preenchimento das 5 bandeiras, parcelas inválidas e avisos |
-| `test_acesso.py` | `decidir_acesso_loja`: dono da própria loja e de outra, admin lendo, admin escrevendo em `ADMIN_ALTERA` e `SO_LOJA`, sessão sem loja que não é admin, `HEAD` e métodos em minúsculas |
+| `test_acesso.py`, `test_equipe.py` | `decidir_acesso_loja` (com a tabela papel × área × método), `pode_ver_lead` e `pode_remover_gerente`; `decidir_acesso_loja`: dono da própria loja e de outra, admin lendo, admin escrevendo em `ADMIN_ALTERA` e `SO_LOJA`, sessão sem loja que não é admin, `HEAD` e métodos em minúsculas |
 | `test_anonimizar.py`, `qualidade/test_checagens.py`, `qualidade/test_agregacao.py` | Anonimização (CPF validado, nomes sem acento, `R$` preservado) e as checagens da qualidade da IA (positivos, negativos, recusa de negócio, saída indisponível, limites), agregação e mediana |
 
 `backend/tests/unit/test_camadas.py` e o `lint-imports` (CI) garantem a regra de camadas.
@@ -1179,3 +1183,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [037-conversa-direta](../specs/037-conversa-direta/prd.md): `opcao_mais_cara`, `frase_assumida`, `decidir_preco` sem `DoisPrecos` e com a condição, `CampoPreferencia.CONDICAO`, `AssuntoPergunta.CONDICAO`, `pendencias` com a data antes da troca, `PERGUNTA_CONDICAO`, `domain/perguntas_resposta.py` e o fim de `ultimas_unidades` (seção 37) ([tech-spec](../specs/037-conversa-direta/tech-spec.md)).
 - [038-taxas-erp](../specs/038-taxas-erp/prd.md): `domain/taxas_erp.py` (`montar_taxas_erp`) e os campos de estado das taxas em `ConexaoErp` ([tech-spec](../specs/038-taxas-erp/tech-spec.md)).
 - [042-cadastro-erp-por-loja](../specs/042-cadastro-erp-por-loja/prd.md): `domain/cadastro_erp*.py` (tradução pelas regras da loja, `aplicar_decisao`, validação da sugestão e alertas) e `ACESSORIOS`/`CORES_RE` públicos em `parser_sku` ([tech-spec](../specs/042-cadastro-erp-por-loja/tech-spec.md)).
+- [046-logins-papeis](../specs/046-logins-papeis/prd.md): `domain/equipe.py` (`pode_ver_lead`, `pode_remover_gerente`) e `Papel`/`Area` em `domain/acesso.py` (seção 25) ([tech-spec](../specs/046-logins-papeis/tech-spec.md)).

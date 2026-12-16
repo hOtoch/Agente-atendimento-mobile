@@ -19,7 +19,8 @@ Quem pode o quê:
 
 | Quem | Pode |
 |---|---|
-| Dono e vendedores da loja (qualquer login da loja) | Apontar, editar e retirar (só pendente), ver os próprios apontamentos com a decisão e a nota, ver as regras da equipe |
+| Gerente da loja | Apontar, editar e retirar (só pendente), ver os apontamentos com a decisão e a nota, ver as regras da equipe |
+| Vendedor da loja (spec 046) | **Apontar** e **ler** os apontamentos, mas só das conversas que ele vê (as dele, as da IA e as aguardando sem vendedor). **Não edita nem retira** e não lê as regras da equipe (são rotas do gerente) |
 | Admin geral (equipe EquAItor) | Ver a fila (texto **anonimizado**), decidir, criar/editar/apagar as regras de qualquer loja. **Não aponta**: ao tentar, recebe 403 (a equipe cria a regra direto) |
 | A IA | Segue as regras da equipe da loja que está atendendo |
 
@@ -55,8 +56,8 @@ Pontos de atenção em linguagem simples:
 | `backend/app/adapters/outbound/db/apontamentos.py` | `RepositorioApontamentosSql`: criar, obter, `atualizar_se_pendente`, `apagar_se_pendente`, `decidir_se_pendente` (UPDATE/DELETE condicionais no banco), `listar_da_loja`, `listar_fila`, `contar_pendentes` |
 | `backend/app/adapters/outbound/db/regras_equipe.py` | `RepositorioRegrasEquipeSql`: `travar_loja` (`SELECT ... FOR UPDATE` em `lojas`), listar, contar, criar, editar, apagar |
 | `backend/app/adapters/outbound/db/leitor_regras_equipe.py` | `LeitorRegrasEquipePorFabrica`: abre uma sessão curta por chamada (falha de leitura não suja a transação do turno) |
-| `backend/app/adapters/outbound/db/mensagens_apontaveis.py` | `LeitorMensagensApontaveisSql`: a mensagem (da loja), o canal da conversa e o telefone do lead |
-| `backend/app/adapters/inbound/http/apontamentos.py` | Router de loja `/lojas/{loja_id}` (`loja_autorizada` no `APIRouter`) |
+| `backend/app/adapters/outbound/db/mensagens_apontaveis.py` | `LeitorMensagensApontaveisSql`: a mensagem (da loja), o canal da conversa e o telefone do lead; `lead_da_conversa` e `lead_da_mensagem` (o lead dono, para o recorte do vendedor) |
+| `backend/app/adapters/inbound/http/apontamentos.py` | Router de loja `/lojas/{loja_id}`, **sem** guarda no `APIRouter` (spec 046): cada rota declara a sua. `POST` e `GET /apontamentos` usam `loja_autorizada_equipe` (o vendedor também); editar, retirar e `GET /regras-equipe` usam `loja_autorizada` (só gerente) |
 | `backend/app/adapters/inbound/http/apontamentos_admin.py` | Router `/admin` (`admin_autorizada`) |
 | `backend/app/adapters/inbound/http/schemas_apontamentos.py` | Schemas Pydantic e conversões (`apontamento_para_schema`, `fila_para_schema`, `decisao_para_schema`, `regra_para_schema`) |
 | `backend/app/adapters/inbound/http/erros.py` | Handlers dos erros novos (tabela em "Erros da API") |
@@ -106,17 +107,17 @@ As três situações decididas são finais: não há reabrir nem trocar a decis�
 
 ## Interfaces
 
-### Rotas da loja (`/lojas/{loja_id}`, `loja_autorizada`)
+### Rotas da loja (`/lojas/{loja_id}`, `loja_autorizada_equipe` ou `loja_autorizada`)
 
 | Método e rota | O que faz | Erros |
 |---|---|---|
-| `POST /apontamentos` `{mensagem_id, correcao, motivo?}` | Aponta uma mensagem da IA. 201 com o apontamento (texto original **sem anonimizar**). A origem sai da conversa (`simulador` se o canal é `webchat` ou o telefone do lead começa com `demo:`) | 404 mensagem inexistente ou de outra loja; 422 (`mensagem_id`) se a mensagem não é da IA; 422 (`correcao`/`motivo`) campo vazio ou longo |
-| `GET /apontamentos?situacao=&conversa_id=&pagina=` | Lista da loja, do mais recente ao mais antigo, 20 por página, com a decisão e a nota | |
-| `PATCH /apontamentos/{apontamento_id}` `{correcao, motivo?}` | Troca a correção e o motivo, só pendente | 404; 409 `apontamento_travado`; 422 |
-| `DELETE /apontamentos/{apontamento_id}` | Retira (apaga a linha), só pendente. 204 | 404; 409 `apontamento_travado` |
-| `GET /regras-equipe` | As regras da loja, só leitura | |
+| `POST /apontamentos` `{mensagem_id, correcao, motivo?}` (gerente e vendedor) | Aponta uma mensagem da IA (o vendedor só em conversa que ele vê). 201 com o apontamento (texto original **sem anonimizar**). A origem sai da conversa (`simulador` se o canal é `webchat` ou o telefone do lead começa com `demo:`) | 404 mensagem inexistente, de outra loja ou (vendedor) de conversa que ele não vê; 422 (`mensagem_id`) se a mensagem não é da IA; 422 (`correcao`/`motivo`) campo vazio ou longo |
+| `GET /apontamentos?situacao=&conversa_id=&pagina=` | Lista da loja, do mais recente ao mais antigo, 20 por página, com a decisão e a nota. **Vendedor**: `conversa_id` é obrigatório e a conversa tem de ser visível para ele | 404 (vendedor: sem `conversa_id` ou conversa que não vê) |
+| `PATCH /apontamentos/{apontamento_id}` `{correcao, motivo?}` (só gerente) | Troca a correção e o motivo, só pendente | 404; 409 `apontamento_travado`; 422 |
+| `DELETE /apontamentos/{apontamento_id}` (só gerente) | Retira (apaga a linha), só pendente. 204 | 404; 409 `apontamento_travado` |
+| `GET /regras-equipe` (só gerente) | As regras da loja, só leitura | |
 
-**Só o login da loja escreve:** `loja_autorizada` dá 403 em qualquer escrita do admin geral. As três escritas estão em `ESCRITAS_SO_DA_LOJA` de `backend/tests/unit/test_rotas_protegidas.py`; o admin pode **ler** (`GET`) qualquer loja.
+**Só o login da loja escreve:** as guardas `loja_autorizada` e `loja_autorizada_equipe` dão 403 em qualquer escrita do admin geral (`Escrita.SO_LOJA`). As três escritas estão em `ESCRITAS_SO_DA_LOJA` de `backend/tests/unit/test_rotas_protegidas.py`; o admin pode **ler** (`GET`) qualquer loja. O `POST` e o `GET /apontamentos` estão em `ROTAS_DE_EQUIPE` (o vendedor entra); o resto do router é só do gerente. O recorte do vendedor roda no handler, depois da guarda: `_vendedor(atual)` monta o `Solicitante` e `CasosPainel.exigir_visivel` dá 404 ([painel-api.md](painel-api.md)).
 
 ### Rotas do admin (`/admin`, `admin_autorizada`)
 
@@ -220,7 +221,7 @@ graph LR
 | [agente.md](agente.md) | Dono do prompt (`montar_sistema`) e do turno que lê as regras |
 | [atendimento-handoff.md](atendimento-handoff.md) | O redator do follow-up e da retomada do retorno da IA também recebe as regras |
 | [simulador.md](simulador.md) | O chat do simulador ganha "Apontar erro" por meio da depuração |
-| [auth.md](auth.md) | `loja_autorizada` (só login da loja escreve) e `admin_autorizada` |
+| [auth.md](auth.md) | `loja_autorizada`/`loja_autorizada_equipe` (só login da loja escreve; vendedor só nas rotas de equipe) e `admin_autorizada` |
 | [painel-api.md](painel-api.md) | Os handlers de erro (`erros.py`) |
 
 ## Configuração
@@ -256,8 +257,10 @@ Nenhuma variável de ambiente nova. Os limites (30 regras, 300 caracteres da reg
 - **Constantes duplicadas no front**: `LIMITE_REGRAS`, `TAMANHO_MAX_REGRA`, `TAMANHO_MAX_NOTA` (admin) e `LIMITE_CORRECAO`, `LIMITE_MOTIVO` (loja) repetem as do domínio; o servidor confere de novo, mas mudar um limite exige mexer nos dois lados. `features/apontamentos` e `features/apontamentos-admin` também importam `useCarga` de `features/qualidade` e `formatarInteiro` de `features/desempenho` (acoplamento entre features).
 - **`downgrade` da 0024 apaga as duas tabelas com os dados.** O código antigo as ignora (tabelas novas, nada em tabela existente), então o rollback do CD é seguro, mas voltar a migration perde os apontamentos e as regras.
 - **Spec x código:** a tech-spec cita testes de componente como `features/apontamentos/botao-apontar.test.tsx`, `features/apontamentos-admin/fila.test.tsx` e `tests/unit/application/agente/test_prompt.py`; no código os nomes são `apontamentos-da-mensagem.test.tsx`, `__tests__/fila.test.tsx` e `tests/unit/agente/test_prompt.py`.
+- **O vendedor lê só apontamentos de uma conversa visível, mas as regras da equipe não** (`GET /regras-equipe` é do gerente). A tela do vendedor não busca as regras; se buscasse, o 403 o levaria ao login (o cliente da API trata 403 como sessão inválida). Por isso Editar e Retirar também somem na tela do vendedor (`useEhVendedor`).
 
 ## Specs relacionadas
 
 - [033-erros-apontados](../specs/033-erros-apontados/prd.md) — apontamentos, regras da equipe, migration 0024, rotas de loja e de admin, regras no prompt, painel da loja e do admin ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).
 - [041-ajustes-visual](../specs/041-ajustes-visual/prd.md) — "Regras da equipe" em Ajustes vira bloco na grade (estado "Nenhuma", "1 regra", "N regras") com `RegrasPainel` num painel lateral, ainda só leitura ([tech-spec](../specs/041-ajustes-visual/tech-spec.md)).
+- [046-logins-papeis](../specs/046-logins-papeis/prd.md) — o vendedor aponta e lê os apontamentos das conversas que vê (`loja_autorizada_equipe`, recorte `pode_ver_lead`, 404); editar, retirar e regras da equipe continuam do gerente (EQ-333, EQ-336) ([tech-spec](../specs/046-logins-papeis/tech-spec.md)).

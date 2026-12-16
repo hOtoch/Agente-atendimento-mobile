@@ -188,7 +188,7 @@ da integração em [mercadophone.md](mercadophone.md).
 0. **Antes de tudo, entre no painel** em `/login` (usuário demo, senha de `SEED_SENHA_DEMO`) em todas as abas (desde o M17 o chat do cliente também exige login: não há mais link público). A sessão dura 7 dias, mas confira que não caiu antes de começar.
 1. Simulador (`/simulador`), o chat do cliente da loja demo (a aba que o avaliador usa, logado; ou o WhatsApp no celular de teste).
 2. Quadro (`/conversas?visao=quadro`, o antigo `/kanban`), ao lado do chat, em tela dividida.
-3. Lista (`/conversas?visao=lista`), com "Atendendo como" já em um vendedor.
+3. Lista (`/conversas?visao=lista`), logado como gerente (ou como o vendedor da demo, que só vê as conversas dele).
 4. Segunda janela do Simulador, plano B do chat (ou o WhatsApp).
 5. Onboarding (`/onboarding`) e 6. Ajustes (`/configuracoes`).
 7. `docs/custos.md` e `docs/black-friday.md` renderizados (ou o README).
