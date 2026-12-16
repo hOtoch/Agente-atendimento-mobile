@@ -14,6 +14,7 @@ from app.application.auth.contas import (
 )
 from app.application.auth.memoria import MemoriaSessoes, MemoriaUsuarios, SenhaSemHash
 from app.application.auth.modelos import SENHA_MIN_CARACTERES
+from app.domain.acesso import Papel
 
 
 def test_senha_aleatoria_tamanho_e_alfabeto() -> None:
@@ -96,3 +97,10 @@ async def test_redefinir_usuario_inexistente() -> None:
     c = Cenario()
     with pytest.raises(UsuarioNaoEncontrado):
         await RedefinirSenha(c.usuarios, c.hasher, c.sessoes)("x@x.com")
+
+
+async def test_o_login_criado_com_a_loja_nasce_gerente() -> None:
+    c = Cenario()
+    conta = await c.criar()("Loja X", "dono@x.com")
+    assert conta.usuario.papel is Papel.GERENTE
+    assert conta.usuario.vendedor_id is None

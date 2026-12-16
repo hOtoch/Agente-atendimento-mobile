@@ -1,7 +1,9 @@
-"""Dependencias `loja_autorizada` e `loja_autorizada_admin_altera`.
+"""Dependencias `loja_autorizada`, `loja_autorizada_admin_altera` e `loja_autorizada_equipe`.
 
 O dono so entra na propria loja; o admin (sessao sem loja, ativo no banco) le qualquer loja e
-altera so onde a rota usa `loja_autorizada_admin_altera`.
+altera so onde a rota usa `loja_autorizada_admin_altera`. Desde a spec 046 o lojista tem papel:
+`loja_autorizada` e `loja_autorizada_admin_altera` so deixam o gerente; `loja_autorizada_equipe`
+deixa o gerente e o vendedor. Sessao sem papel (antiga) vale como gerente.
 """
 
 from collections.abc import AsyncIterator
@@ -16,11 +18,13 @@ from app.adapters.inbound.http.erros import registrar_handlers
 from app.application.auth.admin import GerirAdmins
 from app.application.auth.memoria import MemoriaSessoes, MemoriaUsuarios, SenhaSemHash
 from app.application.auth.modelos import Usuario
+from app.domain.acesso import Papel
 from app.infra.dependencias import (
     get_sessoes,
     get_usuarios_da_autorizacao,
     loja_autorizada,
     loja_autorizada_admin_altera,
+    loja_autorizada_equipe,
 )
 
 pytestmark = pytest.mark.autenticacao_real
@@ -30,6 +34,8 @@ ROTAS = [
     ("POST", "/so-loja/ping"),
     ("GET", "/admin-altera/ping"),
     ("POST", "/admin-altera/ping"),
+    ("GET", "/equipe/ping"),
+    ("POST", "/equipe/ping"),
 ]
 
 
@@ -56,7 +62,8 @@ async def ambiente() -> AsyncIterator[Ambiente]:
     admin_altera = APIRouter(
         prefix="/admin-altera", dependencies=[Depends(loja_autorizada_admin_altera)]
     )
-    for router in (so_loja, admin_altera):
+    equipe = APIRouter(prefix="/equipe", dependencies=[Depends(loja_autorizada_equipe)])
+    for router in (so_loja, admin_altera, equipe):
 
         @router.get("/ping")
         async def ping_get() -> dict[str, str]:
@@ -150,3 +157,54 @@ async def test_sessao_sem_loja_de_usuario_inexistente_403(
     token = await ambiente.sessoes.criar(uuid4(), None)
     r = await ambiente.cliente.request(metodo, _caminho(uuid4(), rota), cookies={"sessao": token})
     assert r.status_code == 403
+
+
+@pytest.mark.parametrize(("metodo", "rota"), ROTAS)
+async def test_gerente_passa_em_toda_rota_da_propria_loja(
+    ambiente: Ambiente, metodo: str, rota: str
+) -> None:
+    loja = uuid4()
+    token = await ambiente.sessoes.criar(uuid4(), loja, Papel.GERENTE, None)
+    r = await ambiente.cliente.request(metodo, _caminho(loja, rota), cookies={"sessao": token})
+    assert r.status_code == 200
+
+
+@pytest.mark.parametrize(("metodo", "rota"), ROTAS)
+async def test_sessao_sem_papel_vale_como_gerente(
+    ambiente: Ambiente, metodo: str, rota: str
+) -> None:
+    loja = uuid4()
+    token = await ambiente.sessoes.criar(uuid4(), loja)
+    r = await ambiente.cliente.request(metodo, _caminho(loja, rota), cookies={"sessao": token})
+    assert r.status_code == 200
+
+
+@pytest.mark.parametrize("metodo", ["GET", "POST"])
+async def test_vendedor_passa_so_na_rota_de_equipe(ambiente: Ambiente, metodo: str) -> None:
+    loja = uuid4()
+    token = await ambiente.sessoes.criar(uuid4(), loja, Papel.VENDEDOR, uuid4())
+    cookies = {"sessao": token}
+    ok = await ambiente.cliente.request(metodo, _caminho(loja, "/equipe/ping"), cookies=cookies)
+    assert ok.status_code == 200
+    for rota in ("/so-loja/ping", "/admin-altera/ping"):
+        r = await ambiente.cliente.request(metodo, _caminho(loja, rota), cookies=cookies)
+        assert r.status_code == 403, rota
+        assert r.json()["erros"][0]["caminho"] == "loja_id"
+
+
+@pytest.mark.parametrize(("metodo", "rota"), ROTAS)
+async def test_vendedor_de_outra_loja_403(ambiente: Ambiente, metodo: str, rota: str) -> None:
+    token = await ambiente.sessoes.criar(uuid4(), uuid4(), Papel.VENDEDOR, uuid4())
+    r = await ambiente.cliente.request(metodo, _caminho(uuid4(), rota), cookies={"sessao": token})
+    assert r.status_code == 403
+
+
+async def test_admin_ativo_le_a_rota_de_equipe_e_nao_escreve(ambiente: Ambiente) -> None:
+    token = await ambiente.admin()
+    cookies = {"sessao": token}
+    assert (
+        await ambiente.cliente.get(_caminho(uuid4(), "/equipe/ping"), cookies=cookies)
+    ).status_code == 200
+    assert (
+        await ambiente.cliente.post(_caminho(uuid4(), "/equipe/ping"), cookies=cookies)
+    ).status_code == 403

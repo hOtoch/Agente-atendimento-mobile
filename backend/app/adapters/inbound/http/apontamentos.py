@@ -19,21 +19,23 @@ from app.infra.dependencias import (
     get_casos_regras_equipe,
     get_session,
     loja_autorizada,
+    loja_autorizada_equipe,
 )
 
-router = APIRouter(
-    prefix="/lojas/{loja_id}", tags=["apontamentos"], dependencies=[Depends(loja_autorizada)]
-)
+# So o POST (apontar erro) e da equipe: o vendedor tambem aponta. Listar, editar e retirar os
+# apontamentos da loja e das regras da equipe e do gerente. Por isso a guarda vai em cada rota.
+router = APIRouter(prefix="/lojas/{loja_id}", tags=["apontamentos"])
 
 Casos = Annotated[CasosApontamentosLoja, Depends(get_casos_apontamentos_loja)]
 CasosRegras = Annotated[CasosRegrasEquipe, Depends(get_casos_regras_equipe)]
 Sessao = Annotated[AsyncSession, Depends(get_session)]
-Atual = Annotated[SessaoAtual, Depends(loja_autorizada)]
+Atual = Annotated[SessaoAtual, Depends(loja_autorizada_equipe)]
 
 
 @router.post(
     "/apontamentos",
     status_code=201,
+    dependencies=[Depends(loja_autorizada_equipe)],
     response_model=s.ApontamentoSchema,
     responses={404: {"model": ErrosSchema}, 422: {"model": ErrosSchema}},
 )
@@ -52,7 +54,11 @@ async def apontar(
     return s.apontamento_para_schema(apontamento)
 
 
-@router.get("/apontamentos", response_model=s.PaginaApontamentosSchema)
+@router.get(
+    "/apontamentos",
+    dependencies=[Depends(loja_autorizada)],
+    response_model=s.PaginaApontamentosSchema,
+)
 async def listar_apontamentos(
     loja_id: UUID,
     casos: Casos,
@@ -73,6 +79,7 @@ async def listar_apontamentos(
 
 @router.patch(
     "/apontamentos/{apontamento_id}",
+    dependencies=[Depends(loja_autorizada)],
     response_model=s.ApontamentoSchema,
     responses={
         404: {"model": ErrosSchema},
@@ -96,6 +103,7 @@ async def editar_apontamento(
 @router.delete(
     "/apontamentos/{apontamento_id}",
     status_code=204,
+    dependencies=[Depends(loja_autorizada)],
     responses={404: {"model": ErrosSchema}, 409: {"model": ErrosSchema}},
 )
 async def retirar_apontamento(
@@ -107,7 +115,11 @@ async def retirar_apontamento(
     return Response(status_code=204)
 
 
-@router.get("/regras-equipe", response_model=list[s.RegraEquipeSchema])
+@router.get(
+    "/regras-equipe",
+    dependencies=[Depends(loja_autorizada)],
+    response_model=list[s.RegraEquipeSchema],
+)
 async def ler_regras_equipe(loja_id: UUID, casos: CasosRegras) -> list[s.RegraEquipeSchema]:
     """As regras da equipe para esta loja, só para leitura (quem edita é o admin)."""
     return [s.regra_para_schema(r) for r in await casos.listar_para_a_loja(loja_id)]

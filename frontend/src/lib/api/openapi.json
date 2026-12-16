@@ -416,14 +416,18 @@
       "AssumirIn": {
         "properties": {
           "vendedor_id": {
-            "format": "uuid",
-            "title": "Vendedor Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendedor Id"
           }
         },
-        "required": [
-          "vendedor_id"
-        ],
         "title": "AssumirIn",
         "type": "object"
       },
@@ -3378,6 +3382,27 @@
             ],
             "title": "Loja Nome"
           },
+          "nome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome"
+          },
+          "papel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Papel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "senha_provisoria": {
             "title": "Senha Provisoria",
             "type": "boolean"
@@ -3391,6 +3416,18 @@
                 "type": "null"
               }
             ]
+          },
+          "vendedor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendedor Id"
           }
         },
         "required": [
@@ -3399,7 +3436,10 @@
           "email",
           "senha_provisoria",
           "situacao_agente",
-          "admin"
+          "admin",
+          "papel",
+          "vendedor_id",
+          "nome"
         ],
         "title": "IdentidadeSchema",
         "type": "object"
@@ -5310,6 +5350,15 @@
         ],
         "title": "PaginaViolacoesSchema",
         "type": "object"
+      },
+      "Papel": {
+        "description": "O que um login de loja pode fazer: o gerente gere a loja, o vendedor so atende.",
+        "enum": [
+          "gerente",
+          "vendedor"
+        ],
+        "title": "Papel",
+        "type": "string"
       },
       "ParcelaExemploSchema": {
         "properties": {

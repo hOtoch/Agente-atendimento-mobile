@@ -13,6 +13,7 @@ from app.application.auth.memoria import (
     MemoriaUsuarios,
     SenhaSemHash,
 )
+from app.domain.acesso import Papel
 from app.domain.onboarding import SituacaoAgente
 from app.infra.dependencias import (
     get_hasher_senha,
@@ -280,6 +281,9 @@ async def test_login_admin_sem_loja(ambiente: Ambiente) -> None:
         "senha_provisoria": True,
         "situacao_agente": None,
         "admin": True,
+        "papel": None,
+        "vendedor_id": None,
+        "nome": None,
     }
     assert r.json() == esperado
     token = r.cookies["sessao"]
@@ -351,3 +355,38 @@ async def test_login_sem_verificador_ignora_o_token(ambiente: Ambiente) -> None:
     c, _, _ = ambiente
     r = await c.post("/auth/login", json={"email": "dono@loja.com", "senha": SENHA})
     assert r.status_code == 200
+
+
+async def test_login_de_loja_antigo_e_gerente_sem_vendedor(ambiente: Ambiente) -> None:
+    c, _, sessoes = ambiente
+    r = await _login(c)
+    corpo = r.json()
+    assert corpo["papel"] == "gerente" and corpo["vendedor_id"] is None and corpo["nome"] is None
+    dados = await sessoes.obter(r.cookies["sessao"])
+    assert dados is not None and dados.papel is Papel.GERENTE and dados.vendedor_id is None
+    assert (await c.get("/auth/eu")).json()["papel"] == "gerente"
+
+
+async def test_login_de_vendedor_grava_papel_e_vendedor_na_sessao_e_no_eu(
+    ambiente: Ambiente,
+) -> None:
+    c, usuarios, sessoes = ambiente
+    loja = next(iter(usuarios.lojas))
+    vendedor = uuid4()
+    usuarios.adicionar(
+        loja,
+        "ana@loja.com",
+        await SenhaSemHash().gerar(SENHA),
+        papel=Papel.VENDEDOR,
+        vendedor_id=vendedor,
+        nome="Ana",
+    )
+    r = await c.post("/auth/login", json={"email": "ana@loja.com", "senha": SENHA})
+    assert r.status_code == 200
+    esperado = {"papel": "vendedor", "vendedor_id": str(vendedor), "nome": "Ana"}
+    assert {k: r.json()[k] for k in esperado} == esperado
+    dados = await sessoes.obter(r.cookies["sessao"])
+    assert dados is not None
+    assert (dados.papel, dados.vendedor_id) == (Papel.VENDEDOR, vendedor)
+    eu = (await c.get("/auth/eu")).json()
+    assert {k: eu[k] for k in esperado} == esperado

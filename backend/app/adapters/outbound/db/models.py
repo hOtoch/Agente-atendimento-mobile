@@ -596,6 +596,13 @@ class UsuarioRow(Base):
             "(admin AND loja_id IS NULL) OR (NOT admin AND loja_id IS NOT NULL)",
             name="admin_sem_loja",
         ),
+        CheckConstraint("papel IS NULL OR papel IN ('gerente', 'vendedor')", name="papel_valido"),
+        Index(
+            "uq_usuarios_vendedor_id",
+            "vendedor_id",
+            unique=True,
+            postgresql_where=text("vendedor_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = _pk()
@@ -614,6 +621,13 @@ class UsuarioRow(Base):
     # Marca da M25, sem uso desde a M26 (spec 014): fica mapeada para o modelo bater com o banco
     # (migration so aditiva, por causa do rollback do CD); sai numa limpeza futura.
     equipe: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    # Papel do login de loja (`gerente` | `vendedor`). Nulo = admin geral ou login criado sem papel
+    # (codigo antigo, no rollback do CD): num login de loja, nulo vale `gerente` na leitura.
+    papel: Mapped[str | None] = mapped_column(Text)
+    vendedor_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("vendedores.id", ondelete="SET NULL")
+    )
+    nome: Mapped[str | None] = mapped_column(Text)
 
 
 class RastroTurnoRow(Base):

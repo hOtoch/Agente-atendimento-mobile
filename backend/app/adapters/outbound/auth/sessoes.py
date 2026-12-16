@@ -12,6 +12,7 @@ from uuid import UUID
 from redis.asyncio import Redis
 
 from app.application.auth.modelos import DadosSessao
+from app.domain.acesso import Papel
 
 
 def _hash(token: str) -> str:
@@ -30,11 +31,22 @@ class SessoesRedis:
     def _chave_usuario(self, usuario_id: UUID) -> str:
         return f"{self._p}sessoes_usuario:{usuario_id}"
 
-    async def criar(self, usuario_id: UUID, loja_id: UUID | None) -> str:
+    async def criar(
+        self,
+        usuario_id: UUID,
+        loja_id: UUID | None,
+        papel: Papel | None = None,
+        vendedor_id: UUID | None = None,
+    ) -> str:
         token = secrets.token_urlsafe(32)
         h = _hash(token)
         valor = json.dumps(
-            {"usuario_id": str(usuario_id), "loja_id": None if loja_id is None else str(loja_id)}
+            {
+                "usuario_id": str(usuario_id),
+                "loja_id": None if loja_id is None else str(loja_id),
+                "papel": None if papel is None else papel.value,
+                "vendedor_id": None if vendedor_id is None else str(vendedor_id),
+            }
         )
         indice = self._chave_usuario(usuario_id)
         async with self._r.pipeline(transaction=True) as pipe:
@@ -50,7 +62,14 @@ class SessoesRedis:
             return None
         dados = json.loads(bruto)
         loja = dados.get("loja_id")
-        return DadosSessao(UUID(dados["usuario_id"]), None if loja is None else UUID(loja))
+        papel = dados.get("papel")  # ausente em sessao antiga (antes da migration 0030)
+        vendedor = dados.get("vendedor_id")
+        return DadosSessao(
+            UUID(dados["usuario_id"]),
+            None if loja is None else UUID(loja),
+            None if papel is None else Papel(papel),
+            None if vendedor is None else UUID(vendedor),
+        )
 
     async def renovar(self, token: str) -> bool:
         h = _hash(token)

@@ -1614,11 +1614,8 @@ export interface components {
         };
         /** AssumirIn */
         AssumirIn: {
-            /**
-             * Vendedor Id
-             * Format: uuid
-             */
-            vendedor_id: string;
+            /** Vendedor Id */
+            vendedor_id?: string | null;
         };
         /** Body_enviar_foto_lojas__loja_id__estoque_fotos_post */
         Body_enviar_foto_lojas__loja_id__estoque_fotos_post: {
@@ -2722,9 +2719,14 @@ export interface components {
             loja_id: string | null;
             /** Loja Nome */
             loja_nome: string | null;
+            /** Nome */
+            nome: string | null;
+            papel: components["schemas"]["Papel"] | null;
             /** Senha Provisoria */
             senha_provisoria: boolean;
             situacao_agente: components["schemas"]["SituacaoAgente"] | null;
+            /** Vendedor Id */
+            vendedor_id: string | null;
         };
         /** IndicacaoLeadSchema */
         IndicacaoLeadSchema: {
@@ -3450,6 +3452,12 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * Papel
+         * @description O que um login de loja pode fazer: o gerente gere a loja, o vendedor so atende.
+         * @enum {string}
+         */
+        Papel: "gerente" | "vendedor";
         /** ParcelaExemploSchema */
         ParcelaExemploSchema: {
             /** Parcelas */

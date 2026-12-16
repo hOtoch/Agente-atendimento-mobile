@@ -45,6 +45,7 @@ async def test_cria_loja_e_usuario_numa_transacao(db_url: str, session: AsyncSes
     assert await _contar(session, Loja) == 1 and await _contar(session, UsuarioRow) == 1
     usuario = await RepositorioUsuariosSql(session).obter_por_email("dono@loja.com")
     assert usuario is not None and usuario.senha_provisoria and usuario.loja_nome == "Loja X"
+    assert usuario.papel == "gerente" and usuario.vendedor_id is None
     assert await HasherSenhaArgon2().conferir(conta.senha, usuario.senha_hash)
     loja = await session.get(Loja, conta.loja_id)
     assert loja is not None and loja.situacao_agente == "aguardando_onboarding"

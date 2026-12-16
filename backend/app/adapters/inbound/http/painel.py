@@ -15,7 +15,7 @@ from app.adapters.inbound.http.sse import SSE_HEADERS, eventos_sse
 from app.adapters.outbound.barramento.painel import topico_painel
 from app.adapters.outbound.db.rastro import LeitorRastroSql
 from app.application.canal import BarramentoMensagens
-from app.application.config.modelos import LojaNaoEncontrada
+from app.application.config.modelos import ErroCampo, ErrosDeValidacao, LojaNaoEncontrada
 from app.application.config.portas import RepositorioLojas
 from app.application.painel.casos_de_uso import CasosPainel
 from app.application.painel.rastro import LIMITE_PADRAO, ConsultarRastro
@@ -26,10 +26,11 @@ from app.infra.dependencias import (
     get_lojas_antes_do_stream,
     get_session,
     loja_autorizada,
+    loja_autorizada_equipe,
 )
 
 router = APIRouter(
-    prefix="/lojas/{loja_id}", tags=["painel"], dependencies=[Depends(loja_autorizada)]
+    prefix="/lojas/{loja_id}", tags=["painel"], dependencies=[Depends(loja_autorizada_equipe)]
 )
 
 Casos = Annotated[CasosPainel, Depends(get_casos_painel)]
@@ -93,6 +94,8 @@ async def mover_etapa(
 async def assumir(
     loja_id: UUID, lead_id: UUID, corpo: s.AssumirIn, casos: Casos
 ) -> s.CardLeadSchema:
+    if corpo.vendedor_id is None:  # a semantica sem o campo (assumir como o login) vem na EQ-335
+        raise ErrosDeValidacao([ErroCampo("vendedor_id", "Informe o vendedor que assume.")])
     return s.CardLeadSchema.de(await casos.assumir(loja_id, lead_id, corpo.vendedor_id))
 
 
@@ -115,6 +118,8 @@ async def devolver(loja_id: UUID, lead_id: UUID, casos: Casos) -> s.CardLeadSche
         "zero. Eventos de metricas ficam, desvinculados do lead. Publica `LeadRemovido` no SSE."
     ),
     responses={404: {"model": s.ErrosSchema}},
+    # so o gerente: o vendedor nao apaga conversa (a guarda de equipe do router tambem roda)
+    dependencies=[Depends(loja_autorizada)],
 )
 async def resetar(loja_id: UUID, lead_id: UUID, casos: Casos) -> Response:
     await casos.resetar(loja_id, lead_id)

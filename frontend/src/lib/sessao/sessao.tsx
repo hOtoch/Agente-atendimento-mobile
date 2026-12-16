@@ -22,6 +22,10 @@ import { ehRotaDeLoja, ehRotaPublica, urlLogin } from "./volta"
 
 type Cliente = Pick<typeof api, "GET" | "POST">
 
+type CamposDoPapel = "papel" | "vendedor_id" | "nome"
+/** Identidade como o login e a troca de senha a entregam: os campos do papel são opcionais (ficam os da sessão). */
+export type IdentidadeNova = Omit<Identidade, CamposDoPapel> & Partial<Pick<Identidade, CamposDoPapel>>
+
 /** Linha de `GET /admin/lojas` (a lista que o admin vê). */
 export type LojaAdmin = components["schemas"]["LojaAdminSchema"]
 
@@ -44,8 +48,8 @@ export type Sessao = {
   lojasDoAdmin: LojaAdmin[]
   /** Admin: busca a lista de lojas de novo (e apaga a escolha que não existe mais). */
   recarregarLojas: () => Promise<void>
-  /** Atualiza a identidade em memória (login, troca de senha). */
-  definirIdentidade: (identidade: Identidade) => void
+  /** Atualiza a identidade em memória (login, troca de senha); papel, vendedor e nome que não vêm ficam como estavam. */
+  definirIdentidade: (identidade: IdentidadeNova) => void
   /** Busca `/auth/eu` de novo (ex.: depois de enviar o onboarding); em falha mantém a identidade atual. */
   recarregarIdentidade: () => Promise<void>
   /** Encerra a sessão no servidor e volta ao login. */
@@ -208,8 +212,13 @@ function Guarda({ children, cliente }: { children: ReactNode; cliente: Cliente }
     }
   }, [ehAdmin, cliente])
 
-  const definirIdentidade = useCallback((nova: Identidade) => {
-    setIdentidade(nova)
+  const definirIdentidade = useCallback((nova: IdentidadeNova) => {
+    setIdentidade((atual) => ({
+      papel: atual?.papel ?? null,
+      vendedor_id: atual?.vendedor_id ?? null,
+      nome: atual?.nome ?? null,
+      ...nova,
+    }))
     setEstado("ok")
   }, [])
 

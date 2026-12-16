@@ -10,7 +10,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.outbound.db.models import Loja, UsuarioRow
 from app.application.auth.modelos import Usuario, normalizar_email
+from app.domain.acesso import Papel
 from app.domain.onboarding import SituacaoAgente
+
+
+def _papel_de(row: UsuarioRow) -> Papel | None:
+    """Admin geral nao tem papel; login de loja sem papel (criado pelo codigo antigo) e gerente."""
+    if row.admin:
+        return None
+    return Papel.GERENTE if row.papel is None else Papel(row.papel)
 
 
 def _para_usuario(row: UsuarioRow, loja_nome: str | None, situacao: str | None) -> Usuario:
@@ -25,6 +33,9 @@ def _para_usuario(row: UsuarioRow, loja_nome: str | None, situacao: str | None) 
         ultimo_login_em=row.ultimo_login_em,
         situacao_agente=None if situacao is None else SituacaoAgente(situacao),
         admin=row.admin,
+        papel=_papel_de(row),
+        vendedor_id=row.vendedor_id,
+        nome=row.nome,
     )
 
 
@@ -55,7 +66,15 @@ class RepositorioUsuariosSql:
         return criado
 
     async def criar(
-        self, loja_id: UUID, email: str, senha_hash: str, *, senha_provisoria: bool
+        self,
+        loja_id: UUID,
+        email: str,
+        senha_hash: str,
+        *,
+        senha_provisoria: bool,
+        papel: Papel = Papel.GERENTE,
+        vendedor_id: UUID | None = None,
+        nome: str | None = None,
     ) -> Usuario:
         return await self._adicionar(
             UsuarioRow(
@@ -63,6 +82,9 @@ class RepositorioUsuariosSql:
                 email=normalizar_email(email),
                 senha_hash=senha_hash,
                 senha_provisoria=senha_provisoria,
+                papel=papel.value,
+                vendedor_id=vendedor_id,
+                nome=nome,
             )
         )
 

@@ -15,6 +15,7 @@ from app.application.auth.modelos import (
     Usuario,
     normalizar_email,
 )
+from app.domain.acesso import Papel
 from app.domain.onboarding import SituacaoAgente
 
 
@@ -57,6 +58,9 @@ class MemoriaUsuarios:
         senha_hash: str,
         *,
         senha_provisoria: bool = False,
+        papel: Papel = Papel.GERENTE,
+        vendedor_id: UUID | None = None,
+        nome: str | None = None,
     ) -> Usuario:
         usuario = Usuario(
             id=uuid4(),
@@ -67,6 +71,9 @@ class MemoriaUsuarios:
             senha_provisoria=senha_provisoria,
             ativo=True,
             situacao_agente=self._situacao(loja_id),
+            papel=papel,
+            vendedor_id=vendedor_id,
+            nome=nome,
         )
         self.por_id[usuario.id] = usuario
         return usuario
@@ -81,9 +88,25 @@ class MemoriaUsuarios:
         return self._com_situacao(self.por_id.get(usuario_id))
 
     async def criar(
-        self, loja_id: UUID, email: str, senha_hash: str, *, senha_provisoria: bool
+        self,
+        loja_id: UUID,
+        email: str,
+        senha_hash: str,
+        *,
+        senha_provisoria: bool,
+        papel: Papel = Papel.GERENTE,
+        vendedor_id: UUID | None = None,
+        nome: str | None = None,
     ) -> Usuario:
-        return self.adicionar(loja_id, email, senha_hash, senha_provisoria=senha_provisoria)
+        return self.adicionar(
+            loja_id,
+            email,
+            senha_hash,
+            senha_provisoria=senha_provisoria,
+            papel=papel,
+            vendedor_id=vendedor_id,
+            nome=nome,
+        )
 
     async def atualizar_senha(
         self, usuario_id: UUID, senha_hash: str, *, senha_provisoria: bool
@@ -126,9 +149,15 @@ class MemoriaSessoes:
     def ativos(self) -> int:
         return len(self._dados)
 
-    async def criar(self, usuario_id: UUID, loja_id: UUID | None) -> str:
+    async def criar(
+        self,
+        usuario_id: UUID,
+        loja_id: UUID | None,
+        papel: Papel | None = None,
+        vendedor_id: UUID | None = None,
+    ) -> str:
         token = f"token-{uuid4().hex}"
-        self._dados[token] = DadosSessao(usuario_id, loja_id)
+        self._dados[token] = DadosSessao(usuario_id, loja_id, papel, vendedor_id)
         return token
 
     async def obter(self, token: str) -> DadosSessao | None:
