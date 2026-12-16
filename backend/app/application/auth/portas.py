@@ -7,7 +7,14 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.application.auth.modelos import ChaveLimite, DadosSessao, ResultadoVerificacao, Usuario
+from app.application.auth.modelos import (
+    Acesso,
+    ChaveLimite,
+    DadosSessao,
+    ResultadoVerificacao,
+    Usuario,
+    VendedorParaAcesso,
+)
 from app.domain.acesso import Papel
 
 
@@ -45,6 +52,50 @@ class RepositorioUsuarios(Protocol):
         ...
 
     async def definir_ativo(self, usuario_id: UUID, ativo: bool) -> None: ...
+
+
+class RepositorioAcessos(Protocol):
+    """Logins de uma loja para a gestao de acessos. Criar, senha e ativo ficam em
+    `RepositorioUsuarios`; aqui so o que e da gestao (consultas por loja e o vinculo ao vendedor).
+    """
+
+    async def listar(self, loja_id: UUID) -> list[Acesso]:
+        """Logins da loja (ativos ou nao; nunca o admin geral), em ordem de e-mail."""
+        ...
+
+    async def obter(self, loja_id: UUID, usuario_id: UUID) -> Acesso | None:
+        """O login, so se for da loja; de outra loja (ou admin) devolve None."""
+        ...
+
+    async def vendedor(self, loja_id: UUID, vendedor_id: UUID) -> VendedorParaAcesso | None:
+        """O vendedor, so se for da loja (ativo ou nao)."""
+        ...
+
+    async def gerentes_ativos(self, loja_id: UUID) -> list[UUID]: ...
+
+    async def liberar_vendedor(self, vendedor_id: UUID, *, exceto: UUID | None) -> None:
+        """Solta o vinculo de logins INATIVOS com o vendedor (um login por vendedor), menos o
+        `exceto`, para o vendedor poder ligar a outro login."""
+        ...
+
+    async def reativar(
+        self,
+        usuario_id: UUID,
+        *,
+        senha_hash: str,
+        papel: Papel,
+        vendedor_id: UUID | None,
+        nome: str | None,
+    ) -> None:
+        """Login volta ativo com senha provisoria e o papel, vinculo e nome pedidos."""
+        ...
+
+    async def desativar_de_vendedores(
+        self, loja_id: UUID, vendedor_ids: Sequence[UUID]
+    ) -> list[UUID]:
+        """Desativa os logins ATIVOS de papel `vendedor` ligados a esses vendedores; devolve os
+        ids dos que foram desativados. Login de gerente ligado nao e tocado."""
+        ...
 
 
 class HasherSenha(Protocol):

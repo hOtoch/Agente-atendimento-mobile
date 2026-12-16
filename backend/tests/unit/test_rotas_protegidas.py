@@ -36,6 +36,10 @@ ID = "00000000-0000-0000-0000-000000000001"
 # escrita nao entra aqui sozinha: nasce recusada ao admin ate alguem decidir o contrario.
 ESCRITAS_DO_ADMIN = frozenset(
     {
+        # gestao de acessos (spec 046): o gerente e o admin geral, para ajudar a loja
+        ("POST", "/lojas/{loja_id}/acessos"),
+        ("POST", "/lojas/{loja_id}/acessos/{usuario_id}/senha"),
+        ("DELETE", "/lojas/{loja_id}/acessos/{usuario_id}"),
         ("PUT", "/lojas/{loja_id}/config/erp"),
         ("DELETE", "/lojas/{loja_id}/config/erp/chave"),
         ("PUT", "/lojas/{loja_id}/config/erp/chave"),

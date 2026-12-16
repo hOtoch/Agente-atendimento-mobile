@@ -19,6 +19,117 @@
         "title": "Aba",
         "type": "string"
       },
+      "AcessoCriadoSchema": {
+        "properties": {
+          "acesso": {
+            "$ref": "#/components/schemas/AcessoSchema"
+          },
+          "senha_provisoria": {
+            "title": "Senha Provisoria",
+            "type": "string"
+          }
+        },
+        "required": [
+          "acesso",
+          "senha_provisoria"
+        ],
+        "title": "AcessoCriadoSchema",
+        "type": "object"
+      },
+      "AcessoSchema": {
+        "properties": {
+          "ativo": {
+            "title": "Ativo",
+            "type": "boolean"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "nome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome"
+          },
+          "papel": {
+            "$ref": "#/components/schemas/Papel"
+          },
+          "ultimo_login_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Login Em"
+          },
+          "usuario_id": {
+            "format": "uuid",
+            "title": "Usuario Id",
+            "type": "string"
+          },
+          "vendedor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendedor Id"
+          },
+          "vendedor_nome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendedor Nome"
+          }
+        },
+        "required": [
+          "usuario_id",
+          "email",
+          "papel",
+          "nome",
+          "vendedor_id",
+          "vendedor_nome",
+          "ativo",
+          "ultimo_login_em"
+        ],
+        "title": "AcessoSchema",
+        "type": "object"
+      },
+      "AcessosSchema": {
+        "properties": {
+          "acessos": {
+            "items": {
+              "$ref": "#/components/schemas/AcessoSchema"
+            },
+            "title": "Acessos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "acessos"
+        ],
+        "title": "AcessosSchema",
+        "type": "object"
+      },
       "AcordoFechadoSchema": {
         "description": "Acordo que a IA fechou com o cliente antes de chamar o vendedor.",
         "properties": {
@@ -1152,6 +1263,49 @@
           "por_modelo"
         ],
         "title": "CustoSchema",
+        "type": "object"
+      },
+      "DarAcessoIn": {
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "minLength": 1,
+            "title": "Email",
+            "type": "string"
+          },
+          "nome": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome"
+          },
+          "papel": {
+            "$ref": "#/components/schemas/Papel"
+          },
+          "vendedor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendedor Id"
+          }
+        },
+        "required": [
+          "email",
+          "papel"
+        ],
+        "title": "DarAcessoIn",
         "type": "object"
       },
       "DecisaoCasoIn": {
@@ -6948,6 +7102,19 @@
         "title": "RodadaResumoSchema",
         "type": "object"
       },
+      "SenhaProvisoriaSchema": {
+        "properties": {
+          "senha_provisoria": {
+            "title": "Senha Provisoria",
+            "type": "string"
+          }
+        },
+        "required": [
+          "senha_provisoria"
+        ],
+        "title": "SenhaProvisoriaSchema",
+        "type": "object"
+      },
       "SessaoSimuladorSchema": {
         "properties": {
           "sessao": {
@@ -10073,6 +10240,287 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/lojas/{loja_id}/acessos": {
+      "get": {
+        "description": "Logins da loja (gerentes e vendedores, ativos ou não), em ordem de e-mail.",
+        "operationId": "listar_acessos_lojas__loja_id__acessos_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcessosSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Listar Acessos",
+        "tags": [
+          "acessos"
+        ]
+      },
+      "post": {
+        "description": "Cria o login com senha provisória (mostrada só aqui). E-mail de login inativo da mesma\nloja reativa o login; de outra loja ou já ativo, 409.",
+        "operationId": "dar_acesso_lojas__loja_id__acessos_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DarAcessoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcessoCriadoSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Dar Acesso",
+        "tags": [
+          "acessos"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/acessos/{usuario_id}": {
+      "delete": {
+        "description": "Desativa o login e derruba as sessões. O último gerente ativo não sai (409).",
+        "operationId": "tirar_acesso_lojas__loja_id__acessos__usuario_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "usuario_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Usuario Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Tirar Acesso",
+        "tags": [
+          "acessos"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/acessos/{usuario_id}/senha": {
+      "post": {
+        "description": "Nova senha provisória (mostrada só aqui); derruba as sessões do login.",
+        "operationId": "redefinir_senha_lojas__loja_id__acessos__usuario_id__senha_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "usuario_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Usuario Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SenhaProvisoriaSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Redefinir Senha",
+        "tags": [
+          "acessos"
+        ]
       }
     },
     "/lojas/{loja_id}/apontamentos": {

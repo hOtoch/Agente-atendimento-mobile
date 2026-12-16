@@ -9,10 +9,12 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from app.application.auth.modelos import (
+    Acesso,
     ChaveLimite,
     DadosSessao,
     ResultadoVerificacao,
     Usuario,
+    VendedorParaAcesso,
     normalizar_email,
 )
 from app.domain.acesso import Papel
@@ -139,6 +141,89 @@ class MemoriaUsuarios:
 
     async def definir_ativo(self, usuario_id: UUID, ativo: bool) -> None:
         self.por_id[usuario_id] = replace(self.por_id[usuario_id], ativo=ativo)
+
+
+class MemoriaAcessos:
+    """Gestao de acessos em memoria, sobre os mesmos usuarios do `MemoriaUsuarios`."""
+
+    def __init__(self, usuarios: MemoriaUsuarios) -> None:
+        self._u = usuarios
+        self.vendedores: dict[UUID, tuple[UUID, str, bool]] = {}  # id -> (loja, nome, ativo)
+
+    def adicionar_vendedor(self, loja_id: UUID, nome: str, *, ativo: bool = True) -> UUID:
+        vendedor_id = uuid4()
+        self.vendedores[vendedor_id] = (loja_id, nome, ativo)
+        return vendedor_id
+
+    def _acesso(self, u: Usuario) -> Acesso:
+        assert u.papel is not None
+        vendedor = self.vendedores.get(u.vendedor_id) if u.vendedor_id else None
+        return Acesso(
+            usuario_id=u.id,
+            email=u.email,
+            papel=u.papel,
+            nome=u.nome,
+            vendedor_id=u.vendedor_id,
+            vendedor_nome=None if vendedor is None else vendedor[1],
+            ativo=u.ativo,
+            ultimo_login_em=u.ultimo_login_em,
+        )
+
+    def _da_loja(self, loja_id: UUID) -> list[Usuario]:
+        return [u for u in self._u.por_id.values() if u.loja_id == loja_id and not u.admin]
+
+    async def listar(self, loja_id: UUID) -> list[Acesso]:
+        return [self._acesso(u) for u in sorted(self._da_loja(loja_id), key=lambda u: u.email)]
+
+    async def obter(self, loja_id: UUID, usuario_id: UUID) -> Acesso | None:
+        achado = next((u for u in self._da_loja(loja_id) if u.id == usuario_id), None)
+        return None if achado is None else self._acesso(achado)
+
+    async def vendedor(self, loja_id: UUID, vendedor_id: UUID) -> VendedorParaAcesso | None:
+        achado = self.vendedores.get(vendedor_id)
+        if achado is None or achado[0] != loja_id:
+            return None
+        com_login = any(u.ativo and u.vendedor_id == vendedor_id for u in self._da_loja(loja_id))
+        return VendedorParaAcesso(vendedor_id, achado[1], achado[2], com_login)
+
+    async def gerentes_ativos(self, loja_id: UUID) -> list[UUID]:
+        return [u.id for u in self._da_loja(loja_id) if u.ativo and u.papel is Papel.GERENTE]
+
+    async def liberar_vendedor(self, vendedor_id: UUID, *, exceto: UUID | None) -> None:
+        for u in list(self._u.por_id.values()):
+            if u.vendedor_id == vendedor_id and not u.ativo and u.id != exceto:
+                self._u.por_id[u.id] = replace(u, vendedor_id=None)
+
+    async def reativar(
+        self,
+        usuario_id: UUID,
+        *,
+        senha_hash: str,
+        papel: Papel,
+        vendedor_id: UUID | None,
+        nome: str | None,
+    ) -> None:
+        self._u.por_id[usuario_id] = replace(
+            self._u.por_id[usuario_id],
+            ativo=True,
+            senha_hash=senha_hash,
+            senha_provisoria=True,
+            papel=papel,
+            vendedor_id=vendedor_id,
+            nome=nome,
+        )
+
+    async def desativar_de_vendedores(
+        self, loja_id: UUID, vendedor_ids: Sequence[UUID]
+    ) -> list[UUID]:
+        alvo = [
+            u.id
+            for u in self._da_loja(loja_id)
+            if u.ativo and u.papel is Papel.VENDEDOR and u.vendedor_id in set(vendedor_ids)
+        ]
+        for usuario_id in alvo:
+            self._u.por_id[usuario_id] = replace(self._u.por_id[usuario_id], ativo=False)
+        return alvo
 
 
 class MemoriaSessoes:
