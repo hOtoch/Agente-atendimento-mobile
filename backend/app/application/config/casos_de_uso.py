@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
@@ -49,6 +49,9 @@ from app.domain.valores import Dinheiro
 
 _CEM = Decimal(100)
 
+AoDesativarVendedores = Callable[[UUID, Sequence[UUID]], Awaitable[None]]
+"""Gancho dos acessos: recebe a loja e os vendedores desativados (spec 046)."""
+
 MENSAGEM_TAXAS_DO_ERP = (
     "As taxas vêm do ERP. Para editar, desligue 'Usar as taxas do cartão do ERP' em Ajustes."
 )
@@ -81,8 +84,10 @@ class CasosDeUsoConfig:
         vendedores: RepositorioVendedores,
         integracao: IntegracaoEstoque,
         conexoes_erp: RepositorioConexaoErp | None = None,
+        ao_desativar_vendedores: AoDesativarVendedores | None = None,
     ) -> None:
         self.conexoes_erp = conexoes_erp
+        self.ao_desativar_vendedores = ao_desativar_vendedores
         self.lojas = lojas
         self.config = config
         self.estoque = estoque
@@ -275,7 +280,13 @@ class CasosDeUsoConfig:
         erros = validacao.validar_vendedores(entradas, existentes)
         if erros:
             raise ErrosDeValidacao(erros)
-        return await self.vendedores.substituir(loja_id, entradas)
+        salvos = await self.vendedores.substituir(loja_id, entradas)
+        if self.ao_desativar_vendedores is not None:
+            # quem saiu da lista perde o login de vendedor ligado a ele (spec 046)
+            desativados = [v.id for v in salvos if not v.ativo]
+            if desativados:
+                await self.ao_desativar_vendedores(loja_id, desativados)
+        return salvos
 
     # --- checklist ----------------------------------------------------------------------------
 

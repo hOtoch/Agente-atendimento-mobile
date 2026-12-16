@@ -163,3 +163,32 @@ async def test_checklist_reflete_vendedores_salvos(casos: CasosDeUsoConfig) -> N
     await casos.atualizar_vendedores(lj, [entrada("Ana", "60"), entrada("Bruno", "40")])
     item = next(i for i in await casos.checklist(lj) if i.chave == "vendedores")
     assert item.completo is True
+
+
+async def test_remover_vendedor_avisa_o_gancho_dos_acessos(casos: CasosDeUsoConfig) -> None:
+    """Spec 046: quem sai da lista perde o login de vendedor ligado a ele (via gancho)."""
+    avisos: list[tuple[object, list[object]]] = []
+
+    async def gancho(loja_id: object, vendedor_ids: object) -> None:
+        avisos.append((loja_id, list(vendedor_ids)))  # type: ignore[call-overload]
+
+    casos.ao_desativar_vendedores = gancho
+    lj = await casos.criar_loja("L")
+    ana, bruno = await casos.atualizar_vendedores(
+        lj, [entrada("Ana", "60"), entrada("Bruno", "40")]
+    )
+    assert avisos == []  # ninguem saiu
+
+    await casos.atualizar_vendedores(lj, [entrada("Ana", "100", id=ana.id)])
+    assert avisos == [(lj, [bruno.id])]
+
+    await casos.atualizar_vendedores(
+        lj, [entrada("Ana", "100", id=ana.id), entrada("Bruno", "0", id=bruno.id, ativo=False)]
+    )
+    assert avisos[-1] == (lj, [bruno.id])  # desativar pelo campo `ativo` tambem vale
+
+
+async def test_vendedores_sem_gancho_continuam_funcionando(casos: CasosDeUsoConfig) -> None:
+    lj = await casos.criar_loja("L")
+    assert casos.ao_desativar_vendedores is None
+    await casos.atualizar_vendedores(lj, [entrada("Ana", "100")])

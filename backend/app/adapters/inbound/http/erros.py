@@ -15,6 +15,12 @@ from app.application.apontamentos import (
     MensagemNaoApontavel,
     MensagemNaoEncontrada,
 )
+from app.application.auth.acessos import (
+    AcessoNaoEncontrado,
+    EmailJaTemAcesso,
+    UltimoGerente,
+    VendedorJaTemAcesso,
+)
 from app.application.auth.contas import EmailJaCadastrado, UsuarioNaoEncontrado
 from app.application.auth.modelos import (
     AdminNaoAutorizado,
@@ -198,6 +204,26 @@ def registrar_handlers(app: FastAPI) -> None:
     async def _usuario_nao_encontrado(_: Request, exc: UsuarioNaoEncontrado) -> JSONResponse:
         erro = ErroCampo("loja_id", "A loja ainda não tem um login de dono.")
         return JSONResponse(_corpo([erro], codigo="loja_sem_dono"), status_code=404)
+
+    # --- acessos da equipe da loja (spec 046): `codigo` estavel para a tela ---
+    @app.exception_handler(EmailJaTemAcesso)
+    async def _email_ja_tem_acesso(_: Request, exc: EmailJaTemAcesso) -> JSONResponse:
+        corpo = _corpo([ErroCampo("email", str(exc))], codigo="email_ja_tem_acesso")
+        return JSONResponse(corpo, status_code=409)
+
+    @app.exception_handler(VendedorJaTemAcesso)
+    async def _vendedor_ja_tem_acesso(_: Request, exc: VendedorJaTemAcesso) -> JSONResponse:
+        corpo = _corpo([ErroCampo("vendedor_id", str(exc))], codigo="vendedor_ja_tem_acesso")
+        return JSONResponse(corpo, status_code=409)
+
+    @app.exception_handler(UltimoGerente)
+    async def _ultimo_gerente(_: Request, exc: UltimoGerente) -> JSONResponse:
+        corpo = _corpo([ErroCampo("usuario_id", str(exc))], codigo="ultimo_gerente")
+        return JSONResponse(corpo, status_code=409)
+
+    @app.exception_handler(AcessoNaoEncontrado)
+    async def _acesso_nao_encontrado(_: Request, exc: AcessoNaoEncontrado) -> JSONResponse:
+        return JSONResponse(_corpo([ErroCampo("usuario_id", str(exc))]), status_code=404)
 
     @app.exception_handler(SemPerfilEmUso)
     async def _sem_perfil_em_uso(_: Request, exc: SemPerfilEmUso) -> JSONResponse:

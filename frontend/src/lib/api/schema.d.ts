@@ -527,6 +527,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lojas/{loja_id}/acessos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Acessos
+         * @description Logins da loja (gerentes e vendedores, ativos ou não), em ordem de e-mail.
+         */
+        get: operations["listar_acessos_lojas__loja_id__acessos_get"];
+        put?: never;
+        /**
+         * Dar Acesso
+         * @description Cria o login com senha provisória (mostrada só aqui). E-mail de login inativo da mesma
+         *     loja reativa o login; de outra loja ou já ativo, 409.
+         */
+        post: operations["dar_acesso_lojas__loja_id__acessos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/acessos/{usuario_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Tirar Acesso
+         * @description Desativa o login e derruba as sessões. O último gerente ativo não sai (409).
+         */
+        delete: operations["tirar_acesso_lojas__loja_id__acessos__usuario_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/acessos/{usuario_id}/senha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redefinir Senha
+         * @description Nova senha provisória (mostrada só aqui); derruba as sessões do login.
+         */
+        post: operations["redefinir_senha_lojas__loja_id__acessos__usuario_id__senha_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lojas/{loja_id}/apontamentos": {
         parameters: {
             query?: never;
@@ -1463,6 +1528,38 @@ export interface components {
          * @enum {string}
          */
         Aba: "negocio" | "loja" | "vendedores" | "preco" | "pagamento" | "taxas" | "troca" | "estoque" | "whatsapp" | "atendimento" | "revisao";
+        /** AcessoCriadoSchema */
+        AcessoCriadoSchema: {
+            acesso: components["schemas"]["AcessoSchema"];
+            /** Senha Provisoria */
+            senha_provisoria: string;
+        };
+        /** AcessoSchema */
+        AcessoSchema: {
+            /** Ativo */
+            ativo: boolean;
+            /** Email */
+            email: string;
+            /** Nome */
+            nome: string | null;
+            papel: components["schemas"]["Papel"];
+            /** Ultimo Login Em */
+            ultimo_login_em: string | null;
+            /**
+             * Usuario Id
+             * Format: uuid
+             */
+            usuario_id: string;
+            /** Vendedor Id */
+            vendedor_id: string | null;
+            /** Vendedor Nome */
+            vendedor_nome: string | null;
+        };
+        /** AcessosSchema */
+        AcessosSchema: {
+            /** Acessos */
+            acessos: components["schemas"]["AcessoSchema"][];
+        };
         /**
          * AcordoFechadoSchema
          * @description Acordo que a IA fechou com o cliente antes de chamar o vendedor.
@@ -1858,6 +1955,16 @@ export interface components {
             por_modelo: components["schemas"]["CustoModeloSchema"][];
             /** Total Usd */
             total_usd: string;
+        };
+        /** DarAcessoIn */
+        DarAcessoIn: {
+            /** Email */
+            email: string;
+            /** Nome */
+            nome?: string | null;
+            papel: components["schemas"]["Papel"];
+            /** Vendedor Id */
+            vendedor_id?: string | null;
         };
         /** DecisaoCasoIn */
         DecisaoCasoIn: {
@@ -4042,6 +4149,11 @@ export interface components {
              */
             total_itens: number | null;
         };
+        /** SenhaProvisoriaSchema */
+        SenhaProvisoriaSchema: {
+            /** Senha Provisoria */
+            senha_provisoria: string;
+        };
         /** SessaoSimuladorSchema */
         SessaoSimuladorSchema: {
             /** Sessao */
@@ -5621,6 +5733,142 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    listar_acessos_lojas__loja_id__acessos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcessosSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dar_acesso_lojas__loja_id__acessos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DarAcessoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcessoCriadoSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tirar_acesso_lojas__loja_id__acessos__usuario_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+                usuario_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    redefinir_senha_lojas__loja_id__acessos__usuario_id__senha_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+                usuario_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenhaProvisoriaSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -55,6 +55,30 @@ class DadosSessao:
 
 
 @dataclass(frozen=True)
+class Acesso:
+    """Um login da loja visto pela gestao de acessos (sem segredos)."""
+
+    usuario_id: UUID
+    email: str
+    papel: Papel
+    nome: str | None
+    vendedor_id: UUID | None
+    vendedor_nome: str | None
+    ativo: bool
+    ultimo_login_em: datetime | None
+
+
+@dataclass(frozen=True)
+class VendedorParaAcesso:
+    """O vendedor cadastrado que vai ganhar (ou perder) login."""
+
+    id: UUID
+    nome: str
+    ativo: bool
+    com_login_ativo: bool
+
+
+@dataclass(frozen=True)
 class SessaoAtual:
     """Sessao autenticada da requisicao (`token` serve para logout e troca de senha)."""
 

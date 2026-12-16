@@ -81,7 +81,7 @@ from app.application.agente.turno import GanchosTurno, ganchos_padrao
 from app.application.audio_entrada import STTPort, TranscreverAudio
 from app.application.audio_saida import ResponderEmAudio
 from app.application.canal import BarramentoMensagens, Canal, CanalPort
-from app.application.config.casos_de_uso import CasosDeUsoConfig
+from app.application.config.casos_de_uso import AoDesativarVendedores, CasosDeUsoConfig
 from app.application.config.portas import SemIntegracaoEstoque
 from app.application.distribuir_lead import DistribuirLead
 from app.application.entrada import AposRegistrar, PreprocessadorEntrada
@@ -192,8 +192,11 @@ def criar_ganchos_entrada(
     )
 
 
-def montar_casos_config(session: AsyncSession) -> CasosDeUsoConfig:
+def montar_casos_config(
+    session: AsyncSession, *, ao_desativar_vendedores: AoDesativarVendedores | None = None
+) -> CasosDeUsoConfig:
     return CasosDeUsoConfig(
+        ao_desativar_vendedores=ao_desativar_vendedores,
         lojas=RepositorioLojasSql(session),
         config=RepositorioConfigLojaSql(session),
         estoque=RepositorioEstoqueLocalSql(session),

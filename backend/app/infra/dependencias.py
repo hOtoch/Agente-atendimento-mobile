@@ -10,6 +10,7 @@ from fastapi import Cookie, Depends, Request
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.adapters.outbound.auth.acessos import RepositorioAcessosSql
 from app.adapters.outbound.auth.hasher import HasherSenhaArgon2
 from app.adapters.outbound.auth.limite import LimiteTentativasRedis
 from app.adapters.outbound.auth.sessoes import SessoesRedis
@@ -47,6 +48,7 @@ from app.adapters.outbound.planilhas.leitor import LeitorXlsx
 from app.adapters.outbound.planilhas.modelos_xlsx import GeradorModeloXlsx
 from app.adapters.outbound.simulador.sessoes_redis import SessoesSimuladorRedis
 from app.application.apontamentos import CasosApontamentosAdmin, CasosApontamentosLoja
+from app.application.auth.acessos import CasosAcessos, DesativarAcessosDeVendedores
 from app.application.auth.admin import ConferirAdmin
 from app.application.auth.modelos import (
     AdminNaoAutorizado,
@@ -138,10 +140,6 @@ async def get_session() -> AsyncIterator[AsyncSession]:
         except BaseException:
             await session.rollback()
             raise
-
-
-def get_casos_config(session: Annotated[AsyncSession, Depends(get_session)]) -> CasosDeUsoConfig:
-    return montar_casos_config(session)
 
 
 def get_configurar_followup(
@@ -497,6 +495,29 @@ def get_hasher_senha() -> HasherSenha:
 
 def get_sessoes(settings: Annotated[Settings, Depends(get_settings)]) -> Sessoes:
     return SessoesRedis(_redis(), ttl_s=settings.sessao_ttl_horas * 3600)
+
+
+def get_casos_acessos(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    hasher: Annotated[HasherSenha, Depends(get_hasher_senha)],
+    sessoes: Annotated[Sessoes, Depends(get_sessoes)],
+) -> CasosAcessos:
+    return CasosAcessos(
+        RepositorioAcessosSql(session), RepositorioUsuariosSql(session), hasher, sessoes
+    )
+
+
+def get_casos_config(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    sessoes: Annotated[Sessoes, Depends(get_sessoes)],
+) -> CasosDeUsoConfig:
+    """Config da loja. Quem sai de Vendedores perde o login de vendedor (e as sessoes)."""
+    return montar_casos_config(
+        session,
+        ao_desativar_vendedores=DesativarAcessosDeVendedores(
+            RepositorioAcessosSql(session), sessoes
+        ),
+    )
 
 
 async def sessao_atual(

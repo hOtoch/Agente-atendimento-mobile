@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.adapters.inbound.health import router as health_router
+from app.adapters.inbound.http.acessos import router as acessos_router
 from app.adapters.inbound.http.admin import router as admin_router
 from app.adapters.inbound.http.admin_operacao import router as admin_operacao_router
 from app.adapters.inbound.http.apontamentos import router as apontamentos_router
@@ -45,6 +46,7 @@ registrar_openapi(app)
 app.include_router(health_router)
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(acessos_router)
 app.include_router(admin_operacao_router)
 app.include_router(qualidade_router)
 app.include_router(apontamentos_admin_router)
