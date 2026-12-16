@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0030), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0031), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-33 tabelas de negócio descritas aqui (a migration 0030 não criou tabela: reformou `perfis_atendimento` e acrescentou `mensagens.perfil_versao_id`; a migration 0029 criou `cadastro_erp_regras` e `cadastro_erp_pendentes`; a 0028 não criou tabela: só a coluna `lojas.ia_pausada`; a migration 0027 também não: só 4 colunas em `conexao_erp`; as 4 `eval_*` vieram na migration 0026, `horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+33 tabelas de negócio descritas aqui (a migration 0031 não criou tabela: só 3 colunas em `usuarios`, os papéis gerente/vendedor; a migration 0030 não criou tabela: reformou `perfis_atendimento` e acrescentou `mensagens.perfil_versao_id`; a migration 0029 criou `cadastro_erp_regras` e `cadastro_erp_pendentes`; a 0028 não criou tabela: só a coluna `lojas.ia_pausada`; a migration 0027 também não: só 4 colunas em `conexao_erp`; as 4 `eval_*` vieram na migration 0026, `horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -54,6 +54,7 @@ erDiagram
     lojas ||--o| onboarding_lojas : "respostas do onboarding"
     lojas ||--o{ perfis_atendimento : "versoes do perfil de atendimento"
     usuarios |o--o{ perfis_atendimento : "enviou (SET NULL)"
+    vendedores |o--o| usuarios : "login do vendedor (SET NULL, um por vendedor)"
     perfis_atendimento |o--o{ mensagens : "versao que valia na resposta da IA (SET NULL)"
     lojas ||--o{ qualidade_conversas : "resultado da analise diaria da IA"
     qualidade_conversas ||--o{ qualidade_violacoes : "violacoes achadas (CASCADE)"
@@ -350,6 +351,9 @@ erDiagram
         text senha_hash
         bool admin
         bool equipe "sem uso desde a 0017"
+        string papel "gerente ou vendedor; nulo no admin"
+        uuid vendedor_id FK "nulo; login ligado ao vendedor"
+        text nome
     }
     qualidade_dias {
         date dia PK
@@ -440,6 +444,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 - **Constraints:** `ck_vendedores_peso_valido` (`peso_percentual >= 0 AND <= 100`).
 - **FKs:** `loja_id` -> `lojas.id` **CASCADE**.
 - **Índices:** nenhum além da PK (listagens filtram por `loja_id` sem índice próprio; volume pequeno).
+- **Referenciada por:** `leads.vendedor_id` (SET NULL) e, desde a 0031, `usuarios.vendedor_id` (SET NULL, um login por vendedor): o login do vendedor aponta para a linha daqui; ao desativar o vendedor, o login de papel `vendedor` ligado é desativado junto (`DesativarAcessosDeVendedores`). O gerente também pode ganhar uma linha aqui, com `peso_percentual = 0`, no primeiro "assumir".
 - **Quem escreve:** `RepositorioVendedoresSql` (`db/config.py`): `substituir` (salva a lista do painel: cria/atualiza e **desativa** os ausentes, nunca apaga), `criar_do_erp`, `atualizar_do_erp` (sincronização de vendedores do ERP); seed (`infra/seed.py`).
 - **Quem lê:** `LeitorVendedoresSql.pesos_ativos` (validação de pesos), `listar`; `AtribuicoesLeadSql` (`db/distribuicao.py`) conta leads por vendedor; `RepositorioPainelSql` faz outer join para trazer o nome do vendedor no card.
 - **Pegadinha:** `substituir` define `criado_em = agora + i microssegundos` para preservar a ordem da lista enviada pelo painel.
@@ -835,11 +840,14 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 | `ultimo_login_em` | timestamptz | sim | | |
 | `equipe` | boolean | não | `false` | Marca da M25 (migration 0016), **sem uso no código desde a 0017**: a coluna fica no banco e mapeada em `UsuarioRow` (migration só aditiva, para o rollback do CD continuar funcionando). Sai numa limpeza futura. |
 | `admin` | boolean | não | `false` | Admin geral da plataforma (migration 0017): vê as telas Lojas e "Qualidade da IA" e abre qualquer loja. Lido do banco a cada requisição do admin (não vai para a sessão): desativar (`ativo = false`) tira o acesso na hora. Criado por `scripts/admin.py`. |
+| `papel` | text | sim | | `gerente` ou `vendedor` (migration 0031, spec 046). Nulo no admin geral. **Nulo num login de loja vale `gerente` na leitura** (o código antigo, no rollback do CD, cria login sem papel). O backfill da migration pôs `gerente` em todo login de loja. **Vai para a sessão** (Redis): mudar o papel exige derrubar as sessões. |
+| `vendedor_id` | uuid | sim | | FK `vendedores.id` (**SET NULL**; 0031). O vendedor cadastrado ligado ao login: obrigatório no login de papel `vendedor` (criado por `CasosAcessos.dar_acesso`), opcional no gerente (nasce no primeiro "assumir" dele, com um vendedor de 0%). |
+| `nome` | text | sim | | Nome do login (0031). O gerente que ainda não é vendedor usa para batizar o vendedor criado no primeiro "assumir" (cai em "Gerente"). |
 
-- **Constraints:** `uq_usuarios_email` (UNIQUE global, não por loja); `ck_usuarios_email_minusculo` (`email = lower(email)`); `ck_usuarios_admin_sem_loja` (`(admin AND loja_id IS NULL) OR (NOT admin AND loja_id IS NOT NULL)`: admin ⇔ sem loja).
-- **Índices:** `pk_usuarios`, `ix_usuarios_loja_id`.
-- **Observação do modelo:** não há unicidade em `loja_id`; o schema aceita **mais de um usuário por loja**, embora os scripts criem um por loja.
-- **Escreve:** `RepositorioUsuariosSql` (`adapters/outbound/auth/usuarios.py`): `criar`, `criar_admin`, `atualizar_senha`, `registrar_login`, `definir_ativo`; scripts `criar_loja.py`/`redefinir_senha.py`; seed (login `demo@atendimento.local` se `SEED_SENHA_DEMO` existir). **Lê:** `obter_por_email`, `obter_por_id`, `listar_admins` (todas com **join externo** em `lojas`, porque o admin não tem loja). Veja [apps/auth.md](apps/auth.md). Esse repositório usa `flush` (a transação é fechada pelo caso de uso/unidade de trabalho), ao contrário dos repositórios do worker, que fazem commit por método.
+- **Constraints:** `uq_usuarios_email` (UNIQUE global, não por loja); `ck_usuarios_email_minusculo` (`email = lower(email)`); `ck_usuarios_admin_sem_loja` (`(admin AND loja_id IS NULL) OR (NOT admin AND loja_id IS NOT NULL)`: admin ⇔ sem loja); `ck_usuarios_papel_valido` (`papel IS NULL OR papel IN ('gerente', 'vendedor')`; **mais frouxa que a tech-spec 046**, que também amarrava `admin` a `papel` nulo, para o rollback do CD: o código antigo cria login de loja sem papel); FK `fk_usuarios_vendedor_id_vendedores` (`vendedor_id` -> `vendedores.id`, SET NULL).
+- **Índices:** `pk_usuarios`, `ix_usuarios_loja_id`, `uq_usuarios_vendedor_id` (UNIQUE parcial em `vendedor_id` `WHERE vendedor_id IS NOT NULL`: **um login por vendedor**, contando também o login inativo; `CasosAcessos.dar_acesso` solta o vínculo do inativo antes de ligar outro).
+- **Observação do modelo:** não há unicidade em `loja_id`; desde a spec 046 uma loja tem **vários logins** de propósito (gerentes e vendedores). O e-mail é único no sistema todo, não por loja.
+- **Escreve:** `RepositorioUsuariosSql` (`adapters/outbound/auth/usuarios.py`): `criar` (com `papel`, `vendedor_id`, `nome`; padrão `gerente`), `criar_admin`, `atualizar_senha`, `registrar_login`, `definir_ativo`; `RepositorioAcessosSql` (`adapters/outbound/auth/acessos.py`): `reativar`, `liberar_vendedor`, `desativar_de_vendedores`; `RepositorioPainelSql.vendedor_do_gerente` (liga o gerente a um vendedor novo no primeiro "assumir", com `FOR UPDATE` no login); scripts `criar_loja.py`/`redefinir_senha.py`; seed (login `demo@atendimento.local` se `SEED_SENHA_DEMO` existir). **Lê:** `obter_por_email`, `obter_por_id`, `listar_admins` (todas com **join externo** em `lojas`, porque o admin não tem loja). Veja [apps/auth.md](apps/auth.md). Esse repositório usa `flush` (a transação é fechada pelo caso de uso/unidade de trabalho), ao contrário dos repositórios do worker, que fazem commit por método.
 
 ### 3.18 `onboarding_lojas`
 
@@ -1170,6 +1178,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0028 | `0028_ia_pausada.py` | Pausa da IA pelo dono (spec 044), só aditiva: `lojas` ganha `ia_pausada` (boolean NOT NULL, padrão `false`), então nenhuma loja existente muda de comportamento. O código antigo ignora a coluna (rollback do CD seguro). O `downgrade` remove a coluna **com os dados** (as lojas voltam a atender, mesmo as que o dono tinha desligado). **Número em disputa:** a spec 042 também planejou `0028_cadastro_erp` (outra sessão, sem PR na época): quem entrar na `main` depois renumera (`0029`) e ajusta o `down_revision` no rebase |
 | 0029 | `0029_cadastro_erp.py` | Cadastro do ERP por loja (spec 042), só aditiva: cria `cadastro_erp_regras` (PK/FK `loja_id` CASCADE, `regras` jsonb, `vistos`/`vistos_em`, contador diário `sugestoes_dia`/`sugestoes_qtd`) e `cadastro_erp_pendentes` (PK `id`, FK `loja_id` CASCADE, `UNIQUE loja_produto`, índice `loja_id`, CHECK de `status_sugestao`); `conexao_erp` ganha `ultimo_bom_importados` (integer) e `ultimo_bom_em` (timestamptz), ambas nulas, **preenchidas a partir do relatório** de quem está com `ultimo_status = 'ok'`. Loja sem linha em `cadastro_erp_regras` usa as regras padrão (nada a migrar). O `downgrade` remove as colunas e as duas tabelas |
 | 0030 | `0030_perfil_sem_teste.py` | Perfil vale na hora, sem teste (spec 045). `perfis_atendimento` ganha `enviado_por` (FK `usuarios` **SET NULL**), `aceite_em` e `aceite_texto` (nulas) ; **só aditiva**: `tentativas_teste`, `conta_no_limite` e `teste` ficam sem uso e a CHECK de `situacao` continua com as 5 situações, para o rollback do CD. **Promove as pendentes** (uma instrução só, por loja): a versão de maior `numero` entre as `em_teste`, as `em_revisao` e as `recusado` pelo teste automático (`aprovado_em IS NULL` e `teste->'quebrados'` não vazio), se for mais nova que a `aprovado` mais recente, vira `aprovado` (`aprovado_em = decidido_em = now()`, `motivo_recusa = NULL`) e a aprovada anterior vira `substituido`; as `em_teste` e `em_revisao` que sobrarem viram `substituido`; recusas da equipe **não** são promovidas. `mensagens` ganha `perfil_versao_id` (uuid nulo, FK `perfis_atendimento` **SET NULL**, sem índice). O `downgrade` remove as colunas novas; a promoção **não** é desfeita. O código anterior roda sobre o banco migrado (rollback do CD sem `downgrade`) |
+| 0031 | `0031_papeis.py` | Logins da loja com papel (spec 046), **só aditiva**: `usuarios` ganha `papel` (text nulo, CHECK `ck_usuarios_papel_valido`: nulo ou `gerente`/`vendedor`), `vendedor_id` (uuid nulo, FK `vendedores.id` **SET NULL**, índice único parcial `uq_usuarios_vendedor_id`) e `nome` (text nulo). **Backfill:** `UPDATE usuarios SET papel = 'gerente' WHERE NOT admin` (o dono de hoje continua podendo tudo). O código anterior ignora as colunas e ainda cria login sem papel (que vale gerente na leitura), então o rollback do CD é seguro. As sessões abertas no Redis, sem `papel`, valem gerente até expirar. O `downgrade` remove o CHECK, o índice, a FK e as 3 colunas. Renumerada de 0030 para 0031 porque a spec 045 entrou antes na `main` |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -1198,7 +1207,7 @@ Um único Redis (`REDIS_URL`, padrão `redis://localhost:6379/0`) atende vários
 
 | Uso | Chave / tópico | Tipo e formato | TTL | Quem usa |
 |---|---|---|---|---|
-| Sessão de login | `[prefixo]sessao:<sha256(token)>` | string JSON `{"usuario_id", "loja_id"}` | `SESSAO_TTL_HORAS` x 3600 (padrão 168 h = 7 dias), **renovado a cada uso** (`renovar`) | `SessoesRedis` (`adapters/outbound/auth/sessoes.py`); cookie de sessão tem o mesmo `max_age` |
+| Sessão de login | `[prefixo]sessao:<sha256(token)>` | string JSON `{"usuario_id", "loja_id", "papel", "vendedor_id"}` (`papel` e `loja_id` nulos no admin; sessão anterior à 0031 não tem `papel` e vale gerente) | `SESSAO_TTL_HORAS` x 3600 (padrão 168 h = 7 dias), **renovado a cada uso** (`renovar`) | `SessoesRedis` (`adapters/outbound/auth/sessoes.py`); cookie de sessão tem o mesmo `max_age` |
 | Índice de sessões do usuário | `[prefixo]sessoes_usuario:<usuario_id>` | set de hashes de token | mesmo TTL, renovado junto | `SessoesRedis.encerrar_do_usuario` (derruba todas as sessões ao redefinir senha, com opção de manter a atual) |
 | Limite de login | `[prefixo]login_falhas:<chave>` onde chave é `email:<email>` ou `ip:<ip>` | inteiro (contador via `INCR`) | `LOGIN_JANELA_MIN` x 60 (padrão 15 min), definido na primeira falha da janela | `LimiteTentativasRedis` (`limite.py`); bloqueia ao atingir `max_falhas` e devolve os segundos restantes (maior TTL entre as chaves); `limpar` apaga após login válido |
 | Fila de debounce (arq) | `[prefixo]ultima_mensagem:<conversa_id>` | string com epoch em ms da última mensagem não processada | 24 h | `AgendadorArq` (`infra/fila.py`); compartilhado entre API e workers |
@@ -1324,3 +1333,7 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **A migration 0030 é só aditiva de propósito (spec 045).** `tentativas_teste`, `conta_no_limite` e as situações `em_teste`/`em_revisao` na CHECK ficam, sem uso, para o rollback do CD (o código anterior as lê e grava). Uma limpeza futura pode removê-las numa migration própria, depois que nenhum release anterior à 0030 puder voltar. O rollback não desfaz a promoção das versões pendentes (ficam `aprovado`).
 - **`mensagens.perfil_versao_id` é a prova da voz e só vale de 2026-12-15 em diante (spec 045).** Mensagem anterior à 0030 fica `NULL`, igual à que saiu sem perfil; não há como separar as duas além da data da migration. O `SET NULL` apaga a prova se a versão for removida (hoje só o `CASCADE` da loja a remove).
 - **`perfis_atendimento.enviado_por` e `aceite_*` são nulos nas versões antigas e `enviado_por` zera se o usuário for apagado (spec 045).** `aceite_em` e `aceite_texto` ficam. A coluna `teste` continua no banco sem uso, e `ix_perfis_atendimento_situacao` também.
+- **`usuarios.papel` vive na sessão do Redis e não é lido a cada requisição (spec 046).** Mudar `papel`, `ativo` ou `vendedor_id` por SQL à mão não derruba a sessão aberta: o papel antigo vale até expirar (7 dias). Pelo painel e pelos casos de uso (`CasosAcessos`), toda mudança chama `encerrar_do_usuario`.
+- **`papel` nulo num login de loja vale gerente (spec 046).** A CHECK `ck_usuarios_papel_valido` aceita nulo (o código anterior à 0031, no rollback do CD, cria login sem papel); toda leitura trata nulo de loja como gerente (`_papel_de`, `gerentes_ativos`). Quem filtrar `WHERE papel = 'gerente'` à mão perde esses logins.
+- **O índice `uq_usuarios_vendedor_id` conta o login inativo (spec 046).** Um vendedor com login tirado ainda ocupa o vínculo; `dar_acesso` o solta (`liberar_vendedor`) antes de ligar outro login ao mesmo vendedor. Um vendedor desativado em Minha loja mantém o `vendedor_id` do login (que é desativado junto, se de papel `vendedor`).
+- **O gerente cria um `vendedores` com `peso_percentual = 0` no primeiro "assumir" (spec 046).** Essa linha aparece na lista de vendedores da loja e some do rodízio (0% não entra); se o dono a remover de Minha loja > Vendedores, ela só é desativada e o login de gerente continua ligado a ela.
