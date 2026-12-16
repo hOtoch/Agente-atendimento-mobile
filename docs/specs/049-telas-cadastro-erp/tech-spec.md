@@ -138,4 +138,4 @@ cliente TS: T2 · `src/test/textos-curtos` (listas por pasta, ex. `configuracoes
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
-| 2026-12-16 | Implementada (EQ-347 a EQ-353). Ajustes: `marcas` e `modelos_conhecidos` vêm dos aparelhos importados; PUT de importado com corpo vazio devolve 422; título de aba "Estoque do ERP" (layout da rota) |
+| 2026-12-16 | Implementada (EQ-347 a EQ-353). Ajustes: `marcas` e `modelos_conhecidos` vêm dos aparelhos importados; PUT de importado com corpo vazio devolve 422; título de aba "Estoque do ERP" (layout da rota); revisão do PR #484: corrigir só o modelo ou só a marca de um importado completa o outro campo com o valor atual da linha, para a regra valer para os próximos |

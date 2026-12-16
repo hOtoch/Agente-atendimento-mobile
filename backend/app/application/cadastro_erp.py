@@ -304,6 +304,14 @@ class CorrigirItemImportado:
                 condicao=correcao.condicao or anterior.condicao,
                 cor=correcao.cor or anterior.cor,
             )
+        if correcao.modelo or correcao.marca:
+            # o painel manda so o que mudou: o campo que nao veio e o atual da linha, para a
+            # regra do modelo valer para os proximos do mesmo nome (revisao do PR #484)
+            correcao = replace(
+                correcao,
+                modelo=correcao.modelo or linha.modelo.nome,
+                marca=correcao.marca or linha.modelo.marca,
+            )
         pendente = await self._cadastro.obter_pendente(loja_id, erp_id)
         item = None if pendente is None else pendente.pendente.item
         chave_modelo = None

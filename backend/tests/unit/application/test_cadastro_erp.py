@@ -811,16 +811,30 @@ async def test_corrigir_importado_so_cor_nao_cria_regra_de_modelo(c: Cenario) ->
     assert regras.modelos == {}
 
 
-async def test_corrigir_importado_de_novo_junta_modelo_e_marca_para_a_regra(c: Cenario) -> None:
+async def test_corrigir_so_o_modelo_ensina_a_regra_com_a_marca_da_linha(c: Cenario) -> None:
+    """Revisão do PR #484: o painel manda só o que mudou. Corrigir só o modelo de um importado
+    ("Samsung A10" -> "Galaxy A10", mesma marca) tem de valer para os próximos do mesmo nome."""
     sete = _item_importado(7)
     await _importar(c, sete)
-    await c.corrigir.executar(c.loja, "MP-7", CorrecaoItem(modelo="Galaxy A07 Plus"))
-    assert (await c.cadastro.obter_regras(c.loja)).modelos == {}
 
-    await c.corrigir.executar(c.loja, "MP-7", CorrecaoItem(marca="Samsung"))
+    await c.corrigir.executar(c.loja, "MP-7", CorrecaoItem(modelo="Galaxy A07 Plus"))
 
     regras = await c.cadastro.obter_regras(c.loja)
     assert regras.modelos["galaxy a07 4g"] == ModeloDaLoja("Galaxy A07 Plus", "Samsung")
+    outro = _item_importado(8)
+    traducao = traduzir(outro, regras)
+    assert isinstance(traducao, AparelhoTraduzido)
+    assert traducao.modelo.nome == ModeloAparelho.de("Galaxy A07 Plus", "Samsung").nome
+
+
+async def test_corrigir_so_a_marca_ensina_a_regra_com_o_modelo_da_linha(c: Cenario) -> None:
+    sete = _item_importado(7)
+    await _importar(c, sete)
+
+    await c.corrigir.executar(c.loja, "MP-7", CorrecaoItem(marca="Motorola"))
+
+    regras = await c.cadastro.obter_regras(c.loja)
+    assert regras.modelos["galaxy a07 4g"].marca == "Motorola"
 
 
 async def test_corrigir_importado_sem_vistos_grava_sem_assinatura(c: Cenario) -> None:

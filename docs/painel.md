@@ -491,7 +491,7 @@ Embaixo, **Marcados como não celular**: os itens que o dono descartou, com o bo
 
 ### Aba Importados (`/estoque-erp/importados`)
 
-Os aparelhos que **já entraram no estoque** vindos do ERP, com busca por modelo ou marca. Cada linha mostra modelo, marca, capacidade, cor, estado, preço e quantidade, e o selo **Corrigido** quando a loja já mexeu. **Corrigir** abre um painel ("Preço e quantidade vêm do ERP"): dá para mudar modelo, marca, capacidade, cor e estado, **nunca preço ou quantidade**. O painel manda só o que você mudou. A correção vale sempre para aquele aparelho; ela só ensina o modelo para os outros aparelhos iguais quando a correção do aparelho já tem **modelo e marca** (os dois).
+Os aparelhos que **já entraram no estoque** vindos do ERP, com busca por modelo ou marca. Cada linha mostra modelo, marca, capacidade, cor, estado, preço e quantidade, e o selo **Corrigido** quando a loja já mexeu. **Corrigir** abre um painel ("Preço e quantidade vêm do ERP"): dá para mudar modelo, marca, capacidade, cor e estado, **nunca preço ou quantidade**. O painel manda só o que você mudou. A correção vale sempre para aquele aparelho; mudar o **modelo** ou a **marca** também ensina o nome certo para os próximos aparelhos iguais que vierem do ERP.
 
 ### Em outros lugares do painel
 

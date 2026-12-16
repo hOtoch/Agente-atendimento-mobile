@@ -217,7 +217,7 @@ Todos fecham a transação com o `commit` recebido (regras, fila e estoque entra
 
 **Alertas** (`avaliar_alertas`): `nada_importado` se `importados` do último relatório é 0; `queda_forte` se o relatório marcou; `pendentes_antigos` se o pendente mais antigo tem **mais de 24 h**. O cálculo é um só (`_alertas_da_conexao`), usado pela consulta, pela faixa do painel e pelo selo da tela Lojas.
 
-**Correção de importado com assinatura (EQ-315).** `CorrigirItemImportado` primeiro procura o item na fila; se não está (é um aparelho já importado), lê `vistos.importados[erp_id]` e usa a `assinatura` (a correção passa a expirar se o item mudar no ERP) e a `chave_modelo` (`Corrigir.chave_modelo`), e `aplicar_decisao` grava `modelos[chave]` quando a correção traz modelo e marca. Valem a decisão mais recente para os próximos aparelhos do mesmo modelo.
+**Correção de importado com assinatura (EQ-315).** `CorrigirItemImportado` primeiro procura o item na fila; se não está (é um aparelho já importado), lê `vistos.importados[erp_id]` e usa a `assinatura` (a correção passa a expirar se o item mudar no ERP) e a `chave_modelo` (`Corrigir.chave_modelo`), e `aplicar_decisao` grava `modelos[chave]`. Como o painel manda só o que mudou, `CorrigirItemImportado` completa o modelo ou a marca que não veio com o valor atual da linha (corrigir só o modelo já ensina a regra). Valem a decisão mais recente para os próximos aparelhos do mesmo modelo.
 
 ### 5. O comando da equipe (`scripts/cadastro_erp.py`)
 
@@ -398,7 +398,7 @@ Constantes no código: `LIMITE_POR_RODADA = 50` (`application/sugerir_cadastro.p
 - **Só a rota `classificar` confere a conexão com o ERP** antes de agir. As demais confiam na fila: sem conexão não há fila, então `confirmar` e `nao-celular` devolvem 409 `ja_resolvido`, e `voltar` devolve 404 `nao_ignorado`.
 - **Confirmar em lote não é atômico**: cada item faz o seu commit. Se a conexão cair no meio, os primeiros já entraram no estoque e o resto some em `ignorados`/continua na fila. O teto de 500 ids é da rota.
 - **Motivo novo em `MotivoPendencia` pede mudança em dois lugares do painel**: `rotulos.ts` (`CODIGOS_MOTIVO`, `ROTULO_MOTIVO`) e `CAMPO_DO_CODIGO` em `formulario-aparelho.tsx` (aponta qual campo do formulário marcar quando o servidor recusa por esse motivo). Sem isso a tela mostra o código cru e não marca campo nenhum.
-- **Corrigir um importado só ensina o modelo se a correção acumulada tiver modelo e marca.** O formulário de importados manda só os campos que mudaram; `CorrigirItemImportado` junta com a correção anterior do item (`or`), e `_corrigir` só grava `modelos[chave]` quando modelo e marca estão presentes. Mudar só a cor, a capacidade ou o estado não ensina nada aos iguais.
+- **Corrigir um importado ensina o modelo quando a correção mexe no modelo ou na marca.** O formulário de importados manda só os campos que mudaram; `CorrigirItemImportado` completa o modelo ou a marca que faltar com o valor atual da linha (revisão do PR #484). Mudar só a cor, a capacidade ou o estado continua valendo só para aquele aparelho.
 
 ## Specs relacionadas
 
