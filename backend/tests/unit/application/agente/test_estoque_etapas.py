@@ -293,8 +293,8 @@ async def test_direto_ou_uso_dito_nao_tem_etapa_uso() -> None:
     estado = replace(estado, ficha=estado.ficha.com(uso="fotos"))
     r = await _consultar(amb, estado)
     assert r.conteudo["etapa"] != "uso"
-    # o uso ja dito pelo cliente na consulta com capacidade tambem nao pergunta
-    r = await _consultar(amb, capacidade="128GB")
+    # o uso na ficha continua valendo com a capacidade dita
+    r = await _consultar(amb, estado, capacidade="128GB")
     assert r.conteudo["etapa"] != "uso"
 
 
@@ -325,3 +325,53 @@ async def test_capacidades_no_tom_da_loja_trazem_a_pergunta_pronta() -> None:
     # sem perfil, a etapa continua so com a instrucao
     r = await _consultar(amb)
     assert "pergunta_pronta" not in r.conteudo
+
+
+async def test_consultivo_pergunta_o_uso_na_primeira_consulta_mesmo_com_a_capacidade_dita() -> None:
+    """Revisao da rodada 1 do PR 487 (caso de 2026-12-16): "quanto ta o iphone 16 pro max de 256?"
+    chega com a capacidade e o uso nunca era perguntado; no fim o `consultar_preco` bloqueava no
+    uso. Decisao: a primeira consulta do consultivo pergunta o uso, a escolha ja dita fica na
+    ficha e a qualificacao segue de onde estava, sem pedir o uso de novo."""
+    itens = [
+        item("N-ROSA", "iPhone 15", 256, "Pink", 5000, qtd=2),
+        item("N-PRETO", "iPhone 15", 256, "Black", 5000, qtd=2),
+        item("S-PRETO", "iPhone 15", 256, "Black", 4000, qtd=1, condicao=SEMI, bateria=90),
+        item("S-ROSA", "iPhone 15", 256, "Pink", 4100, qtd=1, condicao=SEMI, bateria=88),
+    ]
+    amb = await criar_ambiente(itens)
+    amb = replace(amb, ctx=replace(amb.ctx, ritmo=Ritmo.CONSULTIVO))
+    primeira = await _consultar(amb, capacidade="256GB")
+    assert primeira.conteudo["etapa"] == "uso"
+    assert primeira.conteudo["confirmado"] is False
+    assert primeira.estado.uso_perguntado is True
+    assert primeira.estado.ficha.interesse.capacidade is not None  # a escolha ja dita fica guardada
+
+    condicoes = await _consultar(amb, primeira.estado, capacidade="256GB")
+    assert condicoes.conteudo["etapa"] == "condicoes"
+    cores = await _consultar(amb, condicoes.estado, capacidade="256GB", condicao="seminovo")
+    assert cores.conteudo["etapa"] == "cores"
+    final = await _consultar(
+        amb, cores.estado, capacidade="256GB", condicao="seminovo", cor="Black"
+    )
+    assert final.conteudo.get("etapa") != "uso"
+    assert final.conteudo["confirmado"] is True
+
+
+async def test_consultivo_pergunta_o_uso_mesmo_com_condicao_e_cor_ditas() -> None:
+    amb = await criar_ambiente(ITENS_CORES)
+    amb = replace(amb, ctx=replace(amb.ctx, ritmo=Ritmo.CONSULTIVO))
+    r = await _consultar(amb, capacidade="128GB", condicao="novo", cor="Pink")
+    assert r.conteudo["etapa"] == "uso"
+    assert r.estado.ficha.interesse.cor is not None
+    r2 = await _consultar(amb, r.estado, capacidade="128GB", condicao="novo", cor="Pink")
+    assert r2.conteudo.get("etapa") != "uso"
+    assert r2.conteudo["confirmado"] is True
+
+
+async def test_consultivo_uso_perguntado_pelo_preco_nao_volta_no_estoque() -> None:
+    amb = await criar_ambiente(ITENS_CORES)
+    amb = replace(amb, ctx=replace(amb.ctx, ritmo=Ritmo.CONSULTIVO))
+    p = await amb.rodar("consultar_preco", {"modelo": "iPhone 15"}, VAZIO)
+    assert p.conteudo["faltam"] == ["uso"]
+    r = await _consultar(amb, p.estado, capacidade="128GB")
+    assert r.conteudo["etapa"] != "uso"
