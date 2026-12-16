@@ -189,7 +189,7 @@ Detalhes que importam:
 
 - A API nunca carrega os casos: tudo o que a tela mostra vem do banco, gravado pelo worker.
 - `ExecutarRodada` só roda rodada `na_fila`: job repetido ou que sobrou no Redis não roda a rodada outra vez.
-- O worker roda **uma rodada por vez por processo** (`asyncio.Semaphore(1)`); ocupado, o job se devolve à fila com id novo e 60 s de atraso (`ESPERA_EVAL_OCUPADO_S`) e termina na hora, sem prender vaga do arq (mesma ideia do `testar_perfil_atendimento`). Com dois processos, o índice único parcial do banco ainda garante uma rodada por vez.
+- O worker roda **uma rodada por vez por processo** (`asyncio.Semaphore(1)`); ocupado, o job se devolve à fila com id novo e 60 s de atraso (`ESPERA_EVAL_OCUPADO_S`) e termina na hora, sem prender vaga do arq (a mesma ideia que o antigo teste automático do perfil usava, até a spec 045). Com dois processos, o índice único parcial do banco ainda garante uma rodada por vez.
 - `RepositorioEvalPorSessao` abre uma sessão por chamada e comita, para a tela ver o andamento e para nenhuma transação ficar aberta durante a chamada à LLM (~20 min por rodada).
 - Falhas antes de gastar (modelo sem preço em `app/domain/precos.py`, estimativa acima do teto, chave ausente) viram `falhou` com custo 0 e **não contam** no limite. O teto estourado no meio vira `parcial`, com o aviso.
 - A fumaça roda com 1 tentativa se a estimativa completa passar do teto (aviso gravado na rodada).
