@@ -87,3 +87,4 @@ O perfil enviado passa a valer **na hora**, sem teste pago, e cada resposta da I
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
+| 2026-12-15 | Implementada (EQ-325 a EQ-327); PR aberto |

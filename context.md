@@ -279,7 +279,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | EQ-306 | Onboarding em trilha (etapas visíveis e progressivas) | `task/043-onboarding-trilha` | 2026-12-15 | ✅ implementado (spec `docs/specs/043-onboarding-trilha/`, subtarefas EQ-307 a EQ-309; merge em 2026-12-15, PR #480) |
 | EQ-311 | Ligar e desligar a IA da loja em Ajustes | `task/044-ia-liga-desliga` | 2026-12-15 | ✅ implementado (spec `docs/specs/044-ia-liga-desliga/`, subtarefas EQ-312 e EQ-313; PR em revisão, merge depois da avaliação local) |
 | EQ-296 | Cadastro do ERP do jeito de cada loja: regras, pendentes e sugestão por IA (servidor e comando) | `task/042-cadastro-erp-por-loja` | 2026-12-15 | ✅ implementado (spec `docs/specs/042-cadastro-erp-por-loja/`, subtarefas EQ-297, EQ-299 a EQ-305; PR em revisão, merge depois da avaliação local; telas e API na spec das telas, mesmo PRD) |
-| EQ-324 | Perfil de atendimento vale na hora, sem teste | `task/045-perfil-sem-teste` | — | 🟡 planejado (spec `docs/specs/045-perfil-sem-teste/`, subtarefas EQ-325 a EQ-327) |
+| EQ-324 | Perfil de atendimento vale na hora, sem teste | `task/045-perfil-sem-teste` | 2026-12-15 | ✅ implementado (spec `docs/specs/045-perfil-sem-teste/`, subtarefas EQ-325 a EQ-327; PR em revisão, merge depois da avaliação local) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -525,6 +525,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-15 | **Pausa da IA pelo dono** (spec 044, EQ-311): interruptor "IA atendendo" no topo de Ajustes para o dono e o admin; `lojas.ia_pausada` separada de `situacao_agente` (suspender e liberar não a apagam); pausada, a IA fica calada como na suspensão (turno, vigia, varredura, retorno, follow-up e comandos do cliente), o simulador continua; ao religar só responde mensagens novas; selo "IA desligada pela loja" na tela Lojas | Pedido do dono (2026-12-15): o lojista precisa pausar a IA sem depender da equipe |
 | 2026-12-15 | **Merge só depois da avaliação local do dono** (EQ-273): quando o revisor aprova e o CI fica verde, a `/executar` sobe o projeto no local com a branch do PR, confere no navegador e mostra ao dono; o merge (que é o deploy) só com o OK dele | O dono quer ver a mudança funcionando antes de ir para produção (a tela do eval da 036 entrou e ficou confusa) |
 | 2026-12-15 | **Cadastro do ERP do jeito de cada loja** (spec 042, EQ-296): a decisão sobre o item do Mercado Phone sai do adaptador para o domínio (`traduzir` com as regras da loja: tipos de celular, textos de disponibilidade, código de estado/capacidade, modelos confirmados, correções, ignorados); o que não fecha vira **pendente** (não vai à IA de atendimento) com sugestão da IA (Haiku, teto 200/dia/loja) validada pelo código; confirmar/classificar vira regra; alertas calculados (zero, queda ≥ 50 %, pendentes > 1 dia); comando `cadastro_erp.py` até as telas (spec seguinte, mesmo PRD); com as regras padrão, disponibilidade nova e estado/capacidade sem certeza viram pendente em vez de descarte | Laviola com 1013 itens descartados desde 11/12 (tipos ANDROID/IOS usados para fins fiscais); decisões do dono na entrevista de 2026-12-15 |
+| 2026-12-15 | **Perfil de atendimento vale na hora, sem teste** (spec 045, EQ-324): sai o teste automático pago do M19 (job, varredura, limite de 3 por dia, situações `em_teste`/`em_revisao`) e a exceção do §1.6 do `CLAUDE.md` para esse fluxo. O envio exige o aceite do dono ("as frases são responsabilidade da loja"), grava quem enviou, quando e o texto aceito; cada mensagem da IA grava `mensagens.perfil_versao_id`. A equipe só derruba a versão em uso (volta a anterior). A migration 0030 publica a pendente mais nova de cada loja (inclui as recusadas pelo teste) e é só aditiva. Substitui a aprovação automática de 2026-12-04 | Decisão do dono (2026-12-15): a Demo Celulares ficou em "testando" e foi recusada sem caminho claro; o texto livre é responsabilidade da loja e a prova (aceite + versão por mensagem) basta |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -861,6 +862,12 @@ _Atualizado ao final de cada milestone._
     - a senha do crypt do rclone é o ponto único de falha do backup: perdê-la = backups inúteis;
     - nenhum teste roda um Caddy ou um rclone de verdade: conferir o `caddy validate` no primeiro deploy e o primeiro backup à mão;
     - o webhook da Evolution passa pela Cloudflare: Bot Fight Mode desligado e regra Skip em `/api/webhooks/`.
+- **2026-12-15 — EQ-324 Perfil de atendimento vale na hora, sem teste** (EQ-325 a EQ-327; spec 045).
+  - Backend: `SituacaoPerfil` com 3 valores, `TEXTO_ACEITE`/`exigir_aceite`, envio publica na hora (sem limite), `CasosPerfilEquipe.derrubar` e `versao_da_mensagem`; saem `CasosTestePerfil`, `infra/teste_perfil.py`, o job e o cron do worker e `evals/passo/{teste_perfil,voz,perfis}.py`; migration 0030 (aceite, `enviado_por`, `mensagens.perfil_versao_id`, promoção das pendentes; só aditiva); comando `perfil_atendimento.py` com `--ver [--versao N]`, `--recusar --motivo` e `--mensagem <uuid>`.
+  - Agente: turno, mensagens prontas, vigia, follow-up e retorno gravam a versão do perfil em cada saída.
+  - Painel: aceite obrigatório no formulário, "Em uso desde ... · enviado por ...", "Recusado pela equipe" com motivo; tela Lojas com "Derrubar perfil".
+  - Ficou de fora: versão do perfil na tela de conversas; remover as colunas e situações legadas (só depois que nenhum release anterior à 0030 puder voltar).
+  - Riscos: a 0030 publicou textos que o teste tinha recusado (decisão do dono); janela de milissegundos no follow-up em que a versão gravada pode ser a nova com o texto da antiga; jobs de teste na fila do Redis no deploy são descartados.
 
 ## 13. Retomar em outra máquina
 

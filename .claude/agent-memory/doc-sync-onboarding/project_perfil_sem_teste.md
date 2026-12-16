@@ -10,4 +10,4 @@ A spec 045 removeu o teste automático do perfil de atendimento. Ao sincronizar 
 **Why:** o orquestrador só listou 9 docs; o grep por `em_teste|testar_perfil|perfil_em_analise|teste automático` achou mais (curadoria-eval, auth, qualidade-ia, canais, atendimento-handoff).
 **How to apply:** depois de editar, rodar esse grep em `docs/` (excluindo `docs/specs`) e conferir que só restam menções históricas marcadas como "Superado".
 
-Contagens após a 0030: 30 migrations (architecture 2 lugares, nucleo-backend, database), routers de `main.py` continuam 26. A 0030 NÃO é segura para rollback do CD (remove colunas); registrado em database.md e deploy-vps.md.
+Contagens após a 0030: 30 migrations (architecture 2 lugares, nucleo-backend, database), routers de `main.py` continuam 26. A 0030 é só aditiva (tentativas_teste, conta_no_limite e a CHECK com 5 situações ficam sem uso), segura para o rollback do CD.
