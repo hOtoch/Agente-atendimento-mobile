@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { ehRotaDeLoja, ehRotaPublica, ROTA_ENTRADA, sanitizarVolta, urlLogin } from "./volta"
+import { ehRotaDeLoja, ehRotaPublica, rotaDoVendedor, ROTA_ENTRADA, ROTA_DO_VENDEDOR, sanitizarVolta, urlLogin } from "./volta"
 
 describe("sanitizarVolta", () => {
   it("aceita caminhos internos, com query", () => {
@@ -81,5 +81,23 @@ describe("ehRotaDeLoja", () => {
 describe("ROTA_ENTRADA", () => {
   it("é a antiga raiz do painel", () => {
     expect(ROTA_ENTRADA).toBe("/inicio")
+  })
+})
+
+describe("rotaDoVendedor", () => {
+  it("o vendedor abre Hoje, Conversas, a troca de senha e a entrada", () => {
+    for (const ok of ["/hoje", "/conversas", "/conversas/x", "/kanban", "/conta/senha", ROTA_ENTRADA]) {
+      expect(rotaDoVendedor(ok)).toBe(true)
+    }
+  })
+
+  it("o resto do painel é do gerente", () => {
+    for (const nao of ["/configuracoes", "/configuracoes/atendimento", "/desempenho", "/onboarding", "/simulador", "/erros-apontados", "/lojas", "/hojex"]) {
+      expect(rotaDoVendedor(nao)).toBe(false)
+    }
+  })
+
+  it("o destino do vendedor é Conversas", () => {
+    expect(ROTA_DO_VENDEDOR).toBe("/conversas")
   })
 })

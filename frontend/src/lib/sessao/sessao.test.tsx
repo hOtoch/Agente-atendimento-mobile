@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { notificarNaoAutorizado } from "@/lib/api"
 
-import { CHAVE_LOJA_ADMIN, SessaoProvider, usePodeAgir, useSessao } from "./sessao"
+import { CHAVE_LOJA_ADMIN, SessaoProvider, useEhVendedor, usePodeAgir, usePodeResetar, useSessao } from "./sessao"
 
 const nav = vi.hoisted(() => ({ pathname: "/kanban", replace: vi.fn() }))
 
@@ -354,3 +354,109 @@ describe("SessaoProvider: admin geral", () => {
   })
 })
 
+
+describe("SessaoProvider: papéis", () => {
+  const VENDEDOR_ID = "00000000-0000-4000-8000-0000000000aa"
+  const GERENTE = { ...IDENTIDADE, papel: "gerente", vendedor_id: null, nome: "Dona Ana" }
+  const VENDEDOR = { ...IDENTIDADE, email: "v@loja.com", papel: "vendedor", vendedor_id: VENDEDOR_ID, nome: "Bia" }
+
+  function SondaPapel() {
+    const { papel, vendedorId, nome, recarregarIdentidade } = useSessao()
+    return (
+      <div>
+        <p>{`papel=${String(papel)};vendedor=${String(vendedorId)};nome=${String(nome)}`}</p>
+        <p>{`resetar=${String(usePodeResetar())};vendedora=${String(useEhVendedor())}`}</p>
+        <button onClick={() => void recarregarIdentidade()}>recarregar</button>
+      </div>
+    )
+  }
+
+  function montarPapel() {
+    return render(
+      <SessaoProvider cliente={cliente as never}>
+        <SondaPapel />
+      </SessaoProvider>,
+    )
+  }
+
+  it("expõe papel, vendedor e nome vindos de /auth/eu (gerente pode resetar)", async () => {
+    nav.pathname = "/conversas"
+    cliente.GET.mockResolvedValue(resposta(200, GERENTE))
+    montarPapel()
+    expect(await screen.findByText("papel=gerente;vendedor=null;nome=Dona Ana")).toBeInTheDocument()
+    expect(screen.getByText("resetar=true;vendedora=false")).toBeInTheDocument()
+  })
+
+  it("vendedor: não pode resetar e é vendedor", async () => {
+    nav.pathname = "/conversas"
+    cliente.GET.mockResolvedValue(resposta(200, VENDEDOR))
+    montarPapel()
+    expect(await screen.findByText(`papel=vendedor;vendedor=${VENDEDOR_ID};nome=Bia`)).toBeInTheDocument()
+    expect(screen.getByText("resetar=false;vendedora=true")).toBeInTheDocument()
+    expect(nav.replace).not.toHaveBeenCalled()
+  })
+
+  it("admin geral: sem papel e sem resetar", async () => {
+    nav.pathname = "/lojas"
+    cliente.GET.mockImplementation(async (url: string) =>
+      url === "/admin/lojas"
+        ? resposta(200, [])
+        : resposta(200, { ...IDENTIDADE, loja_id: null, loja_nome: null, situacao_agente: null, admin: true }),
+    )
+    montarPapel()
+    expect(await screen.findByText("papel=null;vendedor=null;nome=null")).toBeInTheDocument()
+    expect(screen.getByText("resetar=false;vendedora=false")).toBeInTheDocument()
+  })
+
+  it("sessão antiga sem os campos do papel vale como gerente", async () => {
+    nav.pathname = "/conversas"
+    cliente.GET.mockResolvedValue(resposta(200, IDENTIDADE))
+    montarPapel()
+    expect(await screen.findByText("papel=gerente;vendedor=null;nome=null")).toBeInTheDocument()
+  })
+
+  it.each(["/configuracoes", "/configuracoes/atendimento", "/desempenho", "/onboarding", "/simulador", "/erros-apontados"])(
+    "vendedor em %s vai para /conversas sem mostrar a tela",
+    async (rota) => {
+      nav.pathname = rota
+      cliente.GET.mockResolvedValue(resposta(200, VENDEDOR))
+      montarPapel()
+      await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/conversas"))
+      expect(screen.queryByText(/papel=/)).toBeNull()
+    },
+  )
+
+  it.each(["/hoje", "/conversas", "/conta/senha"])("vendedor em %s fica onde está", async (rota) => {
+    nav.pathname = rota
+    cliente.GET.mockResolvedValue(resposta(200, VENDEDOR))
+    montarPapel()
+    expect(await screen.findByText(/papel=vendedor/)).toBeInTheDocument()
+    expect(nav.replace).not.toHaveBeenCalled()
+  })
+
+  it("gerente abre Ajustes normalmente", async () => {
+    nav.pathname = "/configuracoes"
+    cliente.GET.mockResolvedValue(resposta(200, GERENTE))
+    montarPapel()
+    expect(await screen.findByText(/papel=gerente/)).toBeInTheDocument()
+    expect(nav.replace).not.toHaveBeenCalled()
+  })
+
+  it("recarregarIdentidade traz o vendedor que o servidor ligou ao gerente", async () => {
+    nav.pathname = "/conversas"
+    cliente.GET.mockResolvedValueOnce(resposta(200, GERENTE))
+    montarPapel()
+    await screen.findByText("papel=gerente;vendedor=null;nome=Dona Ana")
+    cliente.GET.mockResolvedValueOnce(resposta(200, { ...GERENTE, vendedor_id: VENDEDOR_ID }))
+    await userEvent.click(screen.getByRole("button", { name: "recarregar" }))
+    expect(await screen.findByText(`papel=gerente;vendedor=${VENDEDOR_ID};nome=Dona Ana`)).toBeInTheDocument()
+  })
+
+  it("usePodeResetar vale true e useEhVendedor false fora do provider", () => {
+    function Sonda3() {
+      return <p>{`resetar=${String(usePodeResetar())};vendedora=${String(useEhVendedor())}`}</p>
+    }
+    render(<Sonda3 />)
+    expect(screen.getByText("resetar=true;vendedora=false")).toBeInTheDocument()
+  })
+})

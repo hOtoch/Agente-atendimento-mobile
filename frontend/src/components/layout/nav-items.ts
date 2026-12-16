@@ -41,8 +41,11 @@ const DIA_A_DIA: readonly NavItem[] = [HOJE, CONVERSAS, DESEMPENHO, AJUSTES]
 /** Menu do lojista com a loja liberada: o dia a dia e os erros que a loja apontou. */
 export const NAV_ITEMS: readonly NavItem[] = [HOJE, CONVERSAS, DESEMPENHO, ERROS_DA_LOJA, AJUSTES]
 
+/** Menu do vendedor: só o que ele atende. */
+const ITENS_DO_VENDEDOR: readonly NavItem[] = [HOJE, CONVERSAS]
+
 /**
- * Itens do menu conforme o login (o acesso de verdade é negado pela API): lojista = os quatro itens,
+ * Itens do menu conforme o login (o acesso de verdade é negado pela API): vendedor = Hoje e Conversas; gerente = os quatro itens,
  * com Minha loja no topo enquanto o onboarding não foi enviado; admin = Lojas, Qualidade da IA, Eval da IA e a fila
  * de Erros apontados (com o contador de pendentes), mais os quatro itens do dia a dia quando há loja
  * escolhida (o onboarding e a lista de erros da loja são do lojista).
@@ -51,11 +54,15 @@ export function itensDoMenu({
   admin,
   temLoja,
   aguardandoOnboarding,
+  papel = null,
 }: {
   admin: boolean
   temLoja: boolean
   aguardandoOnboarding: boolean
+  /** Login de loja: o vendedor só vê Hoje e Conversas. */
+  papel?: "gerente" | "vendedor" | null
 }): readonly NavItem[] {
+  if (!admin && papel === "vendedor") return ITENS_DO_VENDEDOR
   if (!admin) return aguardandoOnboarding ? [MINHA_LOJA, ...NAV_ITEMS] : NAV_ITEMS
   const base = [LOJAS, QUALIDADE, EVAL, ERROS_APONTADOS]
   return temLoja ? [...base, ...DIA_A_DIA] : base

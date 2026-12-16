@@ -24,6 +24,8 @@ const rota = vi.hoisted(() => ({
   situacao: "liberado",
   admin: false,
   lojas: [] as unknown[],
+  papel: "gerente" as "gerente" | "vendedor" | null,
+  nome: null as string | null,
 }))
 
 vi.mock("@/lib/sessao", async (importOriginal) => ({
@@ -34,6 +36,8 @@ vi.mock("@/lib/sessao", async (importOriginal) => ({
     email: "dono@loja.com",
     situacaoAgente: rota.situacao,
     admin: rota.admin,
+    papel: rota.admin ? null : rota.papel,
+    nome: rota.nome,
     lojasDoAdmin: rota.lojas,
     escolherLoja: vi.fn(),
     sair: rota.sair,
@@ -59,6 +63,8 @@ beforeEach(() => {
   rota.situacao = "liberado"
   rota.admin = false
   rota.lojas = []
+  rota.papel = "gerente"
+  rota.nome = null
   rota.sair.mockReset()
   api.GET.mockReset()
   api.GET.mockResolvedValue({ data: { total: 0 } })
@@ -81,6 +87,53 @@ function TelaComEstado() {
     </button>
   )
 }
+
+describe("AppShell por papel", () => {
+  const links = () =>
+    within(screen.getByRole("navigation", { name: /principal/i }))
+      .getAllByRole("link")
+      .map((l) => [l.textContent, l.getAttribute("href")])
+
+  it("vendedor: o menu tem só Hoje e Conversas", () => {
+    rota.papel = "vendedor"
+    render(<AppShell>x</AppShell>)
+    expect(links()).toEqual([
+      ["Hoje", "/hoje"],
+      ["Conversas", "/conversas"],
+    ])
+  })
+
+  it("vendedor aguardando o onboarding: continua com Hoje e Conversas, sem a faixa do onboarding", () => {
+    rota.papel = "vendedor"
+    rota.situacao = "aguardando_onboarding"
+    render(<AppShell>x</AppShell>)
+    expect(links().map((l) => l[0])).toEqual(["Hoje", "Conversas"])
+    expect(screen.queryByText(/onboarding/i)).toBeNull()
+    expect(api.GET).not.toHaveBeenCalled()
+  })
+
+  it("vendedor com a loja liberada não consulta o onboarding (a API é do gerente)", () => {
+    rota.papel = "vendedor"
+    render(<AppShell>x</AppShell>)
+    expect(api.GET).not.toHaveBeenCalled()
+  })
+
+  it("gerente: o menu completo de hoje", () => {
+    render(<AppShell>x</AppShell>)
+    expect(links().map((l) => l[0])).toEqual(["Hoje", "Conversas", "Desempenho", "Erros apontados", "Ajustes"])
+  })
+
+  it("mostra o nome de quem está logado no menu; sem nome, o e-mail", () => {
+    rota.nome = "Bia Souza"
+    const { unmount } = render(<AppShell>x</AppShell>)
+    expect(screen.getAllByText("Bia Souza").length).toBeGreaterThan(0)
+    unmount()
+
+    rota.nome = null
+    render(<AppShell>x</AppShell>)
+    expect(screen.getAllByText("dono@loja.com").length).toBeGreaterThan(0)
+  })
+})
 
 describe("AppShell", () => {
   it("admin troca de loja: a tela é montada de novo e o estado da loja anterior some (PR #290, rodada 1)", async () => {

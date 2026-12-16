@@ -3,18 +3,16 @@
 import { WifiOff } from "lucide-react"
 import { useState } from "react"
 
-import { Campo } from "@/components/ui/campo"
 import { EmptyState } from "@/components/ui/empty-state"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { api } from "@/lib/api"
+import { useSessaoOpcional } from "@/lib/sessao"
 import { cn } from "@/lib/utils"
 
 import { Conversa } from "./conversa"
 import { ListaConversas } from "./lista-conversas"
 import { PainelFicha } from "./painel-ficha"
 import { useInbox, type Assinar, type Cliente } from "./use-inbox"
-import { useVendedorAtual } from "./vendedor-atual"
 
 type Props = {
   lojaId: string
@@ -35,38 +33,27 @@ export function Inbox({ lojaId, leadId, onSelecionar, cliente = api, assinar }: 
       onSelecionar(null)
     }
   })
-  const ativos = inbox.vendedores.filter((v) => v.ativo)
-  const { vendedorId, definir } = useVendedorAtual(lojaId, ativos)
-  const itens = ativos.map((v) => ({ value: v.id, label: v.nome }))
+  // quem atende é o login: o vendedor dele (o do vendedor; o do gerente nasce no primeiro "Assumir")
+  const sessao = useSessaoOpcional()
+  const vendedorDoLogin = sessao?.vendedorId ?? null
+  const recarregarIdentidade = sessao?.recarregarIdentidade
+  const [vendedorAssumido, setVendedorAssumido] = useState<string | null>(null)
+  const vendedorId = vendedorDoLogin ?? vendedorAssumido
+
+  async function assumir() {
+    const card = await inbox.assumir()
+    if (!card) return
+    // gerente sem vendedor ligado: o card traz o vendedor que o servidor criou, e ele passa a valer já;
+    // a identidade é lida de novo para o próximo carregamento já vir com o vínculo
+    if (!vendedorDoLogin && card.vendedor_id) {
+      setVendedorAssumido(card.vendedor_id)
+      void recarregarIdentidade?.()
+    }
+  }
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <Campo label="Atendendo como" className="w-full sm:w-64">
-          {(controle) => (
-            <Select
-              value={vendedorId ?? ""}
-              items={itens}
-              disabled={itens.length === 0}
-              onValueChange={(v) => definir(String(v))}
-            >
-              <SelectTrigger
-                id={controle.id}
-                aria-labelledby={controle["aria-labelledby"]}
-                className="w-full"
-              >
-                <SelectValue placeholder="Nenhum vendedor ativo" />
-              </SelectTrigger>
-              <SelectContent>
-                {itens.map((i) => (
-                  <SelectItem key={i.value} value={i.value}>
-                    {i.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        </Campo>
         {inbox.tempoRealOk ? null : (
           <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <WifiOff aria-hidden className="size-3.5 text-warning" />
@@ -92,7 +79,7 @@ export function Inbox({ lojaId, leadId, onSelecionar, cliente = api, assinar }: 
             vendedorAtualId={vendedorId}
             ocupado={inbox.ocupado}
             semCanal={inbox.semCanal}
-            onAssumir={() => vendedorId && void inbox.assumir(vendedorId)}
+            onAssumir={() => void assumir()}
             onDevolver={() => void inbox.devolver()}
             onEnviar={inbox.enviar}
             onVoltar={() => onSelecionar(null)}

@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { api, registrarAoNaoAutorizado, type Identidade } from "@/lib/api"
 import type { components } from "@/lib/api/schema"
 
-import { ehRotaDeLoja, ehRotaPublica, urlLogin } from "./volta"
+import { ehRotaDeLoja, ehRotaPublica, rotaDoVendedor, ROTA_DO_VENDEDOR, urlLogin } from "./volta"
 
 type Cliente = Pick<typeof api, "GET" | "POST">
 
@@ -40,6 +40,12 @@ export type Sessao = {
   senhaProvisoria: boolean
   /** Admin: a da loja escolhida. */
   situacaoAgente: NonNullable<Identidade["situacao_agente"]>
+  /** `gerente` | `vendedor` do login da loja (sessão antiga sem papel = gerente); `null` no admin geral. */
+  papel: Identidade["papel"]
+  /** Vendedor ligado ao login (o do vendedor; o do gerente só depois de assumir uma conversa). */
+  vendedorId: string | null
+  /** Nome de quem está logado (o menu cai no e-mail sem nome). */
+  nome: string | null
   /** Login de admin geral (sem loja; vê Lojas e "Qualidade da IA"); lido do servidor, nunca decide acesso sozinho. */
   admin: boolean
   /** Admin: escolhe a loja que vai ver (`null` sai da loja) e lembra no navegador; lojista: não faz nada. */
@@ -62,6 +68,22 @@ export function useSessao(): Sessao {
   const sessao = useContext(SessaoContext)
   if (!sessao) throw new Error("useSessao precisa estar dentro de <SessaoProvider>.")
   return sessao
+}
+
+/** A sessão, ou `null` fora do `SessaoProvider` (telas isoladas, vitrine). */
+export function useSessaoOpcional(): Sessao | null {
+  return useContext(SessaoContext)
+}
+
+/** Vendedor? Fora do provider vale `false`. */
+export function useEhVendedor(): boolean {
+  return useContext(SessaoContext)?.papel === "vendedor"
+}
+
+/** "Resetar conversa" é só do gerente. Fora do `SessaoProvider` (testes de tela, vitrine) vale `true`. */
+export function usePodeResetar(): boolean {
+  const sessao = useContext(SessaoContext)
+  return sessao === null || sessao.papel === "gerente"
 }
 
 /**
@@ -259,6 +281,10 @@ function Guarda({ children, cliente }: { children: ReactNode; cliente: Cliente }
         ? (escolhida?.situacao ?? "liberado")
         : (identidade.situacao_agente ?? "liberado"),
       admin: identidade.admin,
+      // login de loja sem papel (sessão de antes dos papéis) é gerente
+      papel: identidade.admin ? null : (identidade.papel ?? "gerente"),
+      vendedorId: identidade.vendedor_id ?? null,
+      nome: identidade.nome ?? null,
       escolherLoja,
       lojasDoAdmin: identidade.admin ? (lojas ?? []) : [],
       recarregarLojas,
@@ -273,6 +299,12 @@ function Guarda({ children, cliente }: { children: ReactNode; cliente: Cliente }
   useEffect(() => {
     if (!publica && !provisoria && semLojaEscolhida) router.replace("/lojas?aviso=escolha-loja")
   }, [publica, provisoria, semLojaEscolhida, router])
+
+  // vendedor em tela que não é dele: vai para Conversas (o servidor recusa de qualquer jeito)
+  const foraDoPapel = valor?.papel === "vendedor" && !ehRotaPublica(pathname) && !rotaDoVendedor(pathname)
+  useEffect(() => {
+    if (!publica && !provisoria && foraDoPapel) router.replace(ROTA_DO_VENDEDOR)
+  }, [publica, provisoria, foraDoPapel, router])
 
   if (publica) {
     // Rotas públicas não leem a sessão, mas o login precisa gravar a identidade ao entrar.
@@ -296,7 +328,7 @@ function Guarda({ children, cliente }: { children: ReactNode; cliente: Cliente }
     )
   }
 
-  if (!valor || provisoria || (valor.admin && !lojasProntas) || semLojaEscolhida) return <Carregando />
+  if (!valor || provisoria || (valor.admin && !lojasProntas) || semLojaEscolhida || foraDoPapel) return <Carregando />
 
   return <SessaoContext.Provider value={valor}>{children}</SessaoContext.Provider>
 }
@@ -315,6 +347,9 @@ function semIdentidade(
     senhaProvisoria: false,
     situacaoAgente: "liberado",
     admin: false,
+    papel: null,
+    vendedorId: null,
+    nome: null,
     escolherLoja,
     lojasDoAdmin: [],
     recarregarLojas,

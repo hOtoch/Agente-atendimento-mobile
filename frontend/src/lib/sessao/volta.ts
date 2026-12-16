@@ -34,3 +34,13 @@ const PREFIXOS_DE_LOJA = ["/hoje", "/kanban", "/conversas", "/onboarding", "/sim
 export function ehRotaDeLoja(pathname: string): boolean {
   return PREFIXOS_DE_LOJA.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 }
+
+/** Onde o vendedor cai depois de entrar e para onde vai quando abre uma tela que não é dele. */
+export const ROTA_DO_VENDEDOR = "/conversas"
+
+/** Telas que o vendedor abre (o servidor também recusa o resto): Hoje, Conversas, a troca de senha e a entrada. */
+const PREFIXOS_DO_VENDEDOR = ["/hoje", "/conversas", "/kanban", "/conta", ROTA_ENTRADA]
+
+export function rotaDoVendedor(pathname: string): boolean {
+  return PREFIXOS_DO_VENDEDOR.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+}

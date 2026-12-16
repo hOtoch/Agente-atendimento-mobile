@@ -26,10 +26,23 @@ import {
 import { Inbox } from "./inbox"
 
 const toast = vi.hoisted(() => ({ erro: vi.fn(), aviso: vi.fn(), sucesso: vi.fn(), info: vi.fn(), fechar: vi.fn() }))
-const sessao = vi.hoisted(() => ({ podeAgir: true }))
+const GERENTE_NOVO = "99999999-9999-4999-8999-999999999999"
+const sessao = vi.hoisted(() => ({
+  podeAgir: true,
+  papel: "gerente" as "gerente" | "vendedor",
+  vendedorId: null as string | null,
+  recarregarIdentidade: vi.fn(),
+}))
 vi.mock("@/lib/sessao", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/sessao")>()),
   usePodeAgir: () => sessao.podeAgir,
+  usePodeResetar: () => sessao.papel === "gerente",
+  useEhVendedor: () => sessao.papel === "vendedor",
+  useSessaoOpcional: () => ({
+    papel: sessao.papel,
+    vendedorId: sessao.vendedorId,
+    recarregarIdentidade: sessao.recarregarIdentidade,
+  }),
 }))
 vi.mock("@/components/ui/toast", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/ui/toast")>()),
@@ -66,7 +79,11 @@ function montarApi(opcoes: { cards?: CardLead[]; detalhes?: Record<string, Detal
       const lista = opcoes.cards ? cards : atuais
       return json({ etapas: [{ etapa: "novo_contato", nome: "Novo contato", leads: lista }] })
     }
-    if (chave === "GET /config/vendedores") return json({ vendedores: VENDEDORES })
+    if (chave === "GET /config/vendedores") {
+      // a configuração é do gerente: para o vendedor a API recusa
+      if (sessao.papel === "vendedor") return json({ erros: [{ caminho: "papel", mensagem: "Acesso negado." }] }, 403)
+      return json({ vendedores: VENDEDORES })
+    }
     const apagar = chave.match(/^DELETE \/leads\/([^/]+)$/)
     if (apagar) {
       if (!detalhes[apagar[1]]) return json({ erros: [{ caminho: "lead", mensagem: "Lead não encontrado." }] }, 404)
@@ -80,7 +97,10 @@ function montarApi(opcoes: { cards?: CardLead[]; detalhes?: Record<string, Detal
       if (!d) return json({ erros: [{ caminho: "lead", mensagem: "Lead não encontrado." }] }, 404)
       if (metodo === "GET" && !acao) return json(structuredClone(d))
       if (acao === "assumir") {
-        const vendedor = VENDEDORES.find((v) => v.id === corpo.vendedor_id)!
+        // o servidor ignora o corpo: assume pelo vendedor ligado ao login (o gerente sem vínculo ganha um novo)
+        const vendedor = sessao.vendedorId
+          ? VENDEDORES.find((v) => v.id === sessao.vendedorId)!
+          : { id: GERENTE_NOVO, nome: "Dona Ana" }
         d.card = { ...d.card, dono: `vendedor:${vendedor.id}`, vendedor_id: vendedor.id, vendedor_nome: vendedor.nome }
         return json(d.card)
       }
@@ -132,6 +152,8 @@ const campo = () => screen.getByRole("textbox", { name: "Resposta ao cliente" })
 beforeEach(() => {
   vi.clearAllMocks()
   sessao.podeAgir = true
+  sessao.papel = "gerente"
+  sessao.vendedorId = VENDEDOR_ANA
   try {
     window.localStorage.clear()
   } catch {
@@ -225,38 +247,85 @@ describe("assumir e devolver", () => {
     expect(screen.queryByRole("button", { name: "Devolver para a IA" })).not.toBeInTheDocument()
   })
 
-  it("assumir troca o dono e habilita o campo", async () => {
+  it("assumir troca o dono, habilita o campo e usa o login (corpo vazio)", async () => {
     const user = userEvent.setup()
     const api = await abrirConversa()
     await user.click(screen.getByRole("button", { name: "Assumir conversa" }))
 
     await waitFor(() => expect(campo()).toBeEnabled())
     const chamada = api.chamadas.find((c) => c.caminho.endsWith("/assumir"))
-    expect(chamada?.corpo).toEqual({ vendedor_id: VENDEDOR_ANA })
+    expect(chamada?.corpo).toEqual({})
     expect(screen.queryByText("IA atendendo")).not.toBeInTheDocument()
+    expect(screen.getByText("Você está atendendo")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Devolver para a IA" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Assumir conversa" })).not.toBeInTheDocument()
   })
 
-  it("assumir usa o vendedor escolhido em 'Atendendo como' (guardado no navegador)", async () => {
+  it("não há mais 'Atendendo como': nem o campo, nem a escolha guardada no navegador", async () => {
     window.localStorage.setItem(`inbox:vendedor-atual:${LOJA}`, VENDEDOR_BRUNO)
     const user = userEvent.setup()
     const api = await abrirConversa()
+    expect(screen.queryByRole("combobox", { name: "Atendendo como" })).not.toBeInTheDocument()
+    expect(screen.queryByText("Atendendo como")).not.toBeInTheDocument()
     await user.click(await screen.findByRole("button", { name: "Assumir conversa" }))
     await waitFor(() => expect(campo()).toBeEnabled())
-    expect(api.chamadas.find((c) => c.caminho.endsWith("/assumir"))?.corpo).toEqual({ vendedor_id: VENDEDOR_BRUNO })
+    // quem assumiu foi o login (Ana), não o Bruno que ficou guardado
+    expect(api.chamadas.find((c) => c.caminho.endsWith("/assumir"))?.corpo).toEqual({})
+    expect(api.detalhes[LEAD_MARIA].card.vendedor_id).toBe(VENDEDOR_ANA)
   })
 
-  it("trocar o 'Atendendo como' muda quem assume e fica guardado", async () => {
+  it("gerente sem vendedor ligado: assume, o card traz o vendedor novo e ele passa a ser 'seu'", async () => {
+    sessao.vendedorId = null
     const user = userEvent.setup()
     const api = await abrirConversa()
-    await user.click(await screen.findByRole("combobox", { name: "Atendendo como" }))
-    await user.click(await screen.findByRole("option", { name: "Bruno Reis" }))
-    expect(screen.queryByRole("option", { name: "Carlos Inativo" })).not.toBeInTheDocument()
-    expect(window.localStorage.getItem(`inbox:vendedor-atual:${LOJA}`)).toBe(VENDEDOR_BRUNO)
-    await user.click(screen.getByRole("button", { name: "Assumir conversa" }))
+    const assumir = screen.getByRole("button", { name: "Assumir conversa" })
+    expect(assumir).toBeEnabled()
+    expect(screen.queryByText(/Cadastre um vendedor/)).not.toBeInTheDocument()
+
+    await user.click(assumir)
     await waitFor(() => expect(campo()).toBeEnabled())
-    expect(api.chamadas.find((c) => c.caminho.endsWith("/assumir"))?.corpo).toEqual({ vendedor_id: VENDEDOR_BRUNO })
+    expect(api.chamadas.find((c) => c.caminho.endsWith("/assumir"))?.corpo).toEqual({})
+    expect(api.detalhes[LEAD_MARIA].card.vendedor_id).toBe(GERENTE_NOVO)
+    expect(screen.getByText("Você está atendendo")).toBeInTheDocument()
+    expect(sessao.recarregarIdentidade).toHaveBeenCalled()
+
+    // e ele responde
+    await user.type(campo(), "Oi, Maria")
+    await user.click(screen.getByRole("button", { name: "Enviar" }))
+    await waitFor(() => expect(within(conversa()).getByText("Oi, Maria")).toBeInTheDocument())
+  })
+
+  it("gerente sem vendedor: a conversa de outro vendedor continua só para ler", async () => {
+    sessao.vendedorId = null
+    const bruno = { ...CARD_MARIA, dono: `vendedor:${VENDEDOR_BRUNO}`, vendedor_id: VENDEDOR_BRUNO, vendedor_nome: "Bruno Reis" }
+    const api = montarApi({ detalhes: { [LEAD_MARIA]: { ...structuredClone(DETALHE_MARIA), card: bruno } } })
+    await abrirConversa(api)
+    expect(screen.getByText("Atendida por Bruno Reis")).toBeInTheDocument()
+    expect(campo()).toBeDisabled()
+  })
+
+  it("vendedor logado: não consulta a configuração de vendedores (a API é do gerente)", async () => {
+    sessao.papel = "vendedor"
+    const api = await abrirConversa()
+    expect(api.quantas("GET /config/vendedores")).toBe(0)
+    expect(screen.getByRole("button", { name: "Assumir conversa" })).toBeEnabled()
+  })
+
+  it("vendedor: o nome de quem assumiu vem da lista de conversas quando a configuração não está disponível", async () => {
+    sessao.papel = "vendedor"
+    const api = await abrirConversa()
+    const antes = api.quantas("GET /leads")
+    const d = api.detalhes[LEAD_MARIA]
+    d.card = { ...d.card, dono: `vendedor:${VENDEDOR_BRUNO}`, vendedor_id: VENDEDOR_BRUNO, vendedor_nome: "Bruno Reis" }
+    emitir({ evento: "DonoMudou", lead_id: LEAD_MARIA, dono: `vendedor:${VENDEDOR_BRUNO}`, vendedor_id: VENDEDOR_BRUNO, em: "2026-11-20T12:31:00Z" })
+    await waitFor(() => expect(api.quantas("GET /leads")).toBe(antes + 1))
+    expect(await screen.findByText("Atendida por Bruno Reis")).toBeInTheDocument()
+  })
+
+  it("vendedor: não busca nem mostra os apontamentos de erro da IA (a lista é do gerente)", async () => {
+    sessao.papel = "vendedor"
+    const api = await abrirConversa()
+    expect(api.chamadas.some((c) => c.caminho.endsWith("/apontamentos"))).toBe(false)
   })
 
   it("devolver desabilita o campo e mostra 'IA atendendo'", async () => {
@@ -545,7 +614,7 @@ describe("handoff pedido pela IA", () => {
     await abrirConversa(api)
     await user.click(screen.getByRole("button", { name: "Assumir conversa" }))
     await waitFor(() => expect(campo()).toBeEnabled())
-    expect(api.chamadas.find((c) => c.caminho.endsWith("/assumir"))?.corpo).toEqual({ vendedor_id: VENDEDOR_ANA })
+    expect(api.chamadas.find((c) => c.caminho.endsWith("/assumir"))?.corpo).toEqual({})
   })
 
   it("mostra o resumo da API, inclusive as observações da IA", async () => {

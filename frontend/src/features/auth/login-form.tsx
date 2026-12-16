@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Horizonte, Logotipo } from "@/components/ui/marca"
 import { VerificacaoHumana, type VerificacaoHumanaRef } from "@/components/ui/verificacao-humana"
 import { api } from "@/lib/api"
-import { sanitizarVolta, useSessao } from "@/lib/sessao"
+import { ROTA_DO_VENDEDOR, sanitizarVolta, useSessao } from "@/lib/sessao"
 
 type Cliente = Pick<typeof api, "POST">
 
@@ -64,8 +64,8 @@ export function LoginForm({
       if (data) {
         definirIdentidade(data)
         const volta = params.get("volta")
-        // admin sem rota pedida cai na tela Lojas (sem loja escolhida o kanban o mandaria para lá de qualquer jeito)
-        router.replace(data.admin && !volta ? "/lojas" : sanitizarVolta(volta))
+        // vendedor sem rota pedida cai em Conversas; admin sem rota pedida cai na tela Lojas (sem loja escolhida o kanban o mandaria para lá de qualquer jeito)
+        router.replace(data.admin && !volta ? "/lojas" : data.papel === "vendedor" && !volta ? ROTA_DO_VENDEDOR : sanitizarVolta(volta))
         return
       }
       // o token é de uso único: qualquer falha pede outro ao widget

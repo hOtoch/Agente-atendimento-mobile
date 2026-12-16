@@ -2,10 +2,30 @@ import { describe, expect, it } from "vitest"
 
 import { itensDoMenu, NAV_ITEMS } from "./nav-items"
 
-const menu = (admin: boolean, temLoja: boolean, aguardandoOnboarding = false) =>
-  itensDoMenu({ admin, temLoja, aguardandoOnboarding })
+const menu = (admin: boolean, temLoja: boolean, aguardandoOnboarding = false, papel: "gerente" | "vendedor" | null = null) =>
+  itensDoMenu({ admin, temLoja, aguardandoOnboarding, papel })
 const rotulos = (admin: boolean, temLoja: boolean, aguardandoOnboarding = false) =>
   menu(admin, temLoja, aguardandoOnboarding).map((i) => i.label)
+
+describe("itensDoMenu por papel", () => {
+  it("vendedor: só Hoje e Conversas, mesmo aguardando o onboarding", () => {
+    for (const aguardando of [false, true]) {
+      expect(menu(false, true, aguardando, "vendedor").map((i) => [i.label, i.href])).toEqual([
+        ["Hoje", "/hoje"],
+        ["Conversas", "/conversas"],
+      ])
+    }
+  })
+
+  it("gerente: o menu completo de hoje", () => {
+    expect(menu(false, true, false, "gerente")).toEqual(NAV_ITEMS)
+    expect(menu(false, true, true, "gerente")[0].label).toBe("Minha loja")
+  })
+
+  it("admin não é afetado pelo papel", () => {
+    expect(rotulos(true, true)).toContain("Lojas")
+  })
+})
 
 describe("itensDoMenu", () => {
   it("lojista liberado: Hoje, Conversas, Desempenho, Erros apontados e Ajustes, nessa ordem", () => {

@@ -111,7 +111,7 @@ function ConteudoBarra({
   aoNavegar?: () => void
 }) {
   const pathname = usePathname()
-  const { admin, lojaId, situacaoAgente } = useSessao()
+  const { admin, lojaId, situacaoAgente, papel } = useSessao()
   const aguardandoOnboarding = !admin && situacaoAgente === "aguardando_onboarding"
   const pendentes = usePendentes(admin, pathname)
   return (
@@ -121,7 +121,7 @@ function ConteudoBarra({
         {recolhida ? null : admin ? <SeletorLoja /> : <LojaDaSessao />}
       </div>
       <nav aria-label="Principal" className="flex flex-col gap-1 px-2">
-        {itensDoMenu({ admin, temLoja: lojaId !== "", aguardandoOnboarding }).map(({ label, href, icon: Icon, contador }) => {
+        {itensDoMenu({ admin, temLoja: lojaId !== "", aguardandoOnboarding, papel }).map(({ label, href, icon: Icon, contador }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`)
           return (
             <ItemDeMenu
@@ -216,7 +216,8 @@ function Conta({
   alternarBarra?: () => void
   aoNavegar?: () => void
 }) {
-  const { sair } = useSessao()
+  const { sair, nome, email } = useSessao()
+  const quem = nome ?? email
   const { tema, alternar } = useTema()
   const rotuloTema = tema === "escuro" ? "Tema claro" : "Tema escuro"
   const rotuloBarra = recolhida ? "Expandir menu" : "Recolher menu"
@@ -224,6 +225,11 @@ function Conta({
 
   return (
     <div className="mt-auto flex flex-col gap-1 border-t border-sidebar-border p-2">
+      {recolhida || !quem ? null : (
+        <p title={quem} className="truncate px-3 py-1 text-sm text-muted-foreground">
+          {quem}
+        </p>
+      )}
       <ItemDeMenu
         href="/conta/senha"
         label="Trocar senha"
