@@ -123,6 +123,8 @@ A lista de cada caso alterado vai no relatório e no PR.
   - O estado troca `nome_perguntado` por `nome_pedido_na_mensagem`, e `nome_perguntado=True` antigo é lido como 0.
   - **Risco aceito**: se a data com mais de 14 dias for registrada antes do nome, o aviso da oportunidade única não sai. O desconto continua na ficha da proposta. Da mesma forma, a avaliação do usado fechada antes do nome não traz o `texto_pronto` da estimativa; o valor aparece na ficha.
 
+- **Revisão do PR #486 (2026-12-16)**: quando o "tanto faz" reduz várias opções a uma, `_etapa_opcao_unica(..., separada=True)` usa "Separei o <rótulo> para você. Podemos prosseguir com essa opção?"; "apenas esta opção" só quando o estoque filtrado tem de fato uma opção (decisão do dono).
+
 ## Fora do escopo técnico
 - Detecção do nome por regex; continua pela ferramenta `registrar_cliente`.
 - Mudanças na tela do eval e no painel.
@@ -135,3 +137,4 @@ A lista de cada caso alterado vai no relatório e no PR.
 | 2026-12-16 | Desvios da EQ-343 registrados em "Riscos e decisões" |
 | 2026-12-16 | Desvios e riscos da EQ-344 registrados em "Riscos e decisões" |
 | 2026-12-16 | Implementada (EQ-343, EQ-344 e EQ-345) |
+| 2026-12-16 | Bloqueante da revisão (rodada 1): texto do "tanto faz" com várias opções |

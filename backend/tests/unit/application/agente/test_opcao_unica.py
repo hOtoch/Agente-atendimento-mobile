@@ -135,7 +135,34 @@ async def test_tanto_faz_na_cor_pergunta() -> None:
     c = r.conteudo
     assert c["etapa"] == "opcao_unica"
     assert c["opcao"]["sku"] == "N15-256-ROSA"  # a mais cara, escolha do codigo
-    assert c["texto_pronto"].splitlines()[1] == "• iPhone 15 256GB Rosa (Novo)"
+    # revisao do PR #486 (2026-12-16): com varias cores, "apenas esta opcao" seria falso; o
+    # texto diz que o codigo separou uma e pergunta (decisao do dono)
+    assert c["texto_pronto"] == (
+        "Separei o iPhone 15 256GB Rosa (Novo) para você. Podemos prosseguir com essa opção?"
+    )
+    assert "apenas esta opção" not in c["texto_pronto"]
+    assert r.estado.ficha.interesse.sku_estoque_confirmado is None
+    assert r.estado.opcao_unica_oferecida == "N15-256-ROSA"
+
+
+async def test_tanto_faz_na_capacidade_e_na_cor_nao_diz_que_so_ha_uma() -> None:
+    """Quatro aparelhos e "tanto faz" na capacidade e na cor: o codigo separa o mais caro, mas o
+    texto nao pode dizer que so existe ele (revisao do PR #486, 2026-12-16)."""
+    amb = await criar_ambiente(
+        [
+            item("N16-128-PRETO", "iPhone 16", 128, "Preto", 5000),
+            item("N16-128-BRANCO", "iPhone 16", 128, "Branco", 5000),
+            item("N16-128-ROSA", "iPhone 16", 128, "Rosa", 5000),
+            item("N16-256-PRETO", "iPhone 16", 256, "Preto", 6000),
+        ]
+    )
+    r = await _consultar(amb, modelo="iPhone 16", sem_preferencia=["armazenamento", "cor"])
+    c = r.conteudo
+    assert c["etapa"] == "opcao_unica"
+    assert c["opcao"]["sku"] == "N16-256-PRETO"
+    assert c["texto_pronto"] == (
+        "Separei o iPhone 16 256GB Preto (Novo) para você. Podemos prosseguir com essa opção?"
+    )
     assert r.estado.ficha.interesse.sku_estoque_confirmado is None
 
 

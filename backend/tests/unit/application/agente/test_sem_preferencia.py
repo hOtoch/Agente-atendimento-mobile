@@ -59,7 +59,8 @@ async def test_tanto_faz_na_cor_escolhe_a_de_maior_estoque_e_nao_pergunta_a_cor(
     # pode prosseguir (spec 048); o aparelho so e confirmado no aceite
     assert c["etapa"] == "opcao_unica" and c["confirmado"] is False
     assert c["opcao"]["sku"] == "IP16-128-BRANCO"
-    assert "• iPhone 16 128GB Branco (Novo)" in c["texto_pronto"]
+    assert c["texto_pronto"].startswith("Separei o iPhone 16 128GB Branco (Novo) para você.")
+    assert "apenas esta opção" not in c["texto_pronto"]
     assert r.estado.ficha.interesse.sku_estoque_confirmado is None
     assert r.estado.ficha.interesse.sem_preferencia == {COR}
     assert "R$" not in json.dumps(c, ensure_ascii=False) and "preco" not in json.dumps(c)
@@ -261,8 +262,7 @@ async def test_orquestrador_cor_tanto_faz_nao_pergunta_a_cor_de_novo() -> None:
         # turno 2: o cliente diz "tanto faz" e o modelo SO consulta (nao registra o tanto faz)
         chamada("c", "consultar_estoque", produto),
         texto(
-            "No momento tenho apenas esta opção do iPhone 16 de 128GB:\n"
-            "• iPhone 16 128GB Branco (Novo)\n\nPodemos prosseguir com essa opção?"
+            "Separei o iPhone 16 128GB Branco (Novo) para você. Podemos prosseguir com essa opção?"
         ),
     ]
     c = await criar_cenario(_roteiro_com_respostas(roteiro))
@@ -281,6 +281,7 @@ async def test_orquestrador_cor_tanto_faz_nao_pergunta_a_cor_de_novo() -> None:
     consulta = resultados_json(c.llm.chamadas[-1].mensagens[-1])[0]
     assert "cores" not in consulta and consulta["etapa"] == "opcao_unica"
     assert consulta["opcao"]["sku"] == "IP16-128-BRANCO"
+    assert "apenas esta opção" not in consulta["texto_pronto"]
 
 
 def _roteiro_com_respostas(itens: list[Any]) -> list[Any]:

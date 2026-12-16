@@ -203,7 +203,8 @@ async def test_capacidade_sem_preferencia_assume_a_mais_cara() -> None:
     r = await _consultar(amb, _sem_pref(CampoPreferencia.CAPACIDADE))
     assert r.conteudo["etapa"] == "opcao_unica"
     assert r.conteudo["opcao"]["sku"] == "B"
-    assert r.conteudo["texto_pronto"].startswith("No momento tenho apenas esta opção do iPhone 15:")
+    # o "tanto faz" escolheu entre duas capacidades: "apenas esta opção" seria falso (PR #486)
+    assert r.conteudo["texto_pronto"].startswith("Separei o iPhone 15 256GB Rosa (Novo) para você.")
     assert r.estado.ficha.interesse.capacidade is not None
     assert r.estado.ficha.interesse.sku_estoque_confirmado is None
 
@@ -217,7 +218,8 @@ async def test_cor_sem_preferencia_assume_a_mais_cara_em_portugues() -> None:
     r = await _consultar(amb, _sem_pref(CampoPreferencia.COR), capacidade="128GB")
     assert r.conteudo["etapa"] == "opcao_unica"
     assert r.conteudo["opcao"]["sku"] == "B"
-    assert "• iPhone 15 128GB Rosa (Novo)" in r.conteudo["texto_pronto"]
+    assert r.conteudo["texto_pronto"].startswith("Separei o iPhone 15 128GB Rosa (Novo) para você.")
+    assert "apenas esta opção" not in r.conteudo["texto_pronto"]
 
 
 async def test_sem_assumida_quando_ninguem_ficou_em_aberto() -> None:

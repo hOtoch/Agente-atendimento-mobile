@@ -605,18 +605,28 @@ _MENSAGEM_OPCAO_UNICA = (
 
 
 def _etapa_opcao_unica(
-    item: ItemEstoque, modelo: ModeloAparelho, capacidade_dita: Capacidade | None, bateria: bool
+    item: ItemEstoque,
+    modelo: ModeloAparelho,
+    capacidade_dita: Capacidade | None,
+    bateria: bool,
+    separada: bool = False,
 ) -> dict[str, Any]:
     """A busca deixou um aparelho so e foi ela que completou a escolha: mostra e pergunta (spec
-    048). A capacidade entra no cabecalho quando o cliente a disse."""
-    da_capacidade = f" de {capacidade_dita}" if capacidade_dita is not None else ""
+    048). A capacidade entra no cabecalho quando o cliente a disse. `separada`: foi o "tanto faz"
+    que escolheu entre varias opcoes, entao "apenas esta opcao" seria falso e o texto diz que o
+    aparelho foi separado (decisao do dono na revisao do PR #486)."""
+    if separada:
+        texto = f"Separei o {_rotulo_da_oferta(item, bateria)} para você. {PERGUNTA_PROSSEGUIR}"
+    else:
+        da_capacidade = f" de {capacidade_dita}" if capacidade_dita is not None else ""
+        texto = (
+            f"No momento tenho apenas esta opção do {_nome_exibicao(modelo)}{da_capacidade}:\n"
+            f"• {_rotulo_da_oferta(item, bateria)}\n\n{PERGUNTA_PROSSEGUIR}"
+        )
     return {
         "etapa": "opcao_unica",
         "opcao": _opcao(item, bateria),
-        "texto_pronto": (
-            f"No momento tenho apenas esta opção do {_nome_exibicao(modelo)}{da_capacidade}:\n"
-            f"• {_rotulo_da_oferta(item, bateria)}\n\n{PERGUNTA_PROSSEGUIR}"
-        ),
+        "texto_pronto": texto,
         "mensagem": _MENSAGEM_OPCAO_UNICA,
     }
 
@@ -847,7 +857,7 @@ async def _consultar_estoque(
             # foi a busca que completou a escolha: mostra e pergunta; o SKU e a cor so entram na
             # ficha com o aceite (`confirmar_item`)
             ficha = ficha.com_interesse(capacidade=i.capacidade)
-            etapa = _etapa_opcao_unica(i, modelo, capacidade, bateria)
+            etapa = _etapa_opcao_unica(i, modelo, capacidade, bateria, separada=bool(assumidas))
             nova_oferta = i.sku
     else:
         etapa, unica = _etapa_apos_filtros(

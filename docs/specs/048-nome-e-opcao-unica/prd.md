@@ -52,6 +52,7 @@ Cliente final no WhatsApp e no chat da loja. O dono da loja, que vê o resultado
 | Cliente diz o nome sozinho no começo ("oi, sou o João") | A IA não pergunta o nome; nada fica preso por causa dele |
 | "quero o iPhone 15 de 256GB azul" e existe exatamente esse aparelho | A IA segue sem perguntar se pode prosseguir (o cliente escolheu tudo) |
 | "quero o iPhone 15 de 256GB, a cor tanto faz" e sobra um só | A IA mostra a opção e pergunta se pode prosseguir |
+| "quero o iPhone 16 de 128GB, a cor tanto faz" e a loja tem Preto, Branco e Rosa | A IA separa uma (a mais cara) e pergunta: "Separei o iPhone 16 128GB Branco (Novo) para você. Podemos prosseguir com essa opção?". Não diz "apenas esta opção" (decisão do dono, 2026-12-16) |
 | Cliente diz "não, queria preto" para a opção única | A IA mostra o que mais existe do iPhone 15 (outras capacidades, cores, seminovos); sem nada, oferece equivalentes |
 | Há 3 unidades iguais do iPhone 15 256GB Azul novo | Aparecem como uma opção só, com a mesma frase ("apenas esta opção") |
 | Nome desconhecido e o cliente manda um orçamento ("até 3 mil, o que tem?") | A lista de sugestões sai **sem preço** até a IA ter perguntado o nome; depois, com preço |
@@ -92,3 +93,4 @@ Cliente final no WhatsApp e no chat da loja. O dono da loja, que vê o resultado
 |---|---|
 | 2026-12-15 | Rascunho inicial; aprovado pelo dono |
 | 2026-12-16 | Implementada (EQ-343, EQ-344 e EQ-345) |
+| 2026-12-16 | Revisão do PR #486: com "tanto faz" e várias opções, o texto é "Separei o … para você. Podemos prosseguir com essa opção?" (decisão do dono) |
