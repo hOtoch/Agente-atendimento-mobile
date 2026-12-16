@@ -225,6 +225,14 @@ def _texto_da_bateria(bateria: BateriaDaCor) -> str:
     return "bateria " + " ou ".join(f"{p}%" for p in bateria.baterias)
 
 
+_FRASE_SEM_BATERIA = "A bateria dos seminovos é confirmada pelo vendedor na loja."
+"""Nenhuma cor traz o dado: uma frase so, em vez de 'confirmada na loja' em cada linha."""
+
+
+def _nenhuma_com_o_dado(baterias: tuple[BateriaDaCor, ...]) -> bool:
+    return bool(baterias) and not any(b.baterias for b in baterias)
+
+
 def _linhas_da_bateria(baterias: tuple[BateriaDaCor, ...]) -> str:
     """Uma linha por cor: '• White Titanium: bateria 90%'."""
     return "\n".join(f"• {b.cor}: {_texto_da_bateria(b)}" for b in baterias)
@@ -498,7 +506,9 @@ def _etapa_cores(
             ),
         }
     lista = formatar_lista_cores(lista_de_cores(itens))
-    if baterias:
+    if _nenhuma_com_o_dado(baterias):
+        lista = f"{lista}\n{_FRASE_SEM_BATERIA}"
+    elif baterias:
         por_cor = {b.cor: b for b in baterias}
         lista = "\n".join(
             f"• {c}: {_texto_da_bateria(por_cor[c])}" if c in por_cor else f"• {c}"
@@ -549,11 +559,12 @@ def _etapa_condicoes(
     cor = _cor_unica(itens)
     nome = f"{_nome_exibicao(itens[0].modelo)} {capacidade}" + (f" {cor}" if cor else "")
     frase = f"Tenho o {nome} nas condições novo e seminovo."
-    linhas = (
-        f"\nA bateria dos seminovos, por cor:\n{_linhas_da_bateria(baterias)}\n"
-        if baterias
-        else " "
-    )
+    if _nenhuma_com_o_dado(baterias):
+        linhas = f" {_FRASE_SEM_BATERIA}\n"
+    elif baterias:
+        linhas = f"\nA bateria dos seminovos, por cor:\n{_linhas_da_bateria(baterias)}\n"
+    else:
+        linhas = " "
     return {
         "etapa": "condicoes",
         "capacidade": str(capacidade),

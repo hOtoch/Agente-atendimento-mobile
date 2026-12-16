@@ -240,14 +240,25 @@ def podem_ser_perguntados_de_novo(
     return tuple(a for a in ignorados if a in _TRAVAM_O_PRECO)
 
 
+def _perguntou_da_condicao(falas: Sequence[str]) -> bool:
+    """Alguma fala cita a condicao em forma de pergunta ("o seminovo tem quanto de bateria?")."""
+    normais = [_normalizar(f) for f in falas]
+    return any(_CONDICAO.search(n) is not None and _e_pergunta(n) for n in normais)
+
+
 def ignoradas(
     anteriores: Sequence[AssuntoPergunta], falas: Sequence[str]
 ) -> tuple[AssuntoPergunta, ...]:
-    """Perguntados na ultima resposta da IA e nao respondidos nas falas deste turno."""
+    """Perguntados na ultima resposta da IA e nao respondidos nas falas deste turno. A pergunta da
+    condicao que o cliente devolveu com uma pergunta sobre ela nao conta como ignorada (nem como
+    "tanto faz"): a IA responde e repete a pergunta (regressao de 2026-12-16)."""
     nao_respondidos: list[AssuntoPergunta] = []
     for assunto in anteriores:
-        if assunto not in nao_respondidos and not respondeu(assunto, falas):
-            nao_respondidos.append(assunto)
+        if assunto in nao_respondidos or respondeu(assunto, falas):
+            continue
+        if assunto is AssuntoPergunta.CONDICAO and _perguntou_da_condicao(falas):
+            continue  # o cliente nao escolheu, mas tambem nao ignorou: perguntou dela
+        nao_respondidos.append(assunto)
     return tuple(nao_respondidos)
 
 

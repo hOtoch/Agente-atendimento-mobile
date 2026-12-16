@@ -270,12 +270,14 @@ async def test_ver_bateria_sem_nenhum_dado_avisa_uma_vez() -> None:
     entrada = {**_consulta("iPhone 14", None, condicao=None), "ver_bateria": True}
     r = await _consultar(amb, entrada)
     assert r.conteudo["baterias_por_cor"] == [{"cor": "Preto", "baterias": []}]
-    assert "• Preto: bateria confirmada na loja" in r.conteudo["texto_pronto"]
+    assert (
+        "A bateria dos seminovos é confirmada pelo vendedor na loja." in r.conteudo["texto_pronto"]
+    )
     assert "instrucao_bateria" in r.conteudo
     assert r.estado.bateria_avisada == ("S14-X",)
     de_novo = await amb.rodar("consultar_estoque", entrada, r.estado)
     assert "instrucao_bateria" not in de_novo.conteudo
-    assert "confirmada na loja" in de_novo.conteudo["texto_pronto"]
+    assert "confirmada pelo vendedor na loja" in de_novo.conteudo["texto_pronto"]
 
 
 async def test_ver_bateria_com_a_condicao_dita_mostra_nas_opcoes() -> None:

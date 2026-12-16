@@ -132,6 +132,24 @@ def test_pergunta_sobre_a_condicao_nao_responde(fala: str) -> None:
     assert respondeu(A.CONDICAO, [fala]) is False
 
 
+@pytest.mark.parametrize(
+    "fala",
+    [
+        "o seminovo tem quanto de % de bateria?",
+        "o novo tem garantia?",
+        "qual a bateria do seminovo",
+    ],
+)
+def test_pergunta_sobre_a_condicao_nao_e_ignorada(fala: str) -> None:
+    """Revisao do PR 487: pergunta sobre a condicao nao e resposta, mas tambem nao e a pergunta
+    ignorada (que viraria "tanto faz" e "assuma a mais cara")."""
+    assert ignoradas([A.CONDICAO], [fala]) == ()
+
+
+def test_condicao_sem_resposta_nem_pergunta_continua_ignorada() -> None:
+    assert ignoradas([A.CONDICAO], ["passa a visão"]) == (A.CONDICAO,)
+
+
 def test_condicao_nao_e_respondida_por_outro_assunto() -> None:
     assert respondeu(A.CONDICAO, ["qual a cor?"]) is False
     assert respondeu(A.CONDICAO, ["passa a visão"]) is False
