@@ -144,7 +144,8 @@ async def test_preco_e_pergunta_faltando_viram_uma_reescrita_so() -> None:
     assert len(c.llm.chamadas) == 3
     assert ("reescrita_pedida", {"faltas": ["preco_pedido", "objetivo"]}) in _eventos(c)
     nota = _texto_da(c.llm.chamadas[2].mensagens[-1])
-    assert _valor_da_ferramenta(c) in nota and "Qual aparelho" in nota
+    # spec 052: o objetivo e recalculado depois do consultar_preco (o passo da troca)
+    assert _valor_da_ferramenta(c) in nota and "para dar na troca?" in nota
 
 
 # --- uma vez so e fallback ------------------------------------------------------------------

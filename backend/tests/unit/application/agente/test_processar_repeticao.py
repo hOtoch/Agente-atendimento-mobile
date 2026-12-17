@@ -6,8 +6,6 @@ respondeu "passa a visao"; a IA insistiu na mesma pergunta 6 vezes seguidas.
 
 from __future__ import annotations
 
-from app.domain.repeticao import AssuntoPergunta, padrao
-
 from .apoio_processar import criar_cenario, texto
 
 PERGUNTA = "Qual capacidade você prefere?"
@@ -25,9 +23,9 @@ async def test_passa_a_visao_nao_recebe_a_pergunta_da_capacidade_de_novo() -> No
     await c.turno("passa a visão")
 
     assert c.canal.textos == [f"Temos o iPhone 13. {PERGUNTA}", f"{FAIXA} {FIM}"]
-    # o modelo recebeu a nota com o padrao do assunto
+    # spec 052: o modelo recebeu o fato (a pergunta ignorada e o que a loja assumiu), sem ordem
     estado_msg = str(c.llm.chamadas[1].mensagens[-1])
-    assert padrao(AssuntoPergunta.CAPACIDADE) in estado_msg
+    assert "não respondeu à pergunta" in estado_msg and "capacidade mais cara" in estado_msg
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert estado.capacidade_ignorada is True
     assert estado.perguntas_anteriores == ()  # a resposta enviada nao perguntou nada

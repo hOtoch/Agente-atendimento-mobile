@@ -109,7 +109,12 @@ async def _conversa() -> Cenario:
 
 def _texto_pronto(msgs: list[Any]) -> str:
     achados = [r["texto_pronto"] for r in resultados_json(msgs[-1]) if "texto_pronto" in r]
-    return "Beleza, compra prevista pra amanhã. " + achados[-1]
+    # spec 052: o texto pronto traz so o valor; a pergunta e a do objetivo, que a IA escreve
+    return (
+        "Beleza, compra prevista pra amanhã. "
+        + achados[-1]
+        + " Tem algum aparelho pra dar na troca?"
+    )
 
 
 async def test_conversa_ponta_a_ponta_caso_2026_12_14() -> None:
@@ -158,7 +163,8 @@ async def test_conversa_ponta_a_ponta_caso_2026_12_14() -> None:
     }
     pronto = preco["texto_pronto"]
     assert "rosa" in pronto and "Pink" not in pronto
-    assert pronto.endswith("na troca?") and "aparelho" in pronto.split(".")[-1]
+    assert not pronto.rstrip().endswith("?")  # spec 052: sem pergunta colada no valor
+    assert "troca" in preco["objetivo"]  # o passo seguinte vem do objetivo
     t3 = c.canal.textos[-1]
     assert t3.endswith("na troca?")
     assert "rosa" in t3 and "pink" not in t3.lower()

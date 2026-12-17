@@ -15,9 +15,8 @@ from app.domain.estoque import (
     ModeloForaDoEstoque,
     resolver_modelo,
 )
-from app.domain.ficha import Ficha, InteresseInformado, Pendencia, pendencias
+from app.domain.ficha import Ficha, InteresseInformado, pendencias
 from app.domain.preferencia import CampoPreferencia, campos_de, sem_preferencia_em
-from app.domain.proximo_passo import Candidato, Passo
 from app.domain.recomendacao import aparelhos_do_cliente, parse_orcamento, sem_limite
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
@@ -36,41 +35,6 @@ from ._comum import (
     _texto_opcional,
     _txt,
 )
-
-_PASSO_DA_PENDENCIA: dict[Pendencia, Passo] = {
-    Pendencia.APARELHO_MODELO: Passo.MODELO,
-    Pendencia.APARELHO_CAPACIDADE: Passo.CAPACIDADE,
-    Pendencia.ESTOQUE_CONFIRMADO: Passo.COR,
-    Pendencia.DATA_COMPRA: Passo.DATA,
-    Pendencia.TEM_TROCA: Passo.TROCA,
-    Pendencia.USADO_MODELO: Passo.USADO_MODELO,
-    Pendencia.USADO_CAPACIDADE: Passo.USADO_CAPACIDADE,
-    Pendencia.USADO_TELA: Passo.USADO_TELA,
-    Pendencia.USADO_TRASEIRA: Passo.USADO_TRASEIRA,
-    Pendencia.USADO_CARCACA: Passo.USADO_CARCACA,
-    Pendencia.USADO_BATERIA: Passo.USADO_BATERIA,
-    Pendencia.PAGAMENTO_TIPO: Passo.PAGAMENTO_TIPO,
-    Pendencia.PAGAMENTO_PARCELAS: Passo.PAGAMENTO_PARCELAS,
-    Pendencia.PAGAMENTO_ENTRADA: Passo.PAGAMENTO_ENTRADA,
-}
-
-
-def passo_da_pendencia(pendencia: Pendencia, ficha: Ficha) -> Passo:
-    """O passo que cobre uma pendencia da ficha (a escolha do estoque ja com a cor dada vira
-    escolher a opcao); quem pergunta e o decisor do turno."""
-    if pendencia is Pendencia.ESTOQUE_CONFIRMADO:
-        i = ficha.interesse
-        if i.cor is not None or CampoPreferencia.COR in i.sem_preferencia:
-            return Passo.ESCOLHER_OPCAO
-    return _PASSO_DA_PENDENCIA[pendencia]
-
-
-def candidato_da_ficha(ficha: Ficha, origem: str) -> Candidato | None:
-    """O passo da primeira pendencia da ficha; None com a ficha completa."""
-    faltas = pendencias(ficha)
-    if not faltas:
-        return None
-    return Candidato(passo_da_pendencia(faltas[0], ficha), origem)
 
 
 def faltas_da_ficha(ficha: Ficha) -> dict[str, Any]:

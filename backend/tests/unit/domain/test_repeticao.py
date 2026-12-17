@@ -19,7 +19,6 @@ from app.domain.repeticao import (
     escolheu_condicao,
     frases_repetidas,
     ignoradas,
-    padrao,
     podem_ser_perguntados_de_novo,
     respondeu,
     sem_frases,
@@ -210,31 +209,6 @@ def test_ignoradas_so_as_nao_respondidas_e_sem_repetir() -> None:
 
 def test_sem_anteriores_nada_e_ignorado() -> None:
     assert ignoradas((), ["passa a visão"]) == ()
-
-
-# --- padrao do assunto -------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("assunto", list(A))
-def test_todo_assunto_tem_padrao_nao_vazio(assunto: A) -> None:
-    assert padrao(assunto).strip()
-
-
-def test_padroes_citam_o_que_a_nota_do_turno_manda_fazer() -> None:
-    for assunto in (A.CAPACIDADE, A.CONDICAO, A.COR):
-        assert "mais cara" in padrao(assunto)
-        assert "meia frase" in padrao(assunto)
-    assert "recomendar_aparelho" in padrao(A.ORCAMENTO)
-    assert "Pix" in padrao(A.PAGAMENTO)
-    assert "cartão" in padrao(A.PAGAMENTO)
-    assert "ainda não sei" in padrao(A.DATA)
-
-
-def test_padrao_da_data_nao_duplica_a_justificativa_da_proxima_pergunta() -> None:
-    # spec 037: a proxima_pergunta do consultar_preco ja traz o porque ("Para te passar o
-    # valor certinho, quando..."); mandar explicar de novo duplicaria a justificativa
-    assert "proxima_pergunta" in padrao(A.DATA)
-    assert "explique" not in padrao(A.DATA)
 
 
 @pytest.mark.parametrize(

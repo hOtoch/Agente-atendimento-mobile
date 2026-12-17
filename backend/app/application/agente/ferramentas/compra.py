@@ -20,8 +20,8 @@ from app.application.agente.pergunta_pagamento import (
 from app.application.llm import DefinicaoFerramenta
 from app.domain.desconto import RegraOportunidadeUnica, oportunidade_unica
 from app.domain.evidencia import Assunto, fala_cita
-from app.domain.ficha import Ficha, Pendencia, TipoPagamento
-from app.domain.proximo_passo import Candidato, Passo, _passo_da_pendencia, _primeira_pendencia
+from app.domain.ficha import Pendencia, TipoPagamento
+from app.domain.proximo_passo import Candidato, Passo, passo_da_pendencia
 from app.domain.valores import Bandeira, Dinheiro
 
 from ._comum import (
@@ -35,17 +35,6 @@ from ._comum import (
     _texto_opcional,
     _txt,
 )
-
-
-def passo_da_pendencia(pendencia: Pendencia, ficha: Ficha, origem: str) -> Candidato:
-    """O candidato que pede o dado da pendencia (o `decidir` escolhe; o texto e dele)."""
-    return Candidato(_passo_da_pendencia(pendencia, ficha), origem)
-
-
-def passo_da_ficha(ficha: Ficha, origem: str) -> Candidato | None:
-    """O candidato da primeira pendencia que vale perguntar; None com a ficha completa."""
-    pendencia = _primeira_pendencia(ficha, ())
-    return None if pendencia is None else passo_da_pendencia(pendencia, ficha, origem)
 
 
 def _normalizar_pagamento(
@@ -247,7 +236,7 @@ async def _registrar_compra(
             f"O cliente ainda não disse: {', '.join(sem_prova)}. Não presuma: só registre "
             "depois que ele responder."
         )
-        passo = passo_da_pendencia(pendencias_sem_prova[0], ficha, "registrar_compra")
+        passo = Candidato(passo_da_pendencia(pendencias_sem_prova[0], ficha), "registrar_compra")
     if data is not None and data != data_anterior:
         config = await ctx.config.obter_preco(ctx.loja_id)
         aviso = (
