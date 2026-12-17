@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from app.application.agente.pergunta_pagamento import rotulos_ao_cliente
 from app.application.agente.prompt import (
     ROTULOS_PENDENCIA,
     bloco_voz,
@@ -33,6 +34,7 @@ from app.domain.perfil_atendimento import (
     TomPartida,
     UsoEmoji,
 )
+from app.domain.proximo_passo import SituacaoTurno, decidir, texto_do_objetivo
 from app.domain.relogio_turno import saudacao, situacao_loja
 from app.domain.retirada import HorarioFuncionamento
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
@@ -134,7 +136,9 @@ def estado(
     pedido_confirmado: bool = False,
     desconto_pedido_antes: bool = False,
     elogio_ja_feito: bool = False,
+    objetivo: str | None = None,
 ) -> str:
+    """`formas` so entra na pergunta-modelo de pagamento do objetivo (spec 052)."""
     return mensagem_estado(
         ficha,
         hoje=HOJE,
@@ -142,7 +146,7 @@ def estado(
         proposta_apresentada=proposta_apresentada,
         desconto_liberado=desconto_liberado,
         handoff_solicitado=handoff_solicitado,
-        formas=formas,
+        objetivo=objetivo or objetivo_do_turno(ficha, formas=formas),
         acordo_fechado=acordo_fechado,
         confirmacao_mostrada=confirmacao_mostrada,
         pedido_confirmado=pedido_confirmado,
@@ -151,8 +155,31 @@ def estado(
     )
 
 
-def _linha_proxima_pergunta(msg: str) -> str:
-    return next(x for x in msg.splitlines() if x.startswith("PRÓXIMA PERGUNTA"))
+def objetivo_do_turno(ficha: Ficha, *, formas: FormasAceitas | None = None) -> str:
+    """O bloco "OBJETIVO DO TURNO" que o turno poria: nome ja conhecido, fora da 1a resposta."""
+    situacao = SituacaoTurno(
+        ficha=ficha,
+        nome_conhecido=True,
+        nome_perguntado=True,
+        primeira_resposta=False,
+        ritmo=Ritmo.DIRETO,
+        uso_perguntado=False,
+        pular=frozenset(),
+        formas_aceitas=tuple(rotulos_ao_cliente(formas)) if formas is not None else (),
+        estilo=None,
+        candidatos=(),
+    )
+    return texto_do_objetivo(decidir(situacao))
+
+
+def _bloco_objetivo(msg: str) -> str:
+    """As linhas do bloco de objetivo (a de cima e a da pergunta-modelo)."""
+    linhas = msg.splitlines()
+    i = next(n for n, x in enumerate(linhas) if x.startswith("OBJETIVO DO TURNO"))
+    fim = i + 1
+    while fim < len(linhas) and linhas[fim].startswith("Pergunta (modelo"):
+        fim += 1
+    return "\n".join(linhas[i:fim])
 
 
 def _snapshot(nome: str, conteudo: str) -> None:
@@ -271,27 +298,35 @@ def test_estado_inclui_data_de_hoje() -> None:
     assert "2026-11-20" in estado(Ficha.vazia())
 
 
-def test_pendencias_aparecem_na_ordem() -> None:
-    ficha = ficha_intermediaria()
-    msg = estado(ficha)
-    posicoes = [msg.index(ROTULOS_PENDENCIA[p]) for p in pendencias(ficha)]
-    assert posicoes == sorted(posicoes)
-    assert len(set(posicoes)) == len(posicoes)
+def test_o_estado_tem_um_unico_bloco_de_objetivo_e_nenhuma_proxima_pergunta() -> None:
+    """Spec 052: o OBJETIVO DO TURNO e o unico pedido de pergunta; a ficha so informa."""
+    for ficha in (Ficha.vazia(), ficha_intermediaria(), ficha_completa()):
+        msg = estado(ficha)
+        assert msg.count("OBJETIVO DO TURNO") == 1
+        assert "PRÓXIMA PERGUNTA" not in msg
+        assert "Pendências, em ordem" not in msg
+        assert "O que já sabemos:" in msg
 
 
-def test_proxima_pergunta_corresponde_a_primeira_pendencia() -> None:
+def test_o_objetivo_vai_depois_da_ficha_e_e_o_que_o_turno_mandou() -> None:
+    msg = estado(Ficha.vazia(), objetivo="OBJETIVO DO TURNO: so isto.")
+
+    assert msg.index("O que já sabemos:") < msg.index("OBJETIVO DO TURNO: so isto.")
+
+
+def test_objetivo_corresponde_a_primeira_pendencia() -> None:
     ficha = ficha_intermediaria()
     assert pendencias(ficha)[0] is Pendencia.DATA_COMPRA  # spec 037: a data vem antes da troca
-    assert "comprar" in _linha_proxima_pergunta(estado(ficha)).lower()
+    assert "comprar" in _bloco_objetivo(estado(ficha)).lower()
     com_data = ficha.com(data_prevista_compra=date(2026, 12, 20))
     assert pendencias(com_data)[0] is Pendencia.USADO_CARCACA
-    assert "carcaça" in _linha_proxima_pergunta(estado(com_data)).lower()
+    assert "carcaça" in _bloco_objetivo(estado(com_data)).lower()
 
 
 def test_ficha_vazia_pergunta_aparelho_desejado() -> None:
-    msg = estado(Ficha.vazia(), estoque_consultado=False)
-    assert "modelo" in _linha_proxima_pergunta(msg).lower()
-    assert "iphone" not in _linha_proxima_pergunta(msg).lower()
+    bloco = _bloco_objetivo(estado(Ficha.vazia(), estoque_consultado=False)).lower()
+    assert "qual aparelho" in bloco
+    assert "iphone" not in bloco
 
 
 def test_ficha_conhecida_aparece_em_linguagem_natural() -> None:
@@ -314,16 +349,14 @@ def test_sem_troca_dispensa_perguntas_do_usado() -> None:
     )
     msg = estado(ficha)
     assert "sem aparelho na troca" in msg.lower()
-    for p in Pendencia:
-        if p.name.startswith("USADO_"):
-            assert ROTULOS_PENDENCIA[p] not in msg
-    assert "quando" in _linha_proxima_pergunta(msg).lower()
+    assert "carcaça" not in msg.lower() and "bateria" not in msg.lower()
+    assert "comprar" in _bloco_objetivo(msg).lower()
 
 
 def test_pronto_para_proposta() -> None:
     msg = estado(ficha_completa())
     assert "PODE chamar calcular_proposta" in msg
-    assert "PRÓXIMA PERGUNTA" not in msg
+    assert "não há pergunta obrigatória" in _bloco_objetivo(msg)
 
 
 def test_nao_pode_chamar_calcular_proposta_com_pendencias() -> None:
@@ -351,24 +384,23 @@ def test_estado_avisa_para_consultar_estoque_quando_nao_consultado() -> None:
 
 def test_so_com_modelo_manda_consultar_o_estoque_para_listar_as_capacidades() -> None:
     ficha = Ficha.vazia().com_interesse(modelo=ModeloAparelho.de("iPhone 16"))
-    proxima = _linha_proxima_pergunta(estado(ficha, estoque_consultado=False)).lower()
-    assert "consultar_estoque" in proxima
-    assert "todas as capacidades" in proxima
-    assert "consultar_estoque" in estado(ficha, estoque_consultado=False).split("Lembretes")[0]
+    msg = estado(ficha, estoque_consultado=False)
+    assert "consultar_estoque" in msg.split("Lembretes")[0]
 
 
-def test_com_capacidades_ja_listadas_pergunta_qual_capacidade() -> None:
+def test_com_capacidades_ja_listadas_o_objetivo_e_a_capacidade() -> None:
     ficha = Ficha.vazia().com_interesse(modelo=ModeloAparelho.de("iPhone 16"))
-    proxima = _linha_proxima_pergunta(estado(ficha, estoque_consultado=True)).lower()
-    assert "capacidade" in proxima and "consultar_estoque" in proxima
+    bloco = _bloco_objetivo(estado(ficha, estoque_consultado=True)).lower()
+    assert "capacidade" in bloco
 
 
 def test_com_capacidade_escolhida_manda_consultar_para_ver_as_cores() -> None:
     ficha = Ficha.vazia().com_interesse(
         modelo=ModeloAparelho.de("iPhone 16"), capacidade=Capacidade(128)
     )
-    proxima = _linha_proxima_pergunta(estado(ficha, estoque_consultado=False)).lower()
-    assert "consultar_estoque" in proxima and "cor" in proxima
+    msg = estado(ficha, estoque_consultado=False)
+    assert "consultar_estoque" in msg.split("Lembretes")[0]
+    assert "cor" in _bloco_objetivo(msg).lower()
 
 
 def test_metodologia_pede_capacidade_condicao_cor_e_data_e_ate_3_opcoes() -> None:
@@ -455,37 +487,23 @@ def test_bloco_da_loja_sem_nenhuma_forma() -> None:
     assert "Formas de pagamento aceitas: nenhuma" in bloco
 
 
-def test_pergunta_de_pagamento_sem_formas_mantem_o_texto_antigo() -> None:
+def test_pergunta_de_pagamento_sem_formas_e_em_aberto() -> None:
     ficha = _ficha_so_falta_pagamento()
     assert pendencias(ficha) == [Pendencia.PAGAMENTO_TIPO]
-    linha = _linha_proxima_pergunta(estado(ficha))
-    assert linha.endswith("Pix, débito, crédito ou entrada mais cartão.")
-    assert linha == _linha_proxima_pergunta(estado(ficha, formas=_formas()))
+    assert "Como prefere pagar?" in _bloco_objetivo(estado(ficha))
 
 
 def test_pergunta_de_pagamento_lista_so_as_formas_aceitas() -> None:
     ficha = _ficha_so_falta_pagamento()
-    linha = _linha_proxima_pergunta(estado(ficha, formas=_formas(debito=False, credito=False)))
-    assert "Pix" in linha and "entrada" not in linha  # entrada exige crédito
-    assert "débito" not in linha and "crédito" not in linha
+    bloco = _bloco_objetivo(estado(ficha, formas=_formas(debito=False, credito=False)))
+    assert "Pix" in bloco and "entrada" not in bloco  # entrada exige crédito
+    assert "débito" not in bloco and "crédito" not in bloco
 
 
 def test_pergunta_de_pagamento_com_duas_formas_usa_ou() -> None:
     ficha = _ficha_so_falta_pagamento()
-    linha = _linha_proxima_pergunta(
-        estado(ficha, formas=_formas(debito=False, credito=False, entrada_mais_cartao=False))
-    )
-    assert "Pix" in linha
-    linha2 = _linha_proxima_pergunta(
-        estado(ficha, formas=_formas(credito=False, entrada_mais_cartao=False))
-    )
-    assert "Pix ou débito" in linha2
-
-
-def test_pergunta_de_pagamento_sem_nenhuma_forma_manda_chamar_vendedor() -> None:
-    ficha = _ficha_so_falta_pagamento()
-    formas = _formas(pix=False, debito=False, credito=False)
-    assert "chamar_vendedor" in _linha_proxima_pergunta(estado(ficha, formas=formas))
+    bloco = _bloco_objetivo(estado(ficha, formas=_formas(credito=False, entrada_mais_cartao=False)))
+    assert "Pix ou débito" in bloco
 
 
 # --- fechamento do acordo pela IA (#74) -----------------------------------------------------
@@ -619,11 +637,8 @@ def test_prompt_nao_manda_presumir_a_troca() -> None:
 
 def test_prompt_nunca_manda_perguntar_a_bandeira() -> None:
     """Spec 010: a bandeira nunca e perguntada (o codigo usa a maior taxa, "ate R$ X")."""
-    from app.application.agente.prompt import _PERGUNTAS
-
     prefixo = carregar_prefixo().lower()
-    assert Pendencia.PAGAMENTO_BANDEIRA not in _PERGUNTAS
-    assert "bandeira" not in " ".join(_PERGUNTAS.values()).lower()
+    assert "bandeira" not in _bloco_objetivo(estado(_ficha_so_falta_pagamento())).lower()
     assert "pede parcelas e bandeira" not in prefixo
     assert "pergunte qual a bandeira" not in prefixo
     assert "nunca pergunte a bandeira" in prefixo
@@ -1013,6 +1028,7 @@ def _estado_com_hora(
         proposta_apresentada=False,
         desconto_liberado=None,
         handoff_solicitado=False,
+        objetivo=objetivo_do_turno(ficha_intermediaria()),
         agora=agora,
         situacao=situacao,
         saudacao=saudacao(agora) if saudar else None,
@@ -1121,5 +1137,5 @@ def test_pergunta_da_data_vem_antes_da_troca_no_estado() -> None:
         capacidade=Capacidade(256),
         sku_estoque_confirmado="SKU-1",
     )
-    proxima = _linha_proxima_pergunta(estado(ficha)).lower()
-    assert "quando" in proxima and "troca" not in proxima
+    bloco = _bloco_objetivo(estado(ficha)).lower()
+    assert "comprar" in bloco and "troca" not in bloco

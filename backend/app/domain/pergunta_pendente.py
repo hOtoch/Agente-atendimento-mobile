@@ -1,18 +1,19 @@
-"""Perguntas prontas das pendencias da ficha e regras puras do gancho `pergunta_final` (spec 016).
+"""Perguntas prontas das pendencias da ficha e a deteccao de despedida (spec 016, spec 052).
 
 Caso real de 2026-12-07: no meio da avaliacao do usado a IA respondeu so o preco e parou; a
-pergunta da carcaca so veio depois. O codigo garante que toda resposta puxa o proximo item da
-ficha: aqui ficam as frases (neutras: servem a "voce" e a "o senhor", sem pronome quando da) e a
-escolha da proxima pergunta. Dominio puro: sem IO.
+pergunta da carcaca so veio depois. Aqui ficam as frases (neutras: servem a "voce" e a "o
+senhor", sem pronome quando da) que o decisor (`proximo_passo`) usa como pergunta-modelo do
+objetivo do turno, e o `e_despedida`. A escolha do proximo passo e do `decidir`. Dominio puro:
+sem IO.
 """
 
 from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 
-from app.domain.ficha import Ficha, Pendencia, pendencias
+from app.domain.ficha import Ficha, Pendencia
 from app.domain.preferencia import CampoPreferencia
 
 NUNCA_PERGUNTADAS: frozenset[Pendencia] = frozenset({Pendencia.PAGAMENTO_BANDEIRA})
@@ -86,26 +87,6 @@ def pergunta_da_pendencia(
     if p is Pendencia.ESTOQUE_CONFIRMADO and _cor_resolvida(ficha):
         return _ESCOLHA_DA_OPCAO
     return _FRASES[p]
-
-
-def proxima_pergunta(
-    ficha: Ficha, *, pular: Collection[Pendencia] = (), formas_aceitas: Sequence[str] = ()
-) -> str | None:
-    """A frase da primeira pendencia que nao esta em `pular` nem em `NUNCA_PERGUNTADAS`."""
-    for p in pendencias(ficha):
-        if p in pular:
-            continue
-        frase = pergunta_da_pendencia(p, formas_aceitas=formas_aceitas, ficha=ficha)
-        if frase is not None:
-            return frase
-    return None
-
-
-def proxima_pendencia(ficha: Ficha, *, pular: Collection[Pendencia] = ()) -> Pendencia | None:
-    """A pendencia que `proxima_pergunta` pergunta (None sem nenhuma a perguntar)."""
-    return next(
-        (p for p in pendencias(ficha) if p not in pular and p not in NUNCA_PERGUNTADAS), None
-    )
 
 
 _MARCA_DE_DESPEDIDA = re.compile(

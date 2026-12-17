@@ -35,7 +35,7 @@ from app.application.agente.pergunta_pagamento import rotulos_ao_cliente
 from app.application.agente.prompt import marcas_do_estoque, mensagem_estado, montar_sistema
 from app.application.agente.regras_equipe import LeitorRegrasEquipe, ler_regras
 from app.application.agente.repositorio import RepositorioAtendimento
-from app.application.agente.texto_resposta import e_mensagem_pronta, sem_repeticao, uma_pergunta
+from app.application.agente.texto_resposta import e_mensagem_pronta, sem_repeticao
 from app.application.agente.transcricao import CursorEntrada, RepositorioTranscricao
 from app.application.agente.turno import (
     ContextoTurno,
@@ -44,6 +44,13 @@ from app.application.agente.turno import (
     ganchos_padrao,
 )
 from app.application.agente.turno.invariante import motivo_sem_resposta
+from app.application.agente.turno.objetivo import (
+    EVENTO_NAO_CUMPRIDO,
+    candidato_da_ferramenta,
+    falta_do_objetivo,
+    montar_situacao,
+    origem_do_objetivo,
+)
 from app.application.agente.turno.preco_pedido import pendencia_no_descarte
 from app.application.audio_entrada import FalhaTranscricao, TranscreverAudio
 from app.application.audio_saida import ResponderEmAudio, deve_responder_em_audio
@@ -90,6 +97,7 @@ from app.domain.kanban import Ator, atualizar_etapa
 from app.domain.mensagem_partes import quebrar_mensagem
 from app.domain.metricas import EVENTO_SEM_RESPOSTA, MOTIVO_TURNO_FALHOU
 from app.domain.perfil_atendimento import PerfilAtendimento
+from app.domain.proximo_passo import Candidato, Objetivo, Passo, decidir, texto_do_objetivo
 from app.domain.relogio_turno import SituacaoLoja, precisa_saudar, saudacao, situacao_loja
 from app.domain.repeticao import assuntos_da_resposta
 from app.domain.resiliencia import MSG_TURNO_FALHOU
@@ -113,6 +121,8 @@ PREFIXO_AUDIO_TRANSCRITO = "[áudio do cliente, transcrito]"
 _AUDIO_SEM_TRANSCRICAO = (
     "[cliente enviou um áudio, mas não foi possível transcrever; peça que ele digite a mensagem]"
 )
+EVENTO_OBJETIVO_DO_TURNO = "objetivo_do_turno"
+"""So no rastro da rodada (`ResumoRodada.eventos`), nao na tabela de eventos (spec 052)."""
 _ERRO_FERRAMENTA = (
     "Erro interno ao executar a ferramenta. Não invente valores: avise o cliente que vai "
     "confirmar e, se persistir, chame o vendedor."
@@ -379,6 +389,12 @@ class _Turno:
         """Ja houve a reescrita (spec 017) desta rodada: no maximo uma."""
         self._rascunho: tuple[str, MensagemLLM, tuple[str, ...]] | None = None
         """Texto, mensagem e correcoes de `_limpar` da versao que foi devolvida a IA."""
+        self._candidatos_antes: list[Candidato] = []
+        """O que os ganchos `antes` souberam do proximo passo (spec 052)."""
+        self._candidatos_ferramentas: list[Candidato] = []
+        """O que cada ferramenta da rodada sabe do proximo passo, na ordem em que rodaram."""
+        self._objetivo: Objetivo | None = None
+        """O objetivo do turno em vigor: recalculado depois de cada ferramenta (spec 052)."""
         """O texto (ja limpo) e a mensagem da IA que falharam num verificador, enquanto a
         reescrita esta em andamento; e o fallback se ela falhar. So em memoria, nunca na
         transcricao."""
@@ -459,6 +475,33 @@ class _Turno:
             estoque=self._c._estoque,
             config=self._c._config,
             nome_perfil=conversa.nome_perfil,
+            objetivo=self._objetivo,
+        )
+
+    def _decidir(self) -> Objetivo:
+        """O objetivo do turno agora: o decisor sobre o estado atual e os candidatos que os
+        ganchos e as ferramentas ja trouxeram (spec 052)."""
+        candidatos = (*self._candidatos_antes, *self._candidatos_ferramentas)
+        situacao = montar_situacao(self._contexto_turno(), self._estado, candidatos)
+        self._objetivo = decidir(situacao)
+        return self._objetivo
+
+    def _objetivo_no_rastro(self) -> None:
+        """Grava o objetivo final da rodada no rastro (passo e origem)."""
+        o = self._objetivo
+        if o is None:
+            return
+        candidatos = (*self._candidatos_antes, *self._candidatos_ferramentas)
+        self._eventos_rodada.append(
+            (
+                EVENTO_OBJETIVO_DO_TURNO,
+                {
+                    "passo": o.passo.value,
+                    "origem": origem_do_objetivo(o, candidatos),
+                    "modo": o.modo.value,
+                    "motivo": None if o.motivo is None else o.motivo.value,
+                },
+            )
         )
 
     def _resumo(self, erro: Exception | None) -> ResumoRodada:
@@ -485,6 +528,7 @@ class _Turno:
         """
         ganchos = self._c._ganchos
         ctx = self._contexto_turno()
+        self._objetivo_no_rastro()
         resumo = self._resumo(erro)
         garantiu = False
         if ganchos.garantia is not None and not self._descartada:
@@ -558,6 +602,7 @@ class _Turno:
             notas.extend(r.notas)
             for tipo, payload in r.eventos:
                 await self._evento(tipo, payload)
+            self._candidatos_antes.extend(r.candidatos)
             if r.forcar_handoff and motivo is None:
                 motivo = r.forcar_handoff
             if r.resposta_direta is not None:
@@ -675,6 +720,7 @@ class _Turno:
             await self._resposta_direta(usuario, resposta_direta, ate)
             return
         hora = await self._hora_do_turno(entradas)
+        objetivo = self._decidir()
         liberado = self._estado.desconto.liberado
         estado_msg = MensagemLLM(
             "system",
@@ -687,7 +733,7 @@ class _Turno:
                         proposta_apresentada=self._estado.proposta_apresentada,
                         desconto_liberado=_brl(liberado) if liberado > Dinheiro.zero() else None,
                         handoff_solicitado=self._estado.handoff_solicitado,
-                        formas=formas,
+                        objetivo=texto_do_objetivo(objetivo),
                         acordo_fechado=self._estado.acordo is not None,
                         confirmacao_mostrada=self._estado.confirmacao is not None,
                         pedido_confirmado=self._estado.pedido_confirmado,
@@ -740,9 +786,9 @@ class _Turno:
                 pronta = self._mensagem_pronta
                 correcoes: tuple[str, ...] = ()
                 if pronta:
-                    final = sem_corte = pronta
+                    final = pronta
                 else:
-                    final, correcoes, sem_corte = _limpar(resposta.texto.strip())
+                    final, correcoes = _limpar(resposta.texto.strip())
                 mensagem = resposta.mensagem_assistente
                 if not final and self._rascunho is not None:
                     await self._entregar_rascunho(ate)  # reescrita vazia: vale o rascunho
@@ -753,15 +799,14 @@ class _Turno:
                     await self._registrar_uso()
                     return
                 if pronta is None and not self._reescreveu and volta + 1 < c._max_iteracoes:
-                    # os verificadores veem o texto antes do corte da 2a pergunta (spec 037)
-                    nota = await self._pedir_reescrita(sem_corte)
+                    nota = await self._pedir_reescrita(final)
                     if nota is not None:
                         # as correcoes do rascunho so vao ao rastro se ele sair (#323)
                         self._rascunho = (final, mensagem, correcoes)
                         self._reescreveu = True
                         self._historico.extend(
                             [
-                                MensagemLLM("assistant", [BlocoTexto(sem_corte)]),
+                                MensagemLLM("assistant", [BlocoTexto(final)]),
                                 MensagemLLM("user", [BlocoTexto(nota)]),
                             ]
                         )
@@ -865,8 +910,27 @@ class _Turno:
             else mensagem
         )
         await self._acrescentar([registro])
+        await self._fechar_objetivo(tratado, pronta)
         await self._marcar_perguntas(tratado)
         await self._responder(tratado, inteira=self._resumo_do_pedido(pronta))
+
+    async def _fechar_objetivo(self, texto: str, pronta: str | None) -> None:
+        """A resposta vai sair: confere o objetivo final da rodada (spec 052). Se a IA nao o
+        cumpriu (mesmo depois da reescrita), o texto sai como esta e o evento
+        `objetivo_nao_cumprido` conta. O que o objetivo perguntou (nome, uso) vira marca no
+        estado, para nao voltar a ser pedido."""
+        objetivo = self._objetivo
+        if objetivo is None:
+            return
+        if not pronta and not e_mensagem_pronta(texto, self._ferramentas):
+            falta = falta_do_objetivo(objetivo, texto)
+            if falta is not None:
+                await self._evento(EVENTO_NAO_CUMPRIDO, {"falta": falta})
+        estado = self._estado
+        if objetivo.passo is Passo.NOME and not estado.nome_perguntado:
+            await self._aplicar_estado(replace(estado, nome_perguntado=True))
+        elif objetivo.passo is Passo.USO and not estado.uso_perguntado:
+            await self._aplicar_estado(replace(estado, uso_perguntado=True))
 
     async def _ler_voz(self, loja_id: UUID) -> PerfilAtendimento | None:
         """O perfil de atendimento em vigor, lido a cada turno; sem ele (ou se a leitura falhar)
@@ -1086,12 +1150,19 @@ class _Turno:
                 self._conversa.loja_id, self._conversa.lead_id, self._estado
             )
         await self._recalcular_etapa()
+        if res.passo is not None:
+            self._candidatos_ferramentas.append(res.passo)
+        if (parou := candidato_da_ferramenta(nome, erro=res.erro)) is not None:
+            self._candidatos_ferramentas.append(parou)
         pronta = res.conteudo.get("mensagem_ao_cliente") if not res.erro else None
         if isinstance(pronta, str) and pronta.strip():
             self._mensagem_pronta = pronta
         elif nome in _FERRAMENTAS_DA_FICHA and not res.erro:
             self._mensagem_pronta = None  # a ficha antiga da rodada ficou velha (ex.: vendedor)
-        return ResultadoFerramenta(id_, json.dumps(res.conteudo, ensure_ascii=False), res.erro)
+        # spec 052: o objetivo recalculado e o unico pedido de pergunta que volta ao LLM
+        conteudo = {k: v for k, v in res.conteudo.items() if k != "proxima_pergunta"}
+        conteudo["objetivo"] = texto_do_objetivo(self._decidir())
+        return ResultadoFerramenta(id_, json.dumps(conteudo, ensure_ascii=False), res.erro)
 
     def _anotar_ferramenta(
         self,
@@ -1303,19 +1374,11 @@ __all__ = [
 ]
 
 
-def _limpar(texto: str) -> tuple[str, tuple[str, ...], str]:
-    """`sem_repeticao` e `uma_pergunta` sobre o texto da IA; devolve o texto que sai, os tipos de
-    `saida_corrigida` (spec 017), gravados so se esta versao sair (#323), e o texto antes do corte
-    da 2a pergunta (so com `sem_repeticao`).
+def _limpar(texto: str) -> tuple[str, tuple[str, ...]]:
+    """`sem_repeticao` sobre o texto da IA; devolve o texto que sai e os tipos de `saida_corrigida`
+    (spec 017), gravados so se esta versao sair (#323).
 
-    Spec 037: os verificadores (e o rascunho devolvido a IA) usam o texto antes do corte, para o
-    `uma_pergunta.falta` ver as duas perguntas e pedir a reescrita; o corte continua como rede,
-    na versao que sai (depois da reescrita, ou quando ela nao e pedida)."""
-    correcoes: list[str] = []
+    Spec 052: a pergunta a mais nao e mais cortada aqui; o verificador `uma_pergunta` pede a
+    reescrita e, se ela nao resolver, o turno grava `objetivo_nao_cumprido`."""
     sem_repetir = sem_repeticao(texto)
-    if sem_repetir != texto:
-        correcoes.append("linha_repetida")
-    uma = uma_pergunta(sem_repetir)
-    if uma != sem_repetir:
-        correcoes.append("uma_pergunta")
-    return uma, tuple(correcoes), sem_repetir
+    return sem_repetir, ("linha_repetida",) if sem_repetir != texto else ()

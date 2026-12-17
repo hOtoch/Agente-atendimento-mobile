@@ -171,11 +171,17 @@ async def test_resposta_repetida_pelo_modelo_sai_uma_vez_so() -> None:
     assert c.canal.textos == [frase]
 
 
-async def test_pergunta_reescrita_pelo_modelo_vai_ao_cliente_uma_vez_so() -> None:
+async def test_pergunta_reescrita_pelo_modelo_sai_inteira_e_o_evento_avisa() -> None:
+    """Spec 052: o codigo nao corta mais a 2a pergunta (antes: "vai ao cliente uma vez so"). Sem
+    verificadores (aqui) o texto sai como a IA escreveu e o evento `objetivo_nao_cumprido`
+    conta; com eles ela reescreve (ver test_uma_pergunta.py)."""
     primeira = "Temos 128GB, 256GB e 512GB. Qual dessas capacidades você prefere?"
-    c = await criar_cenario([texto(f"{primeira}\nQual capacidade você prefere: 128GB ou 256GB?")])
+    texto_ia = f"{primeira}\nQual capacidade você prefere: 128GB ou 256GB?"
+    c = await criar_cenario([texto(texto_ia)])
     await c.turno("quero um iphone 15 pro")
-    assert c.canal.textos == [primeira]
+    assert c.canal.textos == [texto_ia]
+    eventos = [(e.tipo, e.payload) for e in c.eventos.registrados]
+    assert ("objetivo_nao_cumprido", {"falta": "duas_perguntas"}) in eventos
 
 
 async def test_sem_troca_presumido_e_recusado_e_depois_da_pergunta_vale() -> None:
@@ -674,17 +680,18 @@ async def test_devolver_a_ia_nao_repete_pergunta_ja_respondida_ao_vendedor() -> 
     estado_msg = sistemas[-1]
     assert "Um vendedor já foi chamado" not in estado_msg
 
-    # no turno seguinte a ficha ja tem o iPhone que o cliente disse ao vendedor: a PROXIMA
-    # PERGUNTA nao e mais o modelo/capacidade
+    # no turno seguinte a ficha ja tem o iPhone que o cliente disse ao vendedor: o OBJETIVO DO
+    # TURNO nao e mais o modelo/capacidade
     await c.turno("sim")
     ultimo_estado = [
         "".join(b.texto for b in m.blocos if isinstance(b, BlocoTexto))
         for m in vistos["contexto_3"]
         if m.papel == "system"
     ][-1]
-    proxima = ultimo_estado.split("PRÓXIMA PERGUNTA:")[1].split("\n")[0]
-    assert "Pergunte qual modelo" not in proxima
-    assert "consultar_estoque" in proxima  # avancou para o passo seguinte da ficha
+    assert "PRÓXIMA PERGUNTA" not in ultimo_estado
+    objetivo = ultimo_estado.split("OBJETIVO DO TURNO:")[1].split("\nNÃO chame")[0]
+    assert "qual aparelho" not in objetivo.lower()
+    assert "cor" in objetivo.lower()  # avancou para o passo seguinte da ficha
 
 
 def _vendedor(c: Any) -> Any:

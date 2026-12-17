@@ -17,7 +17,6 @@ from typing import Final
 
 from app.application.agente.pergunta_pagamento import (
     ROTULOS_INSTRUCAO,
-    instrucao_pergunta_pagamento,
 )
 from app.application.config.modelos import ConfigPreco, LinhaEstoqueLocal, PerfilLoja
 from app.domain.cores import cor_ao_cliente
@@ -56,35 +55,6 @@ ROTULOS_PENDENCIA: Final[dict[Pendencia, str]] = {
     _P.PAGAMENTO_PARCELAS: "número de parcelas",
     _P.PAGAMENTO_BANDEIRA: "bandeira do cartão",
     _P.PAGAMENTO_ENTRADA: "valor da entrada",
-}
-
-_PERGUNTAS: Final[dict[Pendencia, str]] = {
-    _P.APARELHO_MODELO: "Pergunte qual aparelho (marca e modelo) o cliente quer.",
-    _P.APARELHO_CAPACIDADE: (
-        "Apresente todas as capacidades devolvidas por consultar_estoque (primeiro a explicação, "
-        "depois a lista, por fim a pergunta de qual ele prefere)."
-    ),
-    _P.ESTOQUE_CONFIRMADO: (
-        "Mostre a próxima etapa que consultar_estoque devolveu, uma por mensagem, na ordem "
-        "capacidade, condição (novo ou seminovo), cor: as condições, as cores ou as opções "
-        "(primeiro a explicação, depois a lista com o rotulo de cada uma, por fim a pergunta de "
-        "qual ele quer). Etapa com uma opção só: diga qual é e siga, sem perguntar."
-    ),
-    _P.DATA_COMPRA: "Pergunte quando o cliente pretende comprar.",
-    _P.TEM_TROCA: "Pergunte se ele tem um aparelho para dar na troca.",
-    _P.USADO_MODELO: "Pergunte qual é o modelo do aparelho que ele daria na troca.",
-    _P.USADO_CAPACIDADE: "Pergunte a capacidade de armazenamento do aparelho usado.",
-    _P.USADO_TELA: "Pergunte se a tela do aparelho usado tem trincos, riscos fundos ou manchas.",
-    _P.USADO_TRASEIRA: "Pergunte se o vidro traseiro do aparelho usado está trincado ou quebrado.",
-    _P.USADO_CARCACA: "Pergunte se a carcaça (laterais e bordas) tem marcas ou amassados.",
-    _P.USADO_BATERIA: (
-        "Pergunte a saúde da bateria do aparelho usado e, depois da pergunta, diga onde "
-        "conferir (Ajustes > Bateria > Saúde da Bateria) ou peça o print. "
-        "Se ele mandar o print, use registrar_leitura_imagem."
-    ),
-    _P.PAGAMENTO_TIPO: instrucao_pergunta_pagamento(None),
-    _P.PAGAMENTO_PARCELAS: "Pergunte em quantas parcelas ele quer pagar no crédito.",
-    _P.PAGAMENTO_ENTRADA: "Pergunte qual valor ele quer dar de entrada.",
 }
 
 _PAGAMENTO_NOME: Final[dict[TipoPagamento, str]] = {
@@ -141,10 +111,9 @@ _RITMO: Final[dict[Ritmo, str]] = {
     Ritmo.DIRETO: "direto. Vá aos passos sem rodeios.",
     Ritmo.CONSULTIVO: (
         "consultivo. A pergunta a mais sobre o uso que o cliente dará ao aparelho é do código: "
-        "ela vem pronta na ferramenta (etapa `uso` do consultar_estoque ou a proxima_pergunta do "
-        "consultar_preco), antes das opções e uma vez só; envie-a como está, não invente outra. "
-        "Quando ele responder, registre o uso em registrar_interesse e siga os passos (continua "
-        "uma pergunta por mensagem)."
+        "ela vem no OBJETIVO DO TURNO, antes das opções e uma vez só; faça só essa pergunta, "
+        "com as suas palavras, e não invente outra. Quando ele responder, registre o uso em "
+        "registrar_interesse e siga o objetivo do turno (continua uma pergunta por mensagem)."
     ),
 }
 
@@ -391,7 +360,7 @@ def mensagem_estado(
     proposta_apresentada: bool,
     desconto_liberado: str | None,
     handoff_solicitado: bool,
-    formas: FormasAceitas | None = None,
+    objetivo: str,
     acordo_fechado: bool = False,
     confirmacao_mostrada: bool = False,
     pedido_confirmado: bool = False,
@@ -402,9 +371,10 @@ def mensagem_estado(
     situacao: SituacaoLoja = None,
     saudacao: str | None = None,
 ) -> str:
-    """Mensagem de sistema do turno: data, ficha, pendencias, proxima pergunta e lembretes.
+    """Mensagem de sistema do turno: data, ficha, objetivo do turno e lembretes.
 
-    `formas` (as aceitas pela loja) montam a pergunta de pagamento; None = todas.
+    `objetivo`: o bloco "OBJETIVO DO TURNO" (`domain/proximo_passo.texto_do_objetivo`), o unico
+    pedido de pergunta do turno (spec 052); a ficha so informa o que ja se sabe.
     `acordo_fechado`: `fechar_acordo` ja gravou o acordo (falta so agradecer e chamar o vendedor).
     `confirmacao_mostrada`: a ficha esta com o cliente; `pedido_confirmado`: ele aceitou.
     `desconto_pedido_antes`: ele pediu desconto antes da ficha (a primeira ficha ja traz o degrau).
@@ -424,13 +394,11 @@ def mensagem_estado(
         *(f"- {item}" for item in _conhecido(ficha)),
         "",
     ]
+    linhas.append(objetivo)
     if faltas:
-        linhas.append("Pendências, em ordem:")
-        linhas.extend(f"{n}. {ROTULOS_PENDENCIA[p]}" for n, p in enumerate(faltas, start=1))
-        linhas.append(f"PRÓXIMA PERGUNTA: {_pergunta(faltas[0], estoque_consultado, formas)}")
         linhas.append(
             f"NÃO chame calcular_proposta ainda (faltam {len(faltas)} itens). "
-            "Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta."
+            "Se o cliente pedir preço, explique que faltam informações e siga o objetivo do turno."
         )
     else:
         linhas.append("Sem pendências: a ficha está completa.")
@@ -474,7 +442,8 @@ def mensagem_estado(
         linhas.extend(f"- {nota}" for nota in notas)
     linhas.extend(
         [
-            "Lembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.",
+            "Lembretes: no máximo uma pergunta, a do objetivo, e no máximo 3 frases, sem inventar "
+            "valores.",
             "Registre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.",
             "Se o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: "
             "chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: "
@@ -515,24 +484,6 @@ def _lembrete_acordo(
 def _pede_estoque(ficha: Ficha, estoque_consultado: bool) -> bool:
     i = ficha.interesse
     return not estoque_consultado and i.modelo is not None
-
-
-def _pergunta(pendencia: Pendencia, estoque_consultado: bool, formas: FormasAceitas | None) -> str:
-    if pendencia is Pendencia.APARELHO_CAPACIDADE and not estoque_consultado:
-        return (
-            "Chame consultar_estoque só com o modelo (sem capacidade), apresente TODAS as "
-            "capacidades disponíveis (primeiro a explicação, depois a lista, por fim a pergunta "
-            "de qual ele prefere)."
-        )
-    if pendencia is Pendencia.ESTOQUE_CONFIRMADO and not estoque_consultado:
-        return (
-            "Chame consultar_estoque com o modelo e a capacidade, apresente a próxima etapa "
-            "(as condições ou as cores disponíveis: primeiro a explicação, depois a lista, por "
-            "fim a pergunta de qual ele quer)."
-        )
-    if pendencia is Pendencia.PAGAMENTO_TIPO:
-        return instrucao_pergunta_pagamento(formas)
-    return _PERGUNTAS[pendencia]
 
 
 def _conhecido(ficha: Ficha) -> list[str]:
