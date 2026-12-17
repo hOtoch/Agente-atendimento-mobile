@@ -356,7 +356,7 @@ def test_sem_troca_dispensa_perguntas_do_usado() -> None:
 def test_pronto_para_proposta() -> None:
     msg = estado(ficha_completa())
     assert "PODE chamar calcular_proposta" in msg
-    assert "não há pergunta obrigatória" in _bloco_objetivo(msg)
+    assert "chame calcular_proposta e envie a ficha de confirmação" in _bloco_objetivo(msg)
 
 
 def test_nao_pode_chamar_calcular_proposta_com_pendencias() -> None:

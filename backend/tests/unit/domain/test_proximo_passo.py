@@ -264,7 +264,7 @@ def test_pular_ignora_a_pendencia_e_vai_para_a_seguinte() -> None:
 
 
 def test_sem_pendencia_nenhum_sem_motivo() -> None:
-    o = decidir(_situacao(ficha=_ficha_completa()))
+    o = decidir(_situacao(ficha=_ficha_completa(), proposta_apresentada=True, acordo=True))
     assert o.passo is Passo.NENHUM
     assert o.motivo is None
     assert not o.cobra_pergunta
@@ -363,7 +363,8 @@ def test_texto_nenhum_que_proibe() -> None:
 
 
 def test_texto_nenhum_sem_motivo() -> None:
-    texto = texto_do_objetivo(decidir(_situacao(ficha=_ficha_completa())))
+    sit = _situacao(ficha=_ficha_completa(), proposta_apresentada=True, pedido_confirmado=True)
+    texto = texto_do_objetivo(decidir(sit))
     assert "não há pergunta obrigatória" in texto
     assert "Pergunta (modelo" not in texto
 
@@ -387,3 +388,141 @@ def test_objetivo_e_imutavel() -> None:
 def test_candidato_da_ficha_e_a_primeira_pendencia_que_vale_perguntar() -> None:
     c = candidato_da_ficha(Ficha(), "teste")
     assert c is not None and c.passo is Passo.MODELO and c.origem == "teste"
+
+
+# --- o passo adiado, o fato do vencido e o fluxo da ficha (EQ-389, eval real da spec 052) ----
+
+
+def test_candidato_que_perdeu_para_o_nome_vira_adiado() -> None:
+    """Caso 2026-12-17: o equivalente perdeu para o nome (regra 3) e o objetivo o guarda."""
+    o = decidir(_situacao(nome_conhecido=False, primeira_resposta=True, candidatos=(EQUIVALENTE,)))
+    assert o.passo is Passo.NOME
+    assert o.adiado == EQUIVALENTE
+
+
+def test_candidato_que_perdeu_para_o_valor_do_concorrente_vira_adiado() -> None:
+    concorrente = Candidato(Passo.VALOR_CONCORRENTE, "concorrente")
+    o = decidir(_situacao(candidatos=(EQUIVALENTE, concorrente)))
+    assert o.passo is Passo.VALOR_CONCORRENTE
+    assert o.adiado == EQUIVALENTE
+
+
+def test_adiado_do_turno_anterior_volta_quando_nao_ha_candidato_novo() -> None:
+    """O cliente respondeu "Rafael" e nenhuma ferramenta rodou: segue de onde estava."""
+    o = decidir(_situacao(adiado=EQUIVALENTE, ficha=_ficha_so_falta_data()))
+    assert o.passo is Passo.OFERECER_EQUIVALENTE
+    assert o.detalhe == {"modelo": "iPhone 17 Pro"}
+    assert o.pergunta_modelo == "Quer conferir o iPhone 17 Pro?"
+    assert o.adiado is None  # o passo adiado foi cumprido: nada a guardar
+
+
+def test_candidato_novo_do_turno_ganha_do_adiado() -> None:
+    novo = Candidato(Passo.CAPACIDADE, "estoque")
+    o = decidir(_situacao(adiado=EQUIVALENTE, candidatos=(novo,)))
+    assert o.passo is Passo.CAPACIDADE
+    assert o.adiado is None
+
+
+def test_adiado_vence_a_pendencia_da_ficha() -> None:
+    o = decidir(_situacao(adiado=EQUIVALENTE, ficha=Ficha()))
+    assert o.passo is Passo.OFERECER_EQUIVALENTE
+
+
+def test_adiado_segue_guardado_enquanto_o_nome_ou_o_uso_vem_antes() -> None:
+    # consultivo: o nome ja foi dado e o uso ainda nao foi perguntado; o equivalente espera
+    o = decidir(_situacao(adiado=EQUIVALENTE, ritmo=Ritmo.CONSULTIVO))
+    assert o.passo is Passo.USO
+    assert o.adiado == EQUIVALENTE
+    # o valor do concorrente ainda sem resposta no turno seguinte: o adiado continua guardado
+    concorrente = Candidato(Passo.VALOR_CONCORRENTE, "concorrente")
+    o2 = decidir(_situacao(adiado=EQUIVALENTE, candidatos=(concorrente,)))
+    assert o2.passo is Passo.VALOR_CONCORRENTE
+    assert o2.adiado == EQUIVALENTE
+
+
+def test_texto_fatos_e_nome_diz_o_mais_proximo_sem_perguntar_sobre_ele() -> None:
+    o = decidir(_situacao(nome_conhecido=False, primeira_resposta=True, candidatos=(EQUIVALENTE,)))
+    texto = texto_do_objetivo(o)
+    assert "a única pergunta é o nome" in texto
+    assert "o mais próximo que a loja tem é o iPhone 17 Pro" in texto
+    assert "sem perguntar sobre ele agora" in texto
+    assert '"Como posso te chamar?"' in texto
+    assert "Quer conferir" not in texto
+
+
+def test_texto_so_cumprimento_nao_cita_o_aparelho() -> None:
+    o = decidir(
+        _situacao(
+            nome_conhecido=False,
+            primeira_resposta=True,
+            ritmo=Ritmo.CONSULTIVO,
+            candidatos=(EQUIVALENTE,),
+        )
+    )
+    assert "iPhone 17 Pro" not in texto_do_objetivo(o)
+
+
+def test_ficha_completa_sem_proposta_manda_chamar_a_proposta() -> None:
+    o = decidir(_situacao(ficha=_ficha_completa(), proposta_apresentada=False))
+    assert o.passo is Passo.NENHUM
+    assert o.motivo is MotivoSemPergunta.PROPOSTA
+    assert not o.cobra_pergunta
+    assert not o.proibe_pergunta
+    texto = texto_do_objetivo(o)
+    assert "a ficha está completa: chame calcular_proposta e envie a ficha de confirmação" in texto
+    assert "ela já traz a pergunta" in texto
+    assert "Pergunta (modelo" not in texto
+
+
+def test_ficha_completa_com_proposta_apresentada_confirma_a_ficha() -> None:
+    o = decidir(_situacao(ficha=_ficha_completa(), proposta_apresentada=True))
+    assert o.passo is Passo.FICHA_CORRETA
+    assert o.cobra_pergunta
+    assert o.pergunta_modelo == "Está tudo certo para eu confirmar seu pedido?"
+
+
+def test_ficha_completa_com_acordo_ou_pedido_confirmado_nao_cobra_nada() -> None:
+    for campo in ("acordo", "pedido_confirmado"):
+        o = decidir(_situacao(ficha=_ficha_completa(), proposta_apresentada=True, **{campo: True}))
+        assert o.passo is Passo.NENHUM
+        assert o.motivo is None
+
+
+@pytest.mark.parametrize(
+    ("ficha", "passo"),
+    [
+        (
+            Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 16")),
+            Passo.CAPACIDADE,
+        ),
+        (
+            Ficha().com_interesse(
+                modelo=ModeloAparelho.de("iPhone 16"), capacidade=Capacidade(256)
+            ),
+            Passo.COR,
+        ),
+        (
+            Ficha().com_interesse(
+                modelo=ModeloAparelho.de("iPhone 16"), capacidade=Capacidade(256), cor="Preto"
+            ),
+            Passo.ESCOLHER_OPCAO,
+        ),
+    ],
+)
+def test_passo_de_estoque_da_ficha_sem_consulta_manda_consultar_antes(
+    ficha: Ficha, passo: Passo
+) -> None:
+    o = decidir(_situacao(ficha=ficha, estoque_consultado=False))
+    assert o.passo is passo
+    texto = texto_do_objetivo(o)
+    assert "chame consultar_estoque com o que o cliente já disse" in texto
+    assert "a pergunta vem das opções que ela devolver" in texto
+    # com o estoque ja consultado, a orientacao some
+    ja = decidir(_situacao(ficha=ficha, estoque_consultado=True))
+    assert "consultar_estoque" not in texto_do_objetivo(ja)
+
+
+def test_passo_de_estoque_vindo_de_candidato_nao_manda_consultar() -> None:
+    cap = Candidato(Passo.CAPACIDADE, "estoque")
+    o = decidir(_situacao(candidatos=(cap,), estoque_consultado=False))
+    assert "consultar_estoque" not in texto_do_objetivo(o)

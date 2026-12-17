@@ -266,3 +266,11 @@ def test_estilo_da_resposta_sem_tom_do_turno_cai_no_registro_do_cliente() -> Non
 def test_estilo_da_resposta_ignora_valor_invalido() -> None:
     estado = replace(EstadoAtendimento(), fonte_estilo="x", emoji_resposta="y", tom_resposta="z")
     assert estilo_da_resposta(estado) == (None, None, None)
+
+
+def test_passo_adiado_vai_e_volta_no_json_e_estado_antigo_le_vazio() -> None:
+    """EQ-389: o passo que perdeu para o nome fica no estado; estado antigo nao o tem."""
+    adiado = {"passo": "oferecer_equivalente", "origem": "estoque", "detalhe": {"modelo": "X"}}
+    estado = EstadoAtendimento(passo_adiado=adiado)
+    assert EstadoAtendimento.de_dict(estado.para_dict()).passo_adiado == adiado
+    assert EstadoAtendimento.de_dict({}).passo_adiado is None

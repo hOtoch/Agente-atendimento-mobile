@@ -156,6 +156,10 @@ class EstadoAtendimento:
     # --- nome do WhatsApp e negociacao sem repetir a ficha (spec 028): todos com padrao ---
     nome_perguntado: bool = False
     """A IA ja foi mandada perguntar como pode chamar o cliente (so uma vez por conversa)."""
+    passo_adiado: dict[str, Any] | None = None
+    """O passo do atendimento que perdeu para o nome ou para o valor do concorrente (spec 052,
+    EQ-389): `{"passo", "origem", "detalhe"}`. O turno seguinte o retoma; cai quando cumprido ou
+    quando uma ferramenta traz outro passo."""
     ficha_desatualizada: bool = False
     """O desconto mudou o valor depois da ficha de confirmacao: o aceite do cliente ainda nao vale
     ate sair a ficha nova (`liberar_desconto` marca; `calcular_proposta` desmarca)."""
@@ -219,6 +223,7 @@ class EstadoAtendimento:
             "preco_pendente": self.preco_pendente,
             "elogiado": self.elogiado,
             "nome_perguntado": self.nome_perguntado,
+            "passo_adiado": self.passo_adiado,
             "ficha_desatualizada": self.ficha_desatualizada,
         }
 
@@ -286,6 +291,7 @@ class EstadoAtendimento:
             preco_pendente=bool(dados.get("preco_pendente", False)),
             elogiado=dados.get("elogiado"),
             nome_perguntado=bool(dados.get("nome_perguntado", False)),
+            passo_adiado=dados.get("passo_adiado") or None,
             ficha_desatualizada=bool(dados.get("ficha_desatualizada", False)),
         )
 
