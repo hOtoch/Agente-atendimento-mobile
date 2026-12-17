@@ -24,20 +24,108 @@ export function podeResponder(dono: string, vendedorAtualId: string | null): boo
   return d.tipo === "vendedor" && vendedorAtualId !== null && d.vendedorId === vendedorAtualId
 }
 
-/** Lista única de conversas, da atividade mais recente para a mais antiga. */
+/** Lista única de conversas, da última mensagem para a mais antiga (`ultima_mensagem_em ?? criado_em`). */
 export function achatarConversas(colunas: Pick<ColunaKanban, "leads">[], atividade: Record<string, string>): CardLead[] {
   const instante = (c: CardLead) =>
-    Math.max(Date.parse(atividade[c.id] ?? "") || 0, Date.parse(c.etapa_desde) || 0, Date.parse(c.criado_em) || 0)
+    Math.max(Date.parse(atividade[c.id] ?? "") || 0, Date.parse(c.ultima_mensagem_em ?? c.criado_em) || 0)
   return colunas.flatMap((c) => c.leads).sort((a, b) => instante(b) - instante(a))
 }
 
-export function aplicarDono(cardAtual: CardLead, evento: EventoDonoMudou, vendedores: VendedorResumo[]): CardLead {
+export type PendenciaCard = CardLead["pendencia"]
+
+/** Espelha `precisa_de_voce` do domínio: a "Nova do vendedor" (visão do gerente) não entra. */
+export function precisaDeVoce(p: PendenciaCard): boolean {
+  return p.nova || p.nao_vistas > 0 || p.aguardando_sem_vendedor
+}
+
+/** Separa o bloco "Precisa de você" do resto, mantendo a ordem de entrada. */
+export function separarPorPendencia(conversas: CardLead[]): { precisam: CardLead[]; demais: CardLead[] } {
+  const precisam: CardLead[] = []
+  const demais: CardLead[] = []
+  for (const c of conversas) (precisaDeVoce(c.pendencia) ? precisam : demais).push(c)
+  return { precisam, demais }
+}
+
+/** `todas`, `minhas` ou o id de um vendedor. */
+export type FiltroConversas = string
+export type OpcaoFiltro = { valor: FiltroConversas; rotulo: string }
+
+export const FILTRO_TODAS = "todas"
+export const FILTRO_MINHAS = "minhas"
+
+/**
+ * Opções do filtro do gerente: Todas, Minhas (só com vendedor ligado ao login) e os outros vendedores.
+ * Vendedor inativo só aparece se ainda tem conversa; quem só aparece nos cards entra pelo nome do card.
+ */
+export function opcoesDoFiltro(args: {
+  vendedores: VendedorResumo[]
+  conversas: CardLead[]
+  vendedorDoLogin: string | null
+}): OpcaoFiltro[] {
+  const { vendedores, conversas, vendedorDoLogin } = args
+  const comConversa = new Map<string, string>()
+  for (const c of conversas) {
+    if (c.vendedor_id && !comConversa.has(c.vendedor_id)) comConversa.set(c.vendedor_id, c.vendedor_nome ?? "Vendedor")
+  }
+  const outros = new Map<string, string>()
+  for (const v of vendedores) if (v.ativo || comConversa.has(v.id)) outros.set(v.id, v.nome)
+  for (const [id, nome] of comConversa) if (!outros.has(id)) outros.set(id, nome)
+  if (vendedorDoLogin) outros.delete(vendedorDoLogin)
+  return [
+    { valor: FILTRO_TODAS, rotulo: "Todas" },
+    ...(vendedorDoLogin ? [{ valor: FILTRO_MINHAS, rotulo: "Minhas" }] : []),
+    ...[...outros].map(([valor, rotulo]) => ({ valor, rotulo })),
+  ]
+}
+
+export function filtrarConversas(conversas: CardLead[], filtro: FiltroConversas, vendedorDoLogin: string | null): CardLead[] {
+  if (filtro === FILTRO_TODAS) return conversas
+  const alvo = filtro === FILTRO_MINHAS ? vendedorDoLogin : filtro
+  return conversas.filter((c) => alvo !== null && c.vendedor_id === alvo)
+}
+
+/** Abrir a conversa: some a Nova e o contador do login (a Nova do vendedor e o "sem vendedor" seguem). */
+export function marcarComoVista(card: CardLead): CardLead {
+  return { ...card, pendencia: { ...card.pendencia, nova: false, nao_vistas: 0 } }
+}
+
+const aguardandoSemVendedor = (dono: string, vendedorId: string | null) =>
+  interpretarDono(dono).tipo === "vendedor" && vendedorId === null
+
+/**
+ * Troca o card da lista pelo devolvido por assumir/devolver. Esses cards trazem a pendência vazia (só o
+ * `GET /leads` a calcula), então a pendência e a última mensagem da lista ficam; só o "aguardando sem
+ * vendedor" é refeito pelo dono novo.
+ */
+export function mesclarCard(atual: CardLead, novo: CardLead): CardLead {
+  return {
+    ...novo,
+    ultima_mensagem_em: atual.ultima_mensagem_em ?? novo.ultima_mensagem_em,
+    pendencia: { ...atual.pendencia, aguardando_sem_vendedor: aguardandoSemVendedor(novo.dono, novo.vendedor_id) },
+  }
+}
+
+/** Dono novo pelo SSE: refaz a parte da pendência que dá para saber sem o servidor. */
+export function aplicarDono(
+  cardAtual: CardLead,
+  evento: EventoDonoMudou,
+  vendedores: VendedorResumo[],
+  meuVendedorId: string | null = null,
+): CardLead {
   const vendedorId = evento.vendedor_id ?? null
+  const paraMim = vendedorId !== null && vendedorId === meuVendedorId
+  const jaEraMinha = cardAtual.vendedor_id === vendedorId
   return {
     ...cardAtual,
     dono: evento.dono,
     vendedor_id: vendedorId,
     vendedor_nome: vendedorId ? (vendedores.find((v) => v.id === vendedorId)?.nome ?? null) : null,
+    pendencia: {
+      nova: paraMim ? (jaEraMinha ? cardAtual.pendencia.nova : true) : false,
+      nao_vistas: paraMim ? cardAtual.pendencia.nao_vistas : 0,
+      aguardando_sem_vendedor: aguardandoSemVendedor(evento.dono, vendedorId),
+      nova_do_vendedor: false,
+    },
   }
 }
 
