@@ -29,12 +29,19 @@ from app.domain.proximo_passo import (
     SituacaoTurno,
     candidato_da_ficha,
     decidir,
+    ja_resolvido,
     texto_do_objetivo,
 )
 from app.domain.registro import Registro
 from app.domain.valores import Capacidade, ModeloAparelho
 
 EQUIVALENTE = Candidato(Passo.OFERECER_EQUIVALENTE, "estoque", {"modelo": "iPhone 17 Pro"})
+# o mesmo, com o modelo que o cliente pediu e a loja nao tem (a regra do `ja_resolvido` usa)
+_EQUIVALENTE_DO_17 = Candidato(
+    Passo.OFERECER_EQUIVALENTE,
+    "estoque",
+    {"modelo": "iPhone 17 Pro", "pedido": "iPhone 18 Pro Max"},
+)
 
 
 def _situacao(**campos: object) -> SituacaoTurno:
@@ -216,8 +223,7 @@ def test_ultimo_candidato_do_turno_vale() -> None:
 
 
 def test_candidato_vence_a_pendencia_da_ficha() -> None:
-    # sem aparelho na ficha: o equivalente ainda e a pergunta (com modelo escolhido ele cai)
-    sit = _situacao(ficha=Ficha().com(tem_troca=False), candidatos=(EQUIVALENTE,))
+    sit = _situacao(ficha=_ficha_so_falta_data(), candidatos=(EQUIVALENTE,))
     o = decidir(sit)
     assert o.passo is Passo.OFERECER_EQUIVALENTE
     assert o.detalhe == {"modelo": "iPhone 17 Pro"}
@@ -412,7 +418,7 @@ def test_candidato_que_perdeu_para_o_valor_do_concorrente_vira_adiado() -> None:
 
 def test_adiado_do_turno_anterior_volta_quando_nao_ha_candidato_novo() -> None:
     """O cliente respondeu "Rafael" e nenhuma ferramenta rodou: segue de onde estava."""
-    o = decidir(_situacao(adiado=EQUIVALENTE, ficha=Ficha().com(tem_troca=False)))
+    o = decidir(_situacao(adiado=EQUIVALENTE, ficha=_ficha_so_falta_data()))
     assert o.passo is Passo.OFERECER_EQUIVALENTE
     assert o.detalhe == {"modelo": "iPhone 17 Pro"}
     assert o.pergunta_modelo == "Quer conferir o iPhone 17 Pro?"
@@ -574,7 +580,7 @@ def _ficha_com(**interesse: object) -> Ficha:
         ),
         (Candidato(Passo.CONDICAO, "estoque"), _ficha_com(condicao=Condicao.SEMINOVO)),
         (Candidato(Passo.CONDICAO, "estoque"), _ficha_com(sku_estoque_confirmado="X")),
-        (EQUIVALENTE, _ficha_com(modelo=ModeloAparelho.de("iPhone 16"))),
+        (_EQUIVALENTE_DO_17, _ficha_com(modelo=ModeloAparelho.de("iPhone 16"))),
         (Candidato(Passo.USO, "gancho"), Ficha().com(uso="trabalho")),
         (Candidato(Passo.MODELO, "ficha"), _ficha_com(modelo=ModeloAparelho.de("iPhone 16"))),
         (Candidato(Passo.DATA, "estoque"), Ficha().com(data_prevista_compra=date(2026, 12, 20))),
@@ -652,7 +658,7 @@ def test_adiado_resolvido_nao_fica_guardado_atras_do_nome() -> None:
 
 def test_equivalente_adiado_cai_quando_o_cliente_escolhe_outro_modelo() -> None:
     ficha = _ficha_com(modelo=ModeloAparelho.de("iPhone 16"))
-    o = decidir(_situacao(adiado=EQUIVALENTE, ficha=ficha))
+    o = decidir(_situacao(adiado=_EQUIVALENTE_DO_17, ficha=ficha))
     assert o.passo is not Passo.OFERECER_EQUIVALENTE
     assert o.adiado is None
 
@@ -685,3 +691,36 @@ def test_parada_continua_valendo_mesmo_com_candidato_resolvido() -> None:
     )
     assert o.passo is Passo.NENHUM
     assert o.motivo is MotivoSemPergunta.HANDOFF
+
+
+# --- equivalente x modelo pedido (revisao do PR #490, rodada 2) ------------------------------
+
+_PEDIDO_17 = Candidato(
+    Passo.OFERECER_EQUIVALENTE, "estoque", {"modelo": "iPhone 16 Pro", "pedido": "iPhone 17 Pro"}
+)
+
+
+def test_equivalente_nao_cai_com_o_modelo_pedido_na_ficha() -> None:
+    """Revisao do PR #490 (rodada 2, 2026-12-17): o `consultar_estoque` grava o iPhone conhecido
+    que a loja nao tem antes de oferecer o equivalente; esse modelo na ficha nao e uma escolha."""
+    ficha = Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 17 Pro"))
+    assert not ja_resolvido(_PEDIDO_17, ficha)
+    o = decidir(_situacao(ficha=ficha, candidatos=(_PEDIDO_17,)))
+    assert o.passo is Passo.OFERECER_EQUIVALENTE
+    assert "pedido" not in texto_do_objetivo(o)
+
+
+def test_equivalente_com_o_modelo_pedido_fica_adiado_atras_do_nome() -> None:
+    ficha = Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 17 Pro"))
+    o = decidir(
+        _situacao(
+            ficha=ficha, nome_conhecido=False, primeira_resposta=True, candidatos=(_PEDIDO_17,)
+        )
+    )
+    assert o.passo is Passo.NOME
+    assert o.adiado == _PEDIDO_17
+
+
+def test_equivalente_cai_quando_o_cliente_escolhe_outro_aparelho() -> None:
+    ficha = Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 15"))
+    assert ja_resolvido(_PEDIDO_17, ficha)

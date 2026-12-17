@@ -972,7 +972,11 @@ async def _nao_tem(
             "equivalente (mesmo nível) listado em `equivalentes`. Não fale de preço agora; se o "
             "cliente topar, chame consultar_estoque com o modelo equivalente."
         )
-        passo = Candidato(Passo.OFERECER_EQUIVALENTE, "estoque", {"modelo": lista[0]["modelo"]})
+        passo = Candidato(
+            Passo.OFERECER_EQUIVALENTE,
+            "estoque",
+            {"modelo": lista[0]["modelo"], "pedido": pedido.nome},
+        )
     else:
         instrucao = (
             f"A loja não tem {citado} e não há aparelho do mesmo nível no estoque agora. Diga "
