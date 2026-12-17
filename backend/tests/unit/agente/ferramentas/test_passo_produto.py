@@ -135,8 +135,36 @@ async def test_caso_2026_12_17_nao_tem_com_equivalente_so_fatos_e_oferecer_equiv
     assert "preço agora" in c["instrucao"]
     passo = _passo(saida)
     assert passo.passo is Passo.OFERECER_EQUIVALENTE
-    assert passo.detalhe == {"modelo": "iPhone 16 Pro"}
+    assert passo.detalhe == {"modelo": "iPhone 16 Pro", "pedido": "iPhone 17 Pro"}
     assert passo.origem == "estoque"
+
+
+async def test_iphone_conhecido_sem_estoque_o_equivalente_vira_o_objetivo() -> None:
+    """Revisao do PR #490 (rodada 2, 2026-12-17): o iPhone 17 Pro e conhecido, entao a ferramenta
+    grava o modelo pedido na ficha antes de devolver o equivalente; o decisor nao pode tratar
+    isso como escolha do cliente e cair na capacidade de um aparelho que a loja nao tem."""
+    from app.domain.perfil_atendimento import Ritmo
+    from app.domain.proximo_passo import SituacaoTurno, decidir
+
+    amb = await _ambiente(LOJA_IPHONE)
+    saida = await _rodar(amb, estoque, "consultar_estoque", _consulta(modelo="iPhone 17 Pro"))
+    ficha: Ficha = saida.estado.ficha
+    base = {
+        "ficha": ficha,
+        "nome_perguntado": False,
+        "ritmo": Ritmo.DIRETO,
+        "uso_perguntado": False,
+        "pular": frozenset(),
+        "formas_aceitas": (),
+        "estilo": None,
+        "candidatos": (_passo(saida),),
+    }
+    com_nome = decidir(SituacaoTurno(nome_conhecido=True, primeira_resposta=False, **base))
+    assert com_nome.passo is Passo.OFERECER_EQUIVALENTE
+    sem_nome = decidir(SituacaoTurno(nome_conhecido=False, primeira_resposta=True, **base))
+    assert sem_nome.passo is Passo.NOME
+    assert sem_nome.adiado is not None
+    assert sem_nome.adiado.passo is Passo.OFERECER_EQUIVALENTE
 
 
 async def test_registrar_interesse_de_modelo_fora_do_estoque_tambem_oferece_equivalente() -> None:

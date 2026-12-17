@@ -338,7 +338,14 @@ def ja_resolvido(c: Candidato, ficha: Ficha) -> bool:
             or i.sku_estoque_confirmado is not None
         )
     if passo is Passo.OFERECER_EQUIVALENTE:
-        return i.modelo is not None  # o cliente ja escolheu um aparelho
+        # so cai quando o cliente escolheu OUTRO aparelho: o modelo pedido que a loja nao tem pode
+        # ja estar na ficha (o consultar_estoque grava o iPhone conhecido antes de ver o estoque)
+        pedido = c.detalhe.get("pedido")
+        return (
+            pedido is not None
+            and i.modelo is not None
+            and i.modelo.nome.casefold() != pedido.casefold()
+        )
     if passo is Passo.USO:
         return bool((ficha.uso or "").strip())
     pendencia = _DA_PENDENCIA_DO_PASSO.get(passo)
@@ -487,7 +494,11 @@ _ANTES_DO_ESTOQUE: Final = (
 
 
 def _detalhe_legivel(detalhe: Mapping[str, str]) -> str:
-    itens = [f"{k}: {v}" for k, v in detalhe.items() if k not in {"motivo", "pagamento", "opcoes"}]
+    itens = [
+        f"{k}: {v}"
+        for k, v in detalhe.items()
+        if k not in {"motivo", "pagamento", "opcoes", "pedido"}
+    ]
     return f" ({'; '.join(itens)})" if itens else ""
 
 
