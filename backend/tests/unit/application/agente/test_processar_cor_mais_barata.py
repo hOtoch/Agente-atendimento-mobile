@@ -10,17 +10,18 @@ from __future__ import annotations
 from dataclasses import replace
 
 from app.application.agente.estado import EstadoAtendimento
-from app.application.agente.turno import ganchos_padrao
 
 from .apoio_ferramentas import item
-from .apoio_processar import Cenario, criar_cenario, texto
+from .apoio_processar import Cenario, criar_cenario, ganchos_padrao_sem_abertura, texto
 
 RESPOSTA = "Entendo, é um valor importante mesmo. Quer seguir com ele?"
 MOSTRADO = {"sku": "IP15-128-CARO", "preco_pix": "4399.00"}
 
 
 async def _cenario() -> Cenario:
-    c = await criar_cenario([texto(RESPOSTA)], ganchos=replace(ganchos_padrao(), verificadores=()))
+    c = await criar_cenario(
+        [texto(RESPOSTA)], ganchos=replace(ganchos_padrao_sem_abertura(), verificadores=())
+    )
     # o estoque de teste: o Preto (4399) e o preco que o cliente viu; o Rosa (4199) e o mais barato
     fonte = c.amb.ctx.estoque._fonte  # type: ignore[attr-defined]
     fonte._itens[c.loja_id] = [

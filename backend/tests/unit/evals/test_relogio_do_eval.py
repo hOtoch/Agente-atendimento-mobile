@@ -34,7 +34,9 @@ async def test_ferramentas_do_eval_usam_o_relogio_fixo() -> None:
     )
     amb = await montar_ambiente(llm, CanalColetor(), HOJE)
     await amb.atendimento.salvar(
-        amb.loja_id, amb.lead_id, EstadoAtendimento(pedido_confirmado=True)
+        amb.loja_id,
+        amb.lead_id,
+        EstadoAtendimento(pedido_confirmado=True, ultima_resposta_ia="Pedido confirmado!"),
     )
     await amb.cliente_fala("pode ser hoje às 17h")
     estado = await amb.atendimento.obter(amb.loja_id, amb.lead_id)

@@ -80,6 +80,7 @@ def test_ordem_fixa_dos_ganchos() -> None:
         "retorno",
         "repeticao.antes",
         "ameaca",
+        "abertura",
     ]
     assert [_nome(x) for x in g.depois] == [
         "falha_consulta",
@@ -114,7 +115,8 @@ def test_verificadores_padrao_sao_os_valores_a_ameaca_a_conferencia_e_as_pergunt
 
 async def test_modulos_no_op_nao_mudam_nada() -> None:
     g = ganchos_padrao()
-    estado = EstadoAtendimento(pedidos_de_preco=2)
+    # spec 056: com a IA ja tendo respondido, a `abertura` tambem e no-op
+    estado = EstadoAtendimento(pedidos_de_preco=2, ultima_resposta_ia="Oi! Qual iPhone?")
     c = await criar_cenario([])
     ctx = ContextoTurno(
         loja_id=c.loja_id,
@@ -168,11 +170,15 @@ def _resumo_vazio(estado: EstadoAtendimento) -> ResumoRodada:
     )
 
 
-async def test_com_os_ganchos_padrao_a_primeira_resposta_nao_ganha_apresentacao_colada() -> None:
-    """Spec 017: a apresentacao e da IA (prompt); o codigo nao a cola mais."""
+async def test_com_os_ganchos_padrao_a_resposta_da_ia_nao_ganha_apresentacao_colada() -> None:
+    """Spec 017: a apresentacao nao e colada na resposta da IA. Spec 056: a abertura e a 1a
+    resposta (mensagem do codigo, sem LLM); na seguinte o texto da IA sai como veio."""
     c = await criar_cenario([texto("Oi! Qual iPhone você procura?")], ganchos=ganchos_padrao())
     await c.turno("oi")
-    assert c.canal.textos == ["Oi! Qual iPhone você procura?"]
+    assert len(c.canal.textos) == 1 and c.canal.textos[0].endswith("Como posso te chamar?")
+    assert c.llm.chamadas == []
+    await c.turno("Marina")
+    assert c.canal.textos[1:] == ["Oi! Qual iPhone você procura?"]
     assert len(c.llm.chamadas) == 1
 
 

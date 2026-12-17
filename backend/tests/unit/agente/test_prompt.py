@@ -161,7 +161,6 @@ def objetivo_do_turno(ficha: Ficha, *, formas: FormasAceitas | None = None) -> s
         ficha=ficha,
         nome_conhecido=True,
         nome_perguntado=True,
-        primeira_resposta=False,
         ritmo=Ritmo.DIRETO,
         uso_perguntado=False,
         pular=frozenset(),

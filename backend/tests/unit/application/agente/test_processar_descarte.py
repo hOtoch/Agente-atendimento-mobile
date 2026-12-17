@@ -200,3 +200,32 @@ async def test_resposta_descartada_nao_conta_como_dita() -> None:
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert estado.ultima_resposta_ia == antes.ultima_resposta_ia
     assert estado.estimativa_troca_dita == antes.estimativa_troca_dita
+
+
+async def test_resposta_descartada_nao_conta_o_valor_como_dito() -> None:
+    """Spec 056 (achado da EQ-432): `valores_ditos` e gravado pela `repeticao.depois` como os
+    outros campos de "dito"; se a resposta e descartada o cliente nao viu o valor, e a proxima
+    resposta pode dize-lo sem a conferencia cobrar repeticao."""
+    c = await _cenario(lambda x: [_chega(x, "e aceita pix?", "Temos o iPhone 16 por R$ 5.000,00.")])
+    antes = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert antes.valores_ditos == ()
+    await c.turno("oi, quero um iphone 16")
+
+    assert c.canal.textos == []
+    assert "resposta_descartada" in c.tipos_de_evento()
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.valores_ditos == antes.valores_ditos == ()
+
+
+async def test_descarte_mantem_os_valores_que_ja_tinham_sido_ditos() -> None:
+    c = await _cenario(lambda x: [_chega(x, "e aceita pix?", "Temos o iPhone 16 por R$ 5.000,00.")])
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    await c.atendimento.salvar(
+        c.loja_id, c.lead_id, replace(estado, valores_ditos=("4000.00",), ultima_resposta_ia="a")
+    )
+    await c.turno("oi, quero um iphone 16")
+
+    assert "resposta_descartada" in c.tipos_de_evento()
+    depois = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert depois.valores_ditos == ("4000.00",)
+    assert depois.ultima_resposta_ia == "a"

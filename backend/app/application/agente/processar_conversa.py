@@ -187,7 +187,7 @@ class _HoraDoTurno:
     saudacao: str | None
 
 
-def _hora_local(momento: datetime) -> datetime:
+def hora_local(momento: datetime) -> datetime:
     """Hora de parede da loja, sem fuso; datetime sem fuso (eval, teste) ja e local."""
     if momento.tzinfo is None:
         return momento
@@ -392,6 +392,9 @@ class _Turno:
         self._texto_final: str | None = None
         self._saidas_enviadas = 0
         self._descartada = False
+        self._abertura_enviada: str | None = None
+        """Spec 056: a abertura que saiu antes da resposta do LLM; o descarte a mantem como a
+        ultima resposta da IA, para a rodada seguinte nao abrir de novo."""
         self._reescreveu = False
         """Ja houve a reescrita (spec 017) desta rodada: no maximo uma."""
         self._rascunho: tuple[str, MensagemLLM, tuple[str, ...]] | None = None
@@ -455,7 +458,7 @@ class _Turno:
         """Hora local, situacao da loja e saudacao (so na 1a resposta ou depois de mais de 6 h
         sem mensagem do cliente); o codigo decide, a LLM so usa o texto."""
         c = self._c
-        agora = _hora_local(self._agora_parede() or datetime.now(UTC))
+        agora = hora_local(self._agora_parede() or datetime.now(UTC))
         situacao = situacao_loja(HorarioFuncionamento.de_mapa(self._perfil.horarios), agora)
         primeira = entradas[0]
         todas = await c._conversas.entradas_novas(self._conversa.conversa_id, None)
@@ -590,20 +593,27 @@ class _Turno:
             self._conversa.loja_id, self._conversa.lead_id, self._estado
         )
 
-    async def _rodar_antes(self) -> tuple[tuple[str, ...], str | None]:
-        """Processadores de entrada, na ordem fixa: as notas e a resposta direta (se houver).
+    async def _rodar_antes(self) -> tuple[tuple[str, ...], str | None, str | None]:
+        """Processadores de entrada, na ordem fixa: as notas, a resposta direta e a mensagem que
+        sai antes da resposta do LLM (se houver).
 
         Um gancho que levanta excecao so vira log. `resposta_direta` encerra a cadeia;
         `forcar_handoff` (o primeiro motivo) marca o handoff e o LLM ainda escreve o aviso.
+        Spec 056: um gancho que vem depois de um handoff forcado e quer mandar texto proprio
+        (`resposta_direta` ou `mensagem_antes`: a abertura) e ignorado por inteiro, com o estado
+        e os eventos: a parada vence.
         """
         notas: list[str] = []
         resposta: str | None = None
+        antes: str | None = None
         motivo: str | None = None
         for gancho in self._c._ganchos.antes:
             try:
                 r = await gancho(self._contexto_turno(), self._estado)
             except Exception:
                 log.exception("gancho de entrada %r falhou", gancho)
+                continue
+            if motivo is not None and (r.resposta_direta is not None or r.mensagem_antes):
                 continue
             await self._aplicar_estado(r.estado)
             notas.extend(r.notas)
@@ -612,12 +622,14 @@ class _Turno:
             self._candidatos_antes.extend(r.candidatos)
             if r.forcar_handoff and motivo is None:
                 motivo = r.forcar_handoff
+            if r.mensagem_antes:
+                antes = r.mensagem_antes
             if r.resposta_direta is not None:
                 resposta = r.resposta_direta
                 break
         if motivo is not None:
             await self._forcar_handoff(motivo)
-        return tuple(notas), resposta
+        return tuple(notas), resposta, antes
 
     async def _forcar_handoff(self, motivo: str) -> None:
         await self._aplicar_estado(
@@ -722,10 +734,13 @@ class _Turno:
         if so_falhas_de_audio:
             await self._resposta_direta(usuario, MENSAGEM_PEDIR_TEXTO, ate)
             return
-        notas, resposta_direta = await self._rodar_antes()
+        notas, resposta_direta, mensagem_antes = await self._rodar_antes()
         if resposta_direta is not None:
             await self._resposta_direta(usuario, resposta_direta, ate)
             return
+        antes_do_llm: list[MensagemLLM] = []
+        if mensagem_antes is not None:
+            antes_do_llm = await self._enviar_antes(mensagem_antes)
         hora = await self._hora_do_turno(entradas)
         objetivo = self._decidir()
         liberado = self._estado.desconto.liberado
@@ -755,7 +770,7 @@ class _Turno:
             ],
         )
         antigas = await c._transcricao.listar(conversa.conversa_id)
-        novas = [usuario, estado_msg]
+        novas = [usuario, *antes_do_llm, estado_msg]
         await c._transcricao.acrescentar(conversa.conversa_id, novas, consumido_ate=ate)
         self._historico = [*antigas, *novas]
 
@@ -918,8 +933,10 @@ class _Turno:
                 restaurado = replace(
                     self._estado,
                     frase_retorno=antes.frase_retorno,
-                    ultima_resposta_ia=antes.ultima_resposta_ia,
+                    ultima_resposta_ia=self._abertura_enviada or antes.ultima_resposta_ia,
                     estimativa_troca_dita=antes.estimativa_troca_dita,
+                    # spec 056: o valor nao chegou ao cliente, nao conta como dito
+                    valores_ditos=antes.valores_ditos,
                     # o valor nao chegou ao cliente: a pendencia continua (revisao do PR #433)
                     preco_pendente=pendencia_no_descarte(
                         self._contexto_turno(), antes, self._estado, tuple(self._ferramentas)
@@ -1118,6 +1135,20 @@ class _Turno:
             consumido_ate=ate,
         )
         await self._responder(texto)
+
+    async def _enviar_antes(self, texto: str) -> list[MensagemLLM]:
+        """Spec 056: a mensagem que o codigo manda antes da resposta do LLM (a abertura com o nome
+        conhecido), inteira e pelo mesmo caminho da resposta direta (canal, sem emoji se o perfil
+        proibe). Devolve a fala da IA para a transcricao, que vai depois da fala do cliente. Nao
+        fecha a rodada: o LLM ainda responde, e a abertura nao conta como a resposta final."""
+        texto = sem_emoji_se_proibido(texto, self._voz)
+        canal = self._c._canais.get(self._conversa.canal)
+        if canal is None:
+            raise CanalNaoConfigurado(self._conversa.canal.value)
+        if not await self._enviar_audio(canal, texto):
+            await self._enviar_texto(canal, texto, inteira=True)
+        self._abertura_enviada = texto
+        return [MensagemLLM("assistant", [BlocoTexto(texto)])]
 
     async def _marcar_perguntas(self, resposta: str) -> None:
         """Grava o que a resposta perguntou: a resposta do cliente vale como prova desses campos

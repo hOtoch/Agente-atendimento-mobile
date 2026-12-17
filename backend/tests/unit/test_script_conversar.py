@@ -60,7 +60,9 @@ def test_suite_nunca_herda_chave_paga_nem_provedor_do_env_local() -> None:
 
 
 def test_fake_conversa_de_ponta_a_ponta() -> None:
-    r = _rodar("--fake", entrada="oi, quero um iphone 16\n\n")
+    # spec 056: a 1a resposta sem nome e a abertura fixa (sem LLM); o eco vem na 2a mensagem
+    r = _rodar("--fake", entrada="oi, quero um iphone 16\nMarina\n\n")
     assert r.returncode == 0, r.stderr
-    assert "eco: oi, quero um iphone 16" in r.stdout
+    assert "Como posso te chamar?" in r.stdout
+    assert "eco: Marina" in r.stdout
     assert "Novo contato" in r.stdout

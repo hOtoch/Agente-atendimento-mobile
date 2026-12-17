@@ -115,6 +115,17 @@ async def montar_ambiente_do_caso(
     return amb
 
 
+def _ultima_fala_da_ia(historico: list[MensagemLLM]) -> str | None:
+    """O texto da ultima resposta da IA no historico semeado (None se a IA ainda nao falou)."""
+    for m in reversed(historico):
+        if m.papel != "assistant":
+            continue
+        texto = " ".join(b.texto for b in m.blocos if isinstance(b, BlocoTexto)).strip()
+        if texto:
+            return texto
+    return None
+
+
 async def executar_passo(
     caso: CasoPasso, llm: LLMPort, *, perfil: PerfilAtendimento | None = None
 ) -> ResultadoTurno:
@@ -124,6 +135,10 @@ async def executar_passo(
     eventos_anteriores = eventos_do_historico(historico)
     amb = await montar_ambiente_do_caso(caso, llm, coletor, perfil)
     estado = EstadoAtendimento.de_dict(dict(caso.estado))
+    if not (estado.ultima_resposta_ia or "").strip():
+        # a IA ja falou no historico: o estado de producao guarda a ultima resposta, e sem ela o
+        # turno abriria a conversa de novo (abertura fixa, spec 056)
+        estado = replace(estado, ultima_resposta_ia=_ultima_fala_da_ia(historico))
     await amb.transcricao.acrescentar(amb.conversa_id, historico)
     await amb.atendimento.salvar(amb.loja_id, amb.lead_id, estado)
     sessao = Sessao(

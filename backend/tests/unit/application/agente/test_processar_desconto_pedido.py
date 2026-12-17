@@ -12,11 +12,17 @@ from dataclasses import replace
 
 from app.adapters.outbound.llm.fake import RespostaRoteirizada
 from app.application.agente.estado import EstadoAtendimento
-from app.application.agente.turno import ganchos_padrao
 from app.application.llm import BlocoTexto, MensagemLLM
 
 from .apoio_ferramentas import item
-from .apoio_processar import Cenario, chamada, criar_cenario, resultados_json, texto
+from .apoio_processar import (
+    Cenario,
+    chamada,
+    criar_cenario,
+    ganchos_padrao_sem_abertura,
+    resultados_json,
+    texto,
+)
 
 MOSTRADO = {"sku": "IP15PM-256-SEMI", "preco_pix": "3470.00"}
 RASCUNHO_RUIM = (
@@ -27,7 +33,7 @@ RASCUNHO_RUIM = (
 
 async def _cenario(*roteiro: RespostaRoteirizada) -> Cenario:
     # sem a `cor_mais_barata` e a `pergunta_final` (outros ganchos) para isolar o verificador
-    padrao = ganchos_padrao()
+    padrao = ganchos_padrao_sem_abertura()
     ganchos = replace(
         padrao,
         depois=(),

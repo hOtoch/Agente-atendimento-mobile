@@ -78,8 +78,8 @@ async def test_o_estado_tem_um_unico_bloco_de_objetivo_e_nenhuma_proxima_pergunt
     (estado,) = _estados_do_turno(c)
     assert estado.count("OBJETIVO DO TURNO") == 1
     assert "PRÓXIMA PERGUNTA" not in estado
-    # 1a resposta, nome desconhecido, ritmo direto: fatos e so o nome
-    assert "a única pergunta é o nome" in estado
+    # nome desconhecido e nunca perguntado (sem o gancho `abertura`): o objetivo e o nome
+    assert "saber como chamar o cliente" in estado
     assert '"Como posso te chamar?"' in estado
 
 
@@ -326,7 +326,7 @@ async def test_o_rastro_grava_o_objetivo_do_turno() -> None:
     (resumo,) = obs.resumos
     (payload,) = [p for t, p in resumo.eventos if t == "objetivo_do_turno"]
     assert payload["passo"] == "nome" and payload["origem"] == "nome"
-    assert payload["modo"] == "fatos_e_nome"
+    assert payload["modo"] == "normal"  # spec 056: so ha o modo normal
     # so no rastro: a tabela de eventos nao ganha uma linha por turno
     assert "objetivo_do_turno" not in [t for t, _ in _eventos(c)]
 

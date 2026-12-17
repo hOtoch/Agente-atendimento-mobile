@@ -153,7 +153,6 @@ def montar_situacao(
         ficha=estado.ficha,
         nome_conhecido=nome_conhecido,
         nome_perguntado=estado.nome_perguntado,
-        primeira_resposta=not (estado.ultima_resposta_ia or "").strip(),
         ritmo=ctx.voz.respostas.ritmo if ctx.voz is not None else Ritmo.DIRETO,
         uso_perguntado=estado.uso_perguntado,
         pular=pendencias_a_pular(ctx, estado),

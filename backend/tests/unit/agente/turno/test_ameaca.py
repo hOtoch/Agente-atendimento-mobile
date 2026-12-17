@@ -179,5 +179,6 @@ def test_ordem_do_gancho_entre_o_preco_e_a_cor_mais_barata() -> None:
     g = ganchos_padrao()
     nomes = [x.__module__.rsplit(".", 1)[-1] for x in g.depois]
     assert nomes.index("preco_pedido") < nomes.index("ameaca") < nomes.index("cor_mais_barata")
-    assert g.antes[-1].__module__.rsplit(".", 1)[-1] == "ameaca"
+    # a abertura (spec 056) e a ultima da cadeia; a ameaca vem logo antes
+    assert g.antes[-2].__module__.rsplit(".", 1)[-1] == "ameaca"
     assert "ameaca" in [v.__module__.rsplit(".", 1)[-1] for v in g.verificadores]
