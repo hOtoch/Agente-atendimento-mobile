@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0032), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0033), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-34 tabelas de negócio descritas aqui (a migration 0032 criou `leads_vistos` e acrescentou `leads.vendedor_atribuido_em` com um gatilho; a migration 0031 não criou tabela: só 3 colunas em `usuarios`, os papéis gerente/vendedor; a migration 0030 não criou tabela: reformou `perfis_atendimento` e acrescentou `mensagens.perfil_versao_id`; a migration 0029 criou `cadastro_erp_regras` e `cadastro_erp_pendentes`; a 0028 não criou tabela: só a coluna `lojas.ia_pausada`; a migration 0027 também não: só 4 colunas em `conexao_erp`; as 4 `eval_*` vieram na migration 0026, `horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+34 tabelas de negócio descritas aqui (a migration 0033 não criou tabela: só `perfil_loja.horario_observacao` e a conversão do texto antigo de `horarios`; a migration 0032 criou `leads_vistos` e acrescentou `leads.vendedor_atribuido_em` com um gatilho; a migration 0031 não criou tabela: só 3 colunas em `usuarios`, os papéis gerente/vendedor; a migration 0030 não criou tabela: reformou `perfis_atendimento` e acrescentou `mensagens.perfil_versao_id`; a migration 0029 criou `cadastro_erp_regras` e `cadastro_erp_pendentes`; a 0028 não criou tabela: só a coluna `lojas.ia_pausada`; a migration 0027 também não: só 4 colunas em `conexao_erp`; as 4 `eval_*` vieram na migration 0026, `horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -169,7 +169,8 @@ erDiagram
     perfil_loja {
         uuid loja_id PK
         string nome_exibicao
-        jsonb horarios
+        jsonb horarios "formato canonico: dia -> HH:MM-HH:MM"
+        string horario_observacao
         bool responder_em_audio
         bool nota_fiscal
         string garantia_novo
@@ -645,7 +646,8 @@ Como a transcrição é consultada (comentário em `db/transcricao.py`): `lead_i
 | `nome_exibicao` | varchar(200) | não | | Nome que a IA usa ao falar com o cliente. |
 | `tom_de_voz` | text | não | `''` | Instruções de tom (legado: o painel não pergunta mais, mas o `PUT` da aba Loja devolve o valor intacto). Não entra no prompt quando está vazio/só espaços nem quando a loja tem um perfil de atendimento vigente ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)). |
 | `endereco` | text | não | `''` | Endereço da loja. |
-| `horarios` | jsonb | não | `'{}'::jsonb` | Mapa texto->texto, ex.: `{"seg-sex": "09:00-18:00"}`; o repositório converte chaves e valores para `str`. |
+| `horarios` | jsonb | não | `'{}'::jsonb` | O horário da loja. Desde a migration 0033 (spec 053) é gravado **só no formato canônico**: `{"seg": "09:00-18:00", "sab": "09:00-13:00"}` (chaves `seg`, `ter`, `qua`, `qui`, `sex`, `sab`, `dom`; dia fechado **omitido**). Quem escreve é o `PUT /config/horario-loja`. Lojas antigas podem ainda ter texto livre (`{"Segunda a sexta": "9h às 19h"}`) quando a migration não o entendeu; o `GradeLoja.de_mapa` devolve `None` para ele. O repositório converte chaves e valores para `str`. |
+| `horario_observacao` | text | não | `''` | Observação do horário (ex.: `Feriados: fechado`; até 200 caracteres na validação, não no banco). Migration 0033. A conversão do texto antigo move para cá a menção a feriado. |
 | `whatsapp_contato` | varchar(32) | não | `''` | Contato exibido. |
 | `responder_em_audio` | boolean | não | `true` | Se a IA responde em áudio quando o cliente manda áudio (0005). |
 | `garantia` | text | **sim** | | Texto único de garantia (0010). Hoje é o **legado**: vale para o tipo (novo ou seminovo) que não tem texto próprio (`garantia_novo`/`garantia_seminovo`). Limite de 500 caracteres só na validação. |
@@ -663,7 +665,7 @@ Como a transcrição é consultada (comentário em `db/transcricao.py`): `lead_i
 
 Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e passam por limite de caracteres na validação (`LIMITES_TEXTO_PERFIL`, [apps/config-loja.md](apps/config-loja.md)); o tamanho do banco acompanha os limites dos campos novos da 0015.
 
-- **Escreve:** `RepositorioConfigLojaSql.salvar_perfil`. **Lê:** `obter_perfil` (a cada turno da conversa e no painel de configuração). Detalhes de regra em [apps/config-loja.md](apps/config-loja.md).
+- **Escreve:** `RepositorioConfigLojaSql.salvar_perfil` (o `PUT /config/perfil` do painel **preserva** `horarios` e `horario_observacao`: o horário só muda por `RepositorioHorarioLojaSql.salvar`, spec 053) e o seed. **Lê:** `obter_perfil` (a cada turno da conversa e no painel de configuração), `RepositorioHorarioLojaSql.obter` e `LeitorHorarioLojaSql.horarios` (o Desempenho lê `horarios` por SQL cru). Detalhes de regra em [apps/config-loja.md](apps/config-loja.md).
 
 ### 3.9 `regras_preco`
 
@@ -1211,6 +1213,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0030 | `0030_perfil_sem_teste.py` | Perfil vale na hora, sem teste (spec 045). `perfis_atendimento` ganha `enviado_por` (FK `usuarios` **SET NULL**), `aceite_em` e `aceite_texto` (nulas) ; **só aditiva**: `tentativas_teste`, `conta_no_limite` e `teste` ficam sem uso e a CHECK de `situacao` continua com as 5 situações, para o rollback do CD. **Promove as pendentes** (uma instrução só, por loja): a versão de maior `numero` entre as `em_teste`, as `em_revisao` e as `recusado` pelo teste automático (`aprovado_em IS NULL` e `teste->'quebrados'` não vazio), se for mais nova que a `aprovado` mais recente, vira `aprovado` (`aprovado_em = decidido_em = now()`, `motivo_recusa = NULL`) e a aprovada anterior vira `substituido`; as `em_teste` e `em_revisao` que sobrarem viram `substituido`; recusas da equipe **não** são promovidas. `mensagens` ganha `perfil_versao_id` (uuid nulo, FK `perfis_atendimento` **SET NULL**, sem índice). O `downgrade` remove as colunas novas; a promoção **não** é desfeita. O código anterior roda sobre o banco migrado (rollback do CD sem `downgrade`) |
 | 0031 | `0031_papeis.py` | Logins da loja com papel (spec 046), **só aditiva**: `usuarios` ganha `papel` (text nulo, CHECK `ck_usuarios_papel_valido`: nulo ou `gerente`/`vendedor`), `vendedor_id` (uuid nulo, FK `vendedores.id` **SET NULL**, índice único parcial `uq_usuarios_vendedor_id`) e `nome` (text nulo). **Backfill:** `UPDATE usuarios SET papel = 'gerente' WHERE NOT admin` (o dono de hoje continua podendo tudo). O código anterior ignora as colunas e ainda cria login sem papel (que vale gerente na leitura), então o rollback do CD é seguro. As sessões abertas no Redis, sem `papel`, valem gerente até expirar. O `downgrade` remove o CHECK, o índice, a FK e as 3 colunas. Renumerada de 0030 para 0031 porque a spec 045 entrou antes na `main` |
 | 0032 | `0032_vistos.py` | Visto por login e hora da atribuição (spec 047), **só aditiva**: cria `leads_vistos` (PK `(lead_id, usuario_id)`, FKs **CASCADE** para `leads` e `usuarios`, índice `ix_leads_vistos_usuario_id`), `leads` ganha `vendedor_atribuido_em` (timestamptz nulo, **sem backfill**: o antigo conta como visto) e nasce o gatilho `leads_atribuicao` (função plpgsql `leads_grava_atribuicao`) que grava a hora quando `vendedor_id` passa a um vendedor diferente. O código anterior ignora a tabela e a coluna, então o rollback do CD é seguro. O `downgrade` remove o gatilho, a função, a coluna e a tabela |
+| 0033 | `0033_horario_loja.py` | Horário da loja em grade (spec 053), **só aditiva**: `perfil_loja` ganha `horario_observacao` (text NOT NULL, padrão `''`) e, linha a linha, converte `horarios` do texto livre para o canônico quando `converter_texto_livre` entende **tudo** (feriado vira a observação); o ilegível e o que já era canônico ficam intactos. O código anterior ignora a coluna e lê o mapa canônico (rollback do CD seguro). O `downgrade` só remove a coluna: a conversão **não** é desfeita. Importa `app.domain.horario_loja` (função pura): se ela mudar depois, a migration antiga roda com a versão nova |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -1373,3 +1376,5 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **`vendedor_atribuido_em` é do gatilho e fica no banco mesmo se o vendedor sair (spec 047).** O gatilho só grava quando `vendedor_id` passa a um valor **não nulo** e diferente; devolver para a IA (`vendedor_id` nulo) não limpa a hora, e atribuir o mesmo vendedor de novo não a renova. Quem testa a regra precisa de Postgres (o gatilho não existe na porta em memória).
 - **O visto de quem assume vem do relógio da aplicação, a atribuição do `now()` do banco (spec 047).** `assumir` grava a atribuição (gatilho) e o visto (`_agora()` do caso de uso) logo depois; uma diferença de relógio entre API e Postgres pode deixar a conversa recém-assumida como "Nova" por instantes.
 - **Os campos da spec 049 são chaves novas dentro do jsonb, sem migration.** `regras.nomes_ignorados` e `vistos.importados` entram na leitura com `d.get(..., {})`, então linhas gravadas antes continuam válidas (teste `test_le_jsonb_antigo_sem_os_campos_da_spec_049`). `nomes_ignorados` fica vazio nos ignorados antigos e `vistos.importados` só se enche na próxima sincronização; até lá, corrigir um importado grava a correção sem assinatura.
+- **`perfil_loja.horarios` só é canônico depois da 0033 e pode continuar texto livre (spec 053).** A migration converte o que entende e **deixa o resto como estava**; a loja convertida e a que refez a grade têm `{"seg": "09:00-18:00", ...}`, a ilegível ainda tem o texto antigo. Código que lê o mapa deve usar `GradeLoja.de_mapa` / `HorarioFuncionamento.de_mapa` (devolvem vazio/`None` para o texto livre), nunca assumir o formato. Não há CHECK no banco.
+- **A grade vale para todo o passado (spec 053).** Não há histórico de `perfil_loja.horarios`: o ganho fora do horário do Desempenho aplica a grade de hoje aos 366 dias possíveis do período; mudar o expediente reescreve a leitura de períodos antigos.

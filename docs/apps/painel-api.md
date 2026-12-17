@@ -51,7 +51,8 @@ Conceitos importantes:
 | `backend/app/application/painel/publicador.py` | Porta `PublicadorPainel`, `PublicadorPainelNulo`, `publicar_sem_falhar` |
 | `backend/app/application/painel/pausar_ia.py` | `PausarIAProvisorio`: pausa a IA quando o vendedor fala pelo celular da loja (`fromMe`) |
 | `backend/app/application/painel/memoria.py` | `RepositorioPainel` e publicador em memória para testes; `VistosEmMemoria` (porta `VistosLead` em memória, spec 047) |
-| `backend/app/application/metricas.py` | `MetricasAgente` (caso de uso), porta `LeitorMetricas`, tipos brutos e de resultado (`TotaisPeriodo`, `Kpis`, `Indicador`, `MetricasResultado`...) |
+| `backend/app/application/metricas.py` | `MetricasAgente` (caso de uso), portas `LeitorMetricas` (desde a spec 053 também `atividade_ia`) e `LeitorHorarioLoja`, tipos brutos e de resultado (`TotaisPeriodo`, `Kpis`, `Indicador`, `MetricasResultado`, `AtividadeIa`, `ForaDoHorarioResultado`...) |
+| `backend/app/domain/fora_do_horario.py` | Spec 053: a conta do ganho fora do horário (`resumir_fora_do_horario`, `fora_do_horario`, `espera_ate_abrir`); ver [dominio.md](dominio.md) seção 41 |
 | `backend/app/domain/metricas.py`, `backend/app/domain/precos.py` | Regras puras: `Periodo` (fuso), `razao`, `variacao_pct`, `taxa_cache`, `classificar_motivo_handoff`; tabela de preços por modelo e `custo_usd` ([dominio.md](dominio.md)) |
 | `backend/app/adapters/inbound/http/painel.py` | Router `/lojas/{loja_id}` com as rotas do painel + SSE e, desde a spec 047, `GET /leads/pendencias` e o `router_visto` (só `POST /leads/{lead_id}/visto`, guarda `loja_autorizada_equipe_admin_altera`) |
 | `backend/app/adapters/outbound/db/vistos.py` | `VistosLeadSql` (spec 047): `marcar_visto` (upsert com `GREATEST`) e `dados_de_pendencia` (uma consulta por tipo de dado, por loja) |
@@ -306,6 +307,38 @@ Demais blocos da resposta:
 | `modelos_procurados` | Top 10 de aparelhos (leads distintos que consultaram estoque ou registraram interesse), agrupados sem diferenciar maiúsculas |
 | `mapa_horario` | Mensagens **recebidas** por dia da semana (0 = segunda) e hora local; só células com mensagens |
 | `series` | Um ponto por dia do período, inclusive dias zerados |
+| `fora_do_horario` | Spec 053: o ganho fora do horário (seção abaixo); `null` se a loja não cadastrou a grade do horário |
+
+#### Ganho fora do horário (spec 053)
+
+**Visão leiga:** responde "quanto a IA atendeu enquanto a loja estava fechada?". O dono vê a faixa do topo do Desempenho ([painel.md](../painel.md#tela-desempenho-desempenho)); a definição de cada número está em [desempenho.md](../desempenho.md#ganho-fora-do-horário-a-faixa-do-topo).
+
+```mermaid
+sequenceDiagram
+    participant UI as Desempenho
+    participant R as http/metricas.py
+    participant M as MetricasAgente
+    participant H as LeitorHorarioLojaSql
+    participant L as LeitorMetricasSql
+    participant D as domain/fora_do_horario
+    UI->>R: GET /lojas/{id}/metricas?de=&ate=
+    R->>M: executar(loja_id, de, ate)
+    M->>H: horarios(loja_id) (perfil_loja.horarios)
+    alt sem grade (HorarioFuncionamento.cadastrado = false)
+        M-->>R: fora_do_horario = None
+    else com grade
+        M->>L: atividade_ia(periodo) e atividade_ia(anterior)
+        L-->>M: respostas da IA, leads com acordo, handoffs
+        M->>D: resumir_fora_do_horario(grade, ...) por período
+        D-->>M: conversas, acordos, prontos, espera e tempo de resposta médios
+        M-->>R: ForaDoHorarioResultado (7 Indicadores com variação)
+    end
+```
+
+- **Consulta nova** (`LeitorMetricasSql.atividade_ia`, SQL cru): uma linha por resposta da IA do período (`mensagens` com `autor = 'ia'` e `direcao = 'saida'`), com a **última mensagem do cliente antes dela** por `LEFT JOIN LATERAL` (aproveita `ix_mensagens_conversa_id_criado_em`), mais os leads com acordo (mesmo critério do KPI `acordos_fechados`, extraído para `_ACORDO_FECHADO`) e os handoffs datados (`dono_mudou` com motivo). O SQL só traz linhas; a conta é do domínio.
+- **Dois períodos:** o atual e o anterior passam pela mesma `atividade_ia` e pela mesma grade (a de hoje). A `fatia` divide pelas `conversas_ativas` de cada período (já vindas de `totais`).
+- **Os 7 indicadores** de `ForaDoHorarioSchema`: `conversas`, `acordos`, `taxa_conversao` (acordos / conversas), `fatia` (conversas / conversas ativas), `espera_media_ms`, `tempo_resposta_media_ms` e `prontos_vendedor`. Razões sem denominador e médias sem amostra são `null` (nunca zero inventado); durações em ms inteiros; razões com 4 casas.
+- **Fiação:** `get_metricas_agente` (`infra/dependencias.py`) passa a montar `MetricasAgente(RepositorioLojasSql, LeitorMetricasSql, LeitorHorarioLojaSql)`; o terceiro argumento é obrigatório (os testes unitários usam o `HorarioFalso` de `test_metricas.py`).
 
 Arredondamentos de apresentação (`schemas_metricas.py`): razões e latências como `float` com 4 casas; dinheiro em US$ como `Decimal` com 6 casas e no mínimo 2 (`2.00`, `0.006007`). O custo nunca é arredondado no domínio.
 
@@ -407,7 +440,7 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 | `backend/tests/unit/application/painel/test_pausar_ia.py` | Pausa provisória da IA |
 | `backend/tests/unit/adapters/test_publicador_painel.py` | Tópico por loja, JSON do evento, sem vazamento entre lojas |
 | `backend/tests/unit/adapters/test_sse.py` | Heartbeat, desconexão do cliente fecha a fonte (inclusive sob cancel scope do Starlette), headers |
-| `backend/tests/unit/application/test_metricas.py` | KPIs, variação, período, custo sem preço, séries completas |
+| `backend/tests/unit/application/test_metricas.py` | KPIs, variação, período, custo sem preço, séries completas e, na spec 053, o bloco `fora_do_horario` (taxas, comparação com o período anterior, loja sem grade devolve `None`) |
 | `backend/tests/unit/test_openapi.py` | Rotas no OpenAPI, união de eventos SSE, `openapi.json` do frontend em dia |
 | `backend/tests/unit/application/painel/test_casos_painel.py`, `backend/tests/unit/test_filtro_sse.py` | Recorte por papel, 404, assumir pelo login, vendedor do gerente com 0% e o filtro do SSE (cache, `DonoMudou`, evento desconhecido) |
 | `backend/tests/unit/application/painel/test_pendencias.py`, `backend/tests/integration/test_painel_vistos.py`, `test_migration_0032.py` | Pendência por papel e por login com a porta em memória; `visto` e `pendencias` com Postgres (visto por login, admin não grava, 404 do vendedor, última mensagem, cada caminho que atribui e o gatilho, upgrade/downgrade da 0032) |
@@ -415,7 +448,7 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 | `backend/tests/unit/test_rotas_protegidas.py` | 401/403 em toda rota `/lojas/{loja_id}` e a lista `ROTAS_DE_EQUIPE` ([auth.md](auth.md)) |
 | `backend/tests/integration/test_painel_api.py`, `test_painel_sql.py` | Rotas e repositório do painel com Postgres |
 | `backend/tests/integration/test_barramento_redis.py` | Pub/sub real |
-| `backend/tests/integration/test_metricas_api.py`, `test_metricas_sql.py` | Agregação SQL e rota de métricas |
+| `backend/tests/integration/test_metricas_api.py`, `test_metricas_sql.py` | Agregação SQL e rota de métricas (spec 053: `atividade_ia` com Postgres e o bloco `fora_do_horario` na resposta, com e sem grade) |
 | `backend/tests/integration/test_popular_metricas_demo.py`, `backend/tests/unit/scripts/test_popular_metricas_demo.py` | Script de demonstração (determinismo, `--remover`, recusa de banco de teste) |
 | `frontend/src/lib/api/eventos.test.ts` | `assinarEventosLoja` e interpretação dos eventos |
 
@@ -445,6 +478,9 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 - **`dados_de_pendencia` assume um login por vendedor (spec 047).** O visto do dono, para o "Nova (Ana)" do gerente, junta `leads_vistos` com `usuarios.vendedor_id = leads.vendedor_id`; vale porque `uq_usuarios_vendedor_id` garante um login por vendedor. Dois logins para o mesmo vendedor quebrariam essa junção.
 - **Marco das mensagens não vistas (spec 047).** O servidor conta as mensagens do cliente depois de `COALESCE(visto, vendedor_atribuido_em)`, mas o domínio usa o **maior** dos dois (`pendencia_de`): a consulta traz instantes a mais (as anteriores à atribuição, quando há visto antigo) e o domínio descarta o excesso. Mudar um lado sem o outro desalinha o contador.
 - **O gerente sem vendedor ligado não tem "minhas" (spec 047).** `vendedor_do_login` nulo: ele não recebe `nova` nem `nao_vistas`, só `aguardando_sem_vendedor` (vale para todos) e `nova_do_vendedor`. O vínculo nasce no primeiro "assumir" dele.
+- **A grade de hoje lê o passado (spec 053).** O ganho fora do horário aplica o `perfil_loja.horarios` atual aos até 366 dias do período e do anterior; mudar o expediente muda o resultado de períodos antigos. O bloco é `null` quando o `HorarioFuncionamento.de_mapa` do salvo não tem nenhum dia legível (só `HH:MM-HH:MM` conta, `HorarioFuncionamento.cadastrado`); um mapa misto (alguns dias no formato canônico, outros em texto livre) conta como cadastrado só com os dias legíveis, e os demais viram "fechado".
+- **`atividade_ia` traz uma linha por resposta da IA do período (spec 053).** Com o período máximo (366 dias, duas vezes) o volume pode ser grande; a conta roda em memória no `fora_do_horario`. O índice `ix_mensagens_conversa_id_criado_em` sustenta o `LATERAL`, mas não há medição de produção registrada.
+- **Aberta só pelo relógio, sem feriado (spec 053).** `fora_do_horario` não olha a observação nem feriados; "fechado por feriado" não entra na contagem.
 
 ## Specs relacionadas
 
@@ -457,3 +493,4 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 - [046-logins-papeis](../specs/046-logins-papeis/prd.md) — `CasosPainel` com `Solicitante` (recorte, 404, assumir pelo login, vendedor do gerente), `filtro_eventos.py`, rotas do painel e dos apontamentos em `loja_autorizada_equipe`, `AssumirIn.vendedor_id` opcional (EQ-333, EQ-335) ([tech-spec](../specs/046-logins-papeis/tech-spec.md)).
 - [047-conversas-atendente](../specs/047-conversas-atendente/prd.md) — `GET /leads/pendencias`, `POST /leads/{id}/visto` (`router_visto`, `loja_autorizada_equipe_admin_altera`), `CardLead.ultima_mensagem_em` e `pendencia`, porta `VistosLead`/`VistosLeadSql`, `leads_vistos` e `vendedor_atribuido_em` (migration 0032) ([tech-spec](../specs/047-conversas-atendente/tech-spec.md)).
 - [049-telas-cadastro-erp](../specs/049-telas-cadastro-erp/prd.md) — cinco handlers novos em `erros.py` para o cadastro do ERP, todos com `codigo` estável para a tela ([tech-spec](../specs/049-telas-cadastro-erp/tech-spec.md)).
+- [053-ganho-fora-do-horario](../specs/053-ganho-fora-do-horario/prd.md) — bloco `fora_do_horario` em `GET /metricas` (`MetricasAgente`, `LeitorMetricasSql.atividade_ia`, `LeitorHorarioLojaSql`, `ForaDoHorarioSchema`) ([tech-spec](../specs/053-ganho-fora-do-horario/tech-spec.md)).

@@ -53,7 +53,7 @@ Quem pode mexer: qualquer login da loja lê e salva; o admin geral também alter
 | `backend/migrations/versions/0025_horario_ia.py` | Cria `horario_ia` |
 | `frontend/src/features/configuracoes/horario-ia.ts` | Tipos, `DIAS_SEMANA`, conversão corpo ⇄ formulário, `validarForm` (as mesmas regras do backend) e `distribuirErros` (422 por campo) |
 | `frontend/src/features/configuracoes/use-config-horario-ia.ts` | Hook: carrega o último salvo e salva o corpo completo |
-| `frontend/src/features/configuracoes/horario-ia-cartao.tsx` | Cartão `HorarioIa` (grupo "IA atende 24h"/"Horário próprio", uma linha por dia com `Switch` e dois campos de hora) |
+| `frontend/src/features/configuracoes/horario-ia-cartao.tsx` | Cartão `HorarioIa` (grupo "IA atende 24h"/"Horário próprio"; desde a spec 053 a lista dos 7 dias é a `GradeSemanal` do design system, compartilhada com o [Horário da loja](config-loja.md#horário-da-loja-em-grade-spec-053)) |
 | `frontend/src/lib/api/{openapi.json,schema.d.ts}` | Gerados (não documentar linha a linha) |
 
 ## Entidades
@@ -202,8 +202,10 @@ Não há variável de ambiente nova. A constante `RETOMADA_MAXIMA` (72 h), o lot
 - **O retorno da IA para conversas do vendedor continua com as regras dele (até 12 h)**; a retomada desta spec é só das conversas da IA. Fora do horário o retorno fica calado (pela guarda) e volta a valer na abertura.
 - **O aviso usa o `NotificarVendedorNoHandoff` com `conversa_com_ia`.** O vendedor é o do lead ou o próximo da distribuição; **distribui** um vendedor ao lead se ele ainda não tinha (grava só `vendedor_id`, sem mudar o dono), e o resumo estruturado é gravado em `eventos` (`handoff_resumo`) a cada aviso (uma vez por período).
 - **Divergência spec x código.** A tech-spec 034 previa mexer em `domain/onboarding.py`, `application/followup.py`, `application/notificar_vendedor.py` e `infra/ganchos/comandos.py`; o código só tocou `guarda.py` (o follow-up já consultava `loja_liberada`), `application/entrada/comandos.py` (e não `infra/ganchos/comandos.py`) e `handoff.py` (o parâmetro `observacoes_llm`).
+- **Não confundir com o horário da loja (spec 053).** O `horario_ia` diz quando a IA fala; o expediente do lojista é `perfil_loja.horarios` ([config-loja.md](config-loja.md#horário-da-loja-em-grade-spec-053)), que alimenta retirada, "loja aberta agora", o retorno da IA e o ganho fora do horário do Desempenho. A spec manteve os dois separados (ligar um ao outro ficou fora do escopo): uma loja pode ter a IA 24h e o expediente das 9h às 18h, e o "fora do horário" do Desempenho segue o expediente, não o horário da IA.
 
 ## Specs relacionadas
 
 - [034-horario-da-ia](../specs/034-horario-da-ia/prd.md): horário de atendimento da IA (M44): tabela `horario_ia` (migration 0025), rota `config/horario-ia`, silêncio pela `GuardaLiberacao`, aviso ao vendedor, retomada na abertura e card em Ajustes ([tech-spec](../specs/034-horario-da-ia/tech-spec.md)).
 - [041-ajustes-visual](../specs/041-ajustes-visual/prd.md): o cartão vira bloco na grade de Ajustes (estado "24h" ou "Horário próprio") com `HorarioIaPainel` num painel lateral; só frontend, nenhuma rota nem regra muda ([tech-spec](../specs/041-ajustes-visual/tech-spec.md)).
+- [053-ganho-fora-do-horario](../specs/053-ganho-fora-do-horario/prd.md): a lista dos 7 dias do painel passa a ser o `GradeSemanal` do design system (compartilhado com o Horário da loja); nada muda no `horario_ia` ([tech-spec](../specs/053-ganho-fora-do-horario/tech-spec.md)).
