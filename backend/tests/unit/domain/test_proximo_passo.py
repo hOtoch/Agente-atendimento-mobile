@@ -724,3 +724,16 @@ def test_equivalente_com_o_modelo_pedido_fica_adiado_atras_do_nome() -> None:
 def test_equivalente_cai_quando_o_cliente_escolhe_outro_aparelho() -> None:
     ficha = Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 15"))
     assert ja_resolvido(_PEDIDO_17, ficha)
+
+
+def test_equivalente_nao_cai_com_o_aparelho_que_ja_estava_na_ficha() -> None:
+    """Revisao do PR #490 (rodada 3): o modelo que ja estava na ficha quando a oferta nasceu nao e
+    uma escolha nova; so um terceiro aparelho derruba o equivalente."""
+    oferta = Candidato(
+        Passo.OFERECER_EQUIVALENTE,
+        "estoque",
+        {"modelo": "iPhone 16 Pro", "pedido": "Galaxy S24 Ultra", "na_ficha": "iPhone 16"},
+    )
+    assert not ja_resolvido(oferta, Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 16")))
+    assert ja_resolvido(oferta, Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 15")))
+    assert "na_ficha" not in texto_do_objetivo(decidir(_situacao(candidatos=(oferta,))))

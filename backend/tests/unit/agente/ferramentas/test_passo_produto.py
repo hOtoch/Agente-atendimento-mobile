@@ -139,6 +139,46 @@ async def test_caso_2026_12_17_nao_tem_com_equivalente_so_fatos_e_oferecer_equiv
     assert passo.origem == "estoque"
 
 
+async def _objetivo_com_nome(saida: _Saida) -> Passo:
+    from app.domain.perfil_atendimento import Ritmo
+    from app.domain.proximo_passo import SituacaoTurno, decidir
+
+    sit = SituacaoTurno(
+        ficha=saida.estado.ficha,
+        nome_conhecido=True,
+        nome_perguntado=True,
+        primeira_resposta=False,
+        ritmo=Ritmo.DIRETO,
+        uso_perguntado=False,
+        pular=frozenset(),
+        formas_aceitas=(),
+        estilo=None,
+        candidatos=(_passo(saida),),
+    )
+    return decidir(sit).passo
+
+
+async def test_modelo_fora_do_estoque_com_outro_aparelho_ja_na_ficha_oferece_o_equivalente() -> (
+    None
+):
+    """Revisao do PR #490 (rodada 3, 2026-12-17): a ficha ja tinha o iPhone 16 e o cliente pede um
+    modelo que a loja nao trabalha; esse caminho nao grava o pedido na ficha, e o iPhone 16 de
+    antes nao e uma escolha feita depois da oferta: o objetivo e oferecer o equivalente."""
+    from app.application.agente.ferramentas import interesse
+    from app.domain.aparelho import ModeloAparelho
+    from app.domain.ficha import Ficha
+
+    amb = await _ambiente(LOJA_IPHONE)
+    antes = replace(VAZIO, ficha=Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 16")))
+    pelo_estoque = await _rodar(
+        amb, estoque, "consultar_estoque", _consulta(modelo="Galaxy S24 Ultra"), antes
+    )
+    assert await _objetivo_com_nome(pelo_estoque) is Passo.OFERECER_EQUIVALENTE
+    entrada = {"modelo": "Galaxy S24 Ultra", "capacidade": None, "cor": None}
+    pelo_interesse = await _rodar(amb, interesse, "registrar_interesse", entrada, antes)
+    assert await _objetivo_com_nome(pelo_interesse) is Passo.OFERECER_EQUIVALENTE
+
+
 async def test_iphone_conhecido_sem_estoque_o_equivalente_vira_o_objetivo() -> None:
     """Revisao do PR #490 (rodada 2, 2026-12-17): o iPhone 17 Pro e conhecido, entao a ferramenta
     grava o modelo pedido na ficha antes de devolver o equivalente; o decisor nao pode tratar

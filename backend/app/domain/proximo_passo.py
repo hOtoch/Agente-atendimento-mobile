@@ -338,14 +338,15 @@ def ja_resolvido(c: Candidato, ficha: Ficha) -> bool:
             or i.sku_estoque_confirmado is not None
         )
     if passo is Passo.OFERECER_EQUIVALENTE:
-        # so cai quando o cliente escolheu OUTRO aparelho: o modelo pedido que a loja nao tem pode
-        # ja estar na ficha (o consultar_estoque grava o iPhone conhecido antes de ver o estoque)
+        # so cai quando o cliente escolheu OUTRO aparelho depois da oferta: nem o modelo pedido (o
+        # consultar_estoque grava o iPhone conhecido antes de ver o estoque) nem o que ja estava na
+        # ficha quando a oferta nasceu (`na_ficha`) contam como escolha. Sem `pedido` nao ha como
+        # saber, e a oferta fica
         pedido = c.detalhe.get("pedido")
-        return (
-            pedido is not None
-            and i.modelo is not None
-            and i.modelo.nome.casefold() != pedido.casefold()
-        )
+        if pedido is None or i.modelo is None:
+            return False
+        ja_sabidos = {pedido.casefold(), c.detalhe.get("na_ficha", "").casefold()}
+        return i.modelo.nome.casefold() not in ja_sabidos
     if passo is Passo.USO:
         return bool((ficha.uso or "").strip())
     pendencia = _DA_PENDENCIA_DO_PASSO.get(passo)
@@ -497,7 +498,7 @@ def _detalhe_legivel(detalhe: Mapping[str, str]) -> str:
     itens = [
         f"{k}: {v}"
         for k, v in detalhe.items()
-        if k not in {"motivo", "pagamento", "opcoes", "pedido"}
+        if k not in {"motivo", "pagamento", "opcoes", "pedido", "na_ficha"}
     ]
     return f" ({'; '.join(itens)})" if itens else ""
 
