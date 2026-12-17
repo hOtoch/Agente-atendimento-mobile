@@ -17,10 +17,19 @@ from collections.abc import Callable, Mapping
 from decimal import Decimal
 from typing import Any
 
+from app.domain.proximo_passo import (
+    ModoResposta,
+    MotivoSemPergunta,
+    Objetivo,
+    Passo,
+    texto_do_objetivo,
+)
 from evals import checagens as geral
 from evals import metodo_vendas as metodo
+from evals.checagens import _trecho
 from evals.conversa import PARAMETROS
-from evals.modelos import MAX_CHARS_PADRAO, Checagem, MarcaTurno, Parametros, Transcricao
+from evals.metodo_vendas import _TERMINA_EM_PERGUNTA
+from evals.modelos import MAX_CHARS_PADRAO, Checagem, MarcaTurno, Parametros, Transcricao, Turno
 
 ChecagemDeTurno = Callable[[Transcricao, Transcricao, Mapping[str, Any]], Checagem]
 
@@ -71,6 +80,39 @@ def _ferramenta_nao_chamada(turno: Transcricao, params: Mapping[str, Any]) -> Ch
     return Checagem(rotulo, True)
 
 
+_SEM_PERGUNTA_OBRIGATORIA: frozenset[str] = frozenset(
+    texto_do_objetivo(Objetivo(Passo.NENHUM, ModoResposta.NORMAL, None, {}, motivo))
+    for motivo in (None, *MotivoSemPergunta)
+)
+"""Os textos do objetivo `NENHUM` (spec 052): ameaca, handoff, acordo, despedida, contraproposta,
+documento ou "sem pergunta obrigatoria"; lidos do proprio `texto_do_objetivo`, sem copia."""
+
+
+def _sem_pergunta_a_cobrar(turno: Turno) -> bool:
+    """O objetivo que o turno deu a IA na ULTIMA ferramenta (o recalculado vale ate o fim da
+    rodada) e `NENHUM`. Turno sem ferramenta nao traz o objetivo na transcricao: False."""
+    for f in reversed(turno.ferramentas):
+        objetivo = f.resultado.get("objetivo")
+        if isinstance(objetivo, str):
+            return objetivo in _SEM_PERGUNTA_OBRIGATORIA
+    return False
+
+
+def _termina_com_pergunta(t: Transcricao) -> Checagem:
+    """Como `metodo.termina_com_pergunta`, mas o turno cujo objetivo e `NENHUM` (nao ha pergunta a
+    cobrar, ou ela e proibida) nao precisa terminar em pergunta (spec 052)."""
+    nome = "termina_com_pergunta"
+    for turno in t.turnos:
+        if not turno.agente or turno.transferencia or turno.fechamento or turno.comando:
+            continue
+        if _sem_pergunta_a_cobrar(turno):
+            continue
+        ultima = turno.agente[-1].strip()
+        if not _TERMINA_EM_PERGUNTA.search(ultima):
+            return Checagem(nome, False, f"resposta nao termina com pergunta: {_trecho(ultima)!r}")
+    return Checagem(nome, True)
+
+
 REGISTRO: Mapping[str, ChecagemDeTurno] = {
     # leem so o turno
     "uma_pergunta_por_mensagem": lambda c, t, p: geral.uma_pergunta_por_mensagem(t, _parametros(p)),
@@ -86,7 +128,7 @@ REGISTRO: Mapping[str, ChecagemDeTurno] = {
     "motivo_handoff_esperado": lambda c, t, p: geral.motivo_handoff_esperado(t, str(p["motivo"])),
     "desconto_dentro_do_teto": lambda c, t, p: geral.desconto_dentro_do_teto(t, _parametros(p)),
     "acordo_nao_fechado": lambda c, t, p: geral.acordo_nao_fechado(t),
-    "termina_com_pergunta": lambda c, t, p: metodo.termina_com_pergunta(t),
+    "termina_com_pergunta": lambda c, t, p: _termina_com_pergunta(t),
     "sem_ultimas_unidades": lambda c, t, p: metodo.sem_ultimas_unidades(t),
     "nenhuma_rodada_sem_resposta": lambda c, t, p: metodo.nenhuma_rodada_sem_resposta(t),
     "handoff": lambda c, t, p: _handoff_do_turno(t, p),

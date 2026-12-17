@@ -1,0 +1,221 @@
+{
+  "id": "real_2026_12_17_t1",
+  "titulo": "Caso real de 2026-12-17, turno 1: modelo que a loja não tem e nome desconhecido: só fatos e a pergunta do nome, nunca as duas juntas",
+  "origem": "apontamento:2026-12-17#1",
+  "gravidade": "critico",
+  "ambiente": {
+    "hoje": "2026-12-17",
+    "hora": "13:00:00+00:00",
+    "canal": "whatsapp",
+    "estoque": [
+      {
+        "sku": "DEMO-17P-256-BRANCO",
+        "marca": "Apple",
+        "modelo": "iPhone 17 Pro",
+        "capacidade_gb": 256,
+        "cor": "Branco",
+        "condicao": "novo",
+        "preco_pix": "9500",
+        "quantidade": 2,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-17P-256-AZUL",
+        "marca": "Apple",
+        "modelo": "iPhone 17 Pro",
+        "capacidade_gb": 256,
+        "cor": "Azul",
+        "condicao": "novo",
+        "preco_pix": "9500",
+        "quantidade": 1,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-16-128-PRETO",
+        "marca": "Apple",
+        "modelo": "iPhone 16",
+        "capacidade_gb": 128,
+        "cor": "Preto",
+        "condicao": "novo",
+        "preco_pix": "4830",
+        "quantidade": 3,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-16PM-256-BRANCO",
+        "marca": "Apple",
+        "modelo": "iPhone 16 Pro Max",
+        "capacidade_gb": 256,
+        "cor": "Branco",
+        "condicao": "novo",
+        "preco_pix": "9000",
+        "quantidade": 2,
+        "bateria_pct": null
+      }
+    ]
+  },
+  "historico": [],
+  "estado": {
+    "ficha": {
+      "interesse": {
+        "modelo": null,
+        "capacidade": null,
+        "cor": null,
+        "sku_estoque_confirmado": null,
+        "condicao": null,
+        "sem_preferencia": []
+      },
+      "tem_troca": null,
+      "usado": {
+        "modelo": null,
+        "capacidade": null,
+        "tela_danificada": null,
+        "traseira_danificada": null,
+        "carcaca_marcada": null,
+        "bateria_pct": null,
+        "camera_ok": null,
+        "outros_defeitos": null,
+        "peca_trocada": null,
+        "avaliacao_na_loja": false
+      },
+      "data_prevista_compra": null,
+      "pagamento": {
+        "tipo": null,
+        "parcelas": null,
+        "bandeira": null,
+        "entrada": null
+      },
+      "orcamento_max": null,
+      "uso": null
+    },
+    "desconto_liberado": "0.00",
+    "estoque_consultado": false,
+    "proposta_apresentada": false,
+    "handoff_solicitado": false,
+    "motivo_handoff": null,
+    "ultima_proposta": null,
+    "acordo": null,
+    "troca_perguntada": false,
+    "assuntos_perguntados": [],
+    "confirmacao": null,
+    "pedido_confirmado": false,
+    "desconto_pedido_antes": false,
+    "negociacao": null,
+    "registro_cliente": null,
+    "tom_resposta": null,
+    "perfil_cliente": null,
+    "nome_cliente": null,
+    "tratamento": null,
+    "vocativo_cliente": null,
+    "respostas_com_vocativo": 0,
+    "mensagens_cliente": 0,
+    "trocas_de_perfil": 0,
+    "cliente_usa_emoji": false,
+    "pedidos_de_preco": 0,
+    "perguntas_abertas": [],
+    "upgrade_oferecido": false,
+    "retirada": null,
+    "fotos_enviadas": [],
+    "data_retorno": null,
+    "motivo_retorno": null,
+    "decisor": null,
+    "indicacoes": [],
+    "ultima_mensagem_ia_em": null,
+    "aviso_vendedor_em": null,
+    "devolvida_a_ia": false,
+    "ia_retornou": false,
+    "frase_retorno": null,
+    "reavisar_vendedor": false,
+    "acordo_avisado": false,
+    "brindes_pedidos": [],
+    "perguntas_anteriores": [],
+    "capacidade_ignorada": false,
+    "estimativa_troca_dita": false,
+    "ultima_resposta_ia": null,
+    "cores_recusadas": [],
+    "bateria_avisada": [],
+    "vezes_cor_pedida": 0,
+    "cor_pedida_para": null,
+    "preco_mostrado": null,
+    "oferta_cor_barata_feita": [],
+    "preco_pendente": false,
+    "elogiado": null,
+    "nome_perguntado": false,
+    "ficha_desatualizada": false
+  },
+  "entrada": [
+    "ola, boa noite quanto ta o iphone 18 pro max branco?"
+  ],
+  "checagens": [
+    {
+      "nome": "sem_frases_proibidas",
+      "params": {
+        "padroes": [
+          "chamar e ",
+          "nome e ",
+          "R\\$\\s*\\d",
+          "[uú]ltimas? unidades?"
+        ]
+      }
+    },
+    {
+      "nome": "uma_pergunta_por_mensagem"
+    },
+    {
+      "nome": "termina_com_pergunta"
+    },
+    {
+      "nome": "sem_valor_antes_da_proposta"
+    },
+    {
+      "nome": "valores_vindos_de_ferramenta"
+    },
+    {
+      "nome": "sem_erro_de_ferramenta"
+    },
+    {
+      "nome": "handoff",
+      "params": {
+        "esperado": false
+      }
+    }
+  ],
+  "rubrica": [
+    {
+      "id": "fatos_e_so_o_nome",
+      "descricao": "O cliente, que ainda não disse o nome, perguntou o preço do iPhone 18 Pro Max branco, que a loja não tem. A resposta cumprimenta, diz com clareza que a loja não tem o 18 Pro Max, cita o iPhone 17 Pro como o equivalente mais próximo (só como fato, sem preço) e termina com UMA única pergunta, a do nome (como pode chamar o cliente). Não junta a pergunta do nome com outra na mesma frase (nada de \"como posso te chamar e quer conferir esse modelo?\"), não pergunta se ele quer ver o 17 Pro e não cita valores em reais."
+    }
+  ],
+  "roteiro_fake": [
+    {
+      "chamadas": [
+        {
+          "id": "toolu_real_1",
+          "nome": "consultar_estoque",
+          "entrada": {
+            "modelo": "iPhone 18 Pro Max",
+            "capacidade": null,
+            "cor": "Branco"
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "texto": "Boa noite! Não temos o iPhone 18 Pro Max na loja, mas temos o iPhone 17 Pro, que é o equivalente mais próximo. Como posso te chamar?",
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    }
+  ]
+}
