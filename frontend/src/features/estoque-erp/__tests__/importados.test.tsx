@@ -139,7 +139,7 @@ describe("Importados", () => {
 
   it("mostra a aba Importados ativa e o contador de pendentes", async () => {
     await montar()
-    expect(screen.getByRole("heading", { name: "Estoque do ERP" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Estoque" })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Importados" })).toHaveAttribute("aria-current", "page")
     expect(await screen.findByRole("link", { name: "Pendentes 2" })).toBeInTheDocument()
   })

@@ -31,7 +31,7 @@ function montar(props: Partial<Parameters<typeof CabecalhoEstoqueErp>[0]> = {}) 
 describe("CabecalhoEstoqueErp", () => {
   it("mostra o título e as três abas como links", () => {
     montar()
-    expect(screen.getByRole("heading", { name: "Estoque do ERP" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Estoque" })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /^Pendentes/ })).toHaveAttribute("href", "/estoque-erp")
     expect(screen.getByRole("link", { name: "Regras" })).toHaveAttribute("href", "/estoque-erp/regras")
     expect(screen.getByRole("link", { name: "Importados" })).toHaveAttribute("href", "/estoque-erp/importados")
