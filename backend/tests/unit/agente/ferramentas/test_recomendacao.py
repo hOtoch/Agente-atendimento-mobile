@@ -174,7 +174,7 @@ async def test_texto_pronto_lista_as_opcoes_em_topicos_sem_ponto_e_virgula() -> 
     assert "dobro" in acima and "passa um pouco do que você comentou" in acima
     assert "iPhone 12 128GB seminovo" in abaixo and "*R$ 1.999,00*" in abaixo
     assert ";" not in texto
-    assert linhas[-1].endswith("?") and texto.count("?") == 1
+    assert linhas[-1].endswith(".") and "?" not in texto  # so fatos: a pergunta e do objetivo
     # todo valor do texto existe na saida da ferramenta (o eval confere)
     import re
 
@@ -189,7 +189,7 @@ async def test_texto_pronto_so_com_o_principal_nao_vira_lista() -> None:
     r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "R$ 2.500"}, VAZIO)
     texto = r.conteudo["texto_pronto"]
     assert "acima" not in r.conteudo and "abaixo" not in r.conteudo
-    assert "*R$ 1.999,00*" in texto and texto.endswith("?") and texto.count("?") == 1
+    assert "*R$ 1.999,00*" in texto and texto.endswith(".") and "?" not in texto
     assert "•" not in texto and ";" not in texto
 
 
@@ -199,7 +199,7 @@ async def test_texto_pronto_acima_do_orcamento_diz_com_honestidade() -> None:
     texto = r.conteudo["texto_pronto"]
     assert "R$ 1.000" in texto and "*R$ 1.999,00*" in texto
     assert "cliente" not in texto  # nao repete o motivo escrito para a IA
-    assert texto.endswith("?") and ";" not in texto
+    assert texto.endswith(".") and "?" not in texto and ";" not in texto
 
 
 async def test_recomendacao_grava_orcamento_e_uso_mas_nao_confirma_item() -> None:
@@ -615,11 +615,11 @@ async def test_recomendacao_com_orcamento_so_da_marca_pedida() -> None:
     assert "Moto" not in c["texto_pronto"]
 
 
-async def test_marca_pedida_sem_estoque_pergunta_se_aceita_outra() -> None:
+async def test_marca_pedida_sem_estoque_diz_que_nao_tem_e_o_passo_e_a_marca() -> None:
     amb = await _com_fala("quero um Samsung", ITENS_MIX)
     r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "2500"}, VAZIO)
     assert not r.erro and r.conteudo["status"] == "sem_marca"
-    assert r.conteudo["texto_pronto"] == "Não temos Samsung agora. Quer ver de outra marca?"
+    assert r.conteudo["texto_pronto"] == "Não temos Samsung agora."
     assert "R$" not in str(r.conteudo)  # nao lista outra marca
 
 
@@ -684,13 +684,13 @@ async def test_marca_pedida_na_troca_do_meu_continua_valendo() -> None:
 
 async def test_ambigua_pede_escolha() -> None:
     """SCRUM-139: "iphone ou samsung, qual vale mais a pena?" (duas marcas, nada que as separe):
-    o código não escolhe a primeira da lista, devolve a pergunta pronta e nenhum aparelho."""
+    o código não escolhe a primeira da lista e não lista aparelho; o passo é a marca (spec 052)."""
     amb = await _com_fala("iphone ou samsung, qual vale mais a pena?", ITENS_MIX)
     r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "2500"}, VAZIO)
 
     assert not r.erro and r.conteudo["status"] == "pedir_marca"
     assert r.conteudo["marcas"] == ["Apple", "Samsung"]
-    assert r.conteudo["texto_pronto"] == "Você quer ver um iPhone ou um Samsung?"
+    assert "texto_pronto" not in r.conteudo
     assert "R$" not in str(r.conteudo)  # nenhum aparelho listado
     assert r.estado.ficha.orcamento_max == din(2500)  # o orçamento dito não se perde
 

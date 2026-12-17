@@ -17,10 +17,12 @@ from typing import Any
 import pytest
 
 from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.ferramentas import usado
 from app.application.config.entradas import EntradaLinhaTroca
 from app.domain.ficha import Ficha
 from app.domain.pagamento import PixDinheiro, calcular_pagamento, parcela_ate
-from app.domain.valores import Dinheiro, ModeloAparelho
+from app.domain.proximo_passo import Passo
+from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 from tests.unit.application.agente.apoio_ferramentas import (
     Ambiente,
     criar_ambiente,
@@ -107,8 +109,8 @@ async def test_avaliacao_aberta_so_traz_o_maximo_sem_avarias() -> None:
     assert est["maximo_sem_avarias"] == "R$ 2.000,00"
     assert "texto_pronto" not in est and "valor" not in est and "diferenca" not in est
     assert "só se o cliente perguntar" in est["instrucao"]
-    # a proxima pergunta do estado continua na ferramenta, como sempre
-    assert r.conteudo["proxima_pergunta"]
+    # o que falta na ficha continua como fato; a pergunta e do objetivo do turno (spec 052)
+    assert r.conteudo["faltam"] and "proxima_pergunta" not in r.conteudo
 
 
 async def test_aberta_com_aparelho_definido_nao_traz_diferenca_nem_preco_com_troca() -> None:
@@ -160,11 +162,17 @@ async def test_fechada_traz_o_bloco_completo_uma_vez() -> None:
     assert "mensagem" in est
 
 
-async def test_fechada_termina_com_a_proxima_pergunta_do_estado() -> None:
+async def test_fechada_sem_pergunta_no_texto_e_o_passo_da_proxima_pendencia() -> None:
+    """Spec 052: a estimativa deixa de terminar com a pergunta do estado; ela vira o `passo`."""
     amb = await _amb()
-    r = await amb.rodar("registrar_usado", COMPLETO, _estado_com_aparelho())
-    pergunta = r.conteudo["proxima_pergunta"]
-    assert pergunta and r.conteudo["estimativa_troca"]["texto_pronto"].endswith(pergunta)
+    saida = await usado.FERRAMENTAS[0].handler(
+        COMPLETO, _estado_com_aparelho(capacidade=Capacidade(128)), amb.ctx
+    )
+    texto = saida.conteudo["estimativa_troca"]["texto_pronto"]
+    assert "?" not in texto and texto.endswith(".")
+    assert "proxima_pergunta" not in saida.conteudo
+    assert saida.passo is not None
+    assert saida.passo.passo is Passo.PAGAMENTO_TIPO
 
 
 async def test_fechada_com_defeito_desconta() -> None:
@@ -328,8 +336,8 @@ async def test_regressao_2026_12_11_estimativa_sem_data_nao_traz_o_preco_com_a_t
     assert "Com a troca" not in texto and "com a troca" not in texto
     assert "R$ 3" not in texto and "R$ 5" not in texto  # nenhum preco do aparelho
     assert "parcel" not in texto.lower()
-    # a pergunta do estado (a data da compra) fecha o texto
-    assert texto.endswith(r.conteudo["proxima_pergunta"])
+    # a data da compra e o assunto seguinte: o passo, nao o fim do texto
+    assert "?" not in texto and "proxima_pergunta" not in r.conteudo
 
 
 async def test_estimativa_com_a_data_traz_o_preco_com_a_troca() -> None:
@@ -369,7 +377,7 @@ async def test_opcao_desmarcada_estimativa_nao_traz_o_valor_do_usado() -> None:
     assert "valor" not in est  # nem a chave com o valor: a IA nao pode dizer o que nao sabe
     assert "R$ 2.000,00" not in str(est)
     assert est["mensagem"]  # segue sendo texto pronto para enviar
-    assert texto.endswith(r.conteudo["proxima_pergunta"])
+    assert "?" not in texto
 
 
 async def test_opcao_desmarcada_com_a_data_traz_so_o_valor_final_com_a_troca() -> None:

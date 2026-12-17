@@ -24,22 +24,19 @@ from ._comum import Ferramenta, _objeto, _Saida, _texto_obrigatorio, _txt
 log = logging.getLogger(__name__)
 
 _PROXIMO_PASSO_ENVIADA = (
-    "A foto já foi enviada ao cliente (ela sai antes do seu texto). Aprove a escolha dele com "
-    "um elogio curto e verdadeiro e siga para o próximo passo; não descreva a imagem."
+    "A foto já foi enviada ao cliente (ela sai antes do seu texto); não descreva a imagem."
 )
 _PROXIMO_PASSO_SEM_FOTO = (
-    "Não há foto para mostrar; não comente foto. Aprove a escolha do cliente com um elogio "
-    "curto e verdadeiro, ligado a um atributo real do aparelho (cor, câmera, memória, bateria) "
-    "e siga para o próximo passo. Não invente atributo."
+    "Não há foto para mostrar; não comente foto. Não invente atributo do aparelho."
 )
-_PROXIMO_PASSO_JA_ENVIADA = "Esse aparelho já foi mostrado ao cliente; siga a conversa."
+_PROXIMO_PASSO_JA_ENVIADA = "Esse aparelho já foi mostrado ao cliente."
 _PROXIMO_PASSO_PEDIDA_SEM_FOTO = (
     "Não há foto dessa cor: diga ao cliente, com naturalidade, que não tem foto dessa cor "
-    "(não mande foto de outra cor nem do modelo) e volte à pergunta pendente do atendimento."
+    "(não mande foto de outra cor nem do modelo)."
 )
 _PROXIMO_PASSO_PEDIDA_ENVIADA = (
-    "A foto já foi enviada ao cliente (ela sai antes do seu texto). Diga em uma frase curta que "
-    "mandou a foto e volte à pergunta pendente do atendimento; não descreva a imagem."
+    "A foto já foi enviada ao cliente (ela sai antes do seu texto): avise que mandou a foto; "
+    "não descreva a imagem."
 )
 
 

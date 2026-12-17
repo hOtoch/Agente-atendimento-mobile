@@ -244,7 +244,7 @@ async def test_sku_obrigatorio_e_texto(entrada: dict[str, Any]) -> None:
     assert r.erro
 
 
-async def test_sem_foto_manda_aprovar_a_escolha_com_um_elogio_verdadeiro() -> None:
+async def test_sem_foto_so_diz_que_nao_ha_foto_e_nao_manda_elogiar() -> None:
     amb, _, _ = await _amb()
     estado = await _confirmado(amb)
 
@@ -252,18 +252,18 @@ async def test_sem_foto_manda_aprovar_a_escolha_com_um_elogio_verdadeiro() -> No
 
     passo = r.conteudo["proximo_passo"].lower()
     assert r.conteudo["enviada"] is False
-    assert "elogio" in passo and "atributo" in passo
-    assert "sem comentar foto" not in passo
+    assert "não há foto" in passo and "não invente atributo" in passo
+    assert "elogio" not in passo  # o elogio e estilo do prompt, nao ordem da ferramenta (spec 052)
 
 
-async def test_confirmar_item_manda_aprovar_a_escolha_mesmo_sem_foto() -> None:
+async def test_confirmar_item_nao_manda_elogiar_e_continua_chamando_a_foto() -> None:
     amb, _, _ = await _amb()
 
     r = await amb.rodar("confirmar_item", {"sku": SKU}, EstadoAtendimento())
 
     passo = r.conteudo["proximo_passo"].lower()
-    assert "elogio" in passo and "atributo" in passo
-    assert "não invente" in passo
+    assert "elogio" not in passo and "enviar_foto" in passo
+    assert "não invente atributo" in passo
 
 
 async def test_confirmar_item_grava_o_aparelho_elogiado() -> None:

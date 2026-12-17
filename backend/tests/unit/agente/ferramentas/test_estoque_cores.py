@@ -127,7 +127,8 @@ async def test_oito_cores_vao_todas_no_texto_pronto_em_lista() -> None:
         "- Amarelo",
         "- Cinza",
     ]
-    assert linhas[-1] == "Qual cor você prefere?"
+    assert linhas[-1] == "- Cinza"  # so a lista: a pergunta da cor e do objetivo (spec 052)
+    assert "?" not in c["texto_pronto"]
     assert "texto_pronto" in c["instrucao"] and "3 opções" not in c["instrucao"]
     assert "mais 5 cores" not in c["mensagem"]
 

@@ -2,13 +2,14 @@
 
 `recomendar_aparelho`: com o orcamento (e o uso) do cliente o dominio escolhe o aparelho que mais se
 aproxima do teto e os dois vizinhos de preco (um pouco acima, ate 15% alem do teto, e um pouco
-abaixo); o codigo monta a lista em topicos e a IA so a envia, com uma pergunta so. Sem orcamento
-pergunta o orcamento; se o cliente ja ignorou essa pergunta (spec 010) devolve 3 opcoes, com
-preco, em vez de repetir: as mais em conta so se ele falou de preco baixo (spec 024).
-Marca pedida (na fala ou na ficha): so itens dela; sem estoque da marca, o codigo pergunta se
-aceita outra (`sem_marca`), sem listar outra marca. A marca do aparelho que ele ja tem ou da na
-troca nao conta; duas marcas pedidas sem nada que as separe (`MarcaAmbigua`) viram a pergunta
-pronta "Voce quer ver um iPhone ou um Samsung?" (`pedir_marca`), sem listar aparelho (SCRUM-139).
+abaixo); o codigo monta a lista em topicos (so fatos: a pergunta vem do `passo` e do objetivo do
+turno, spec 052). Sem orcamento o passo e o orcamento; se o cliente ja ignorou essa pergunta
+(spec 010) devolve 3 opcoes, com preco, em vez de repetir: as mais em conta so se ele falou de
+preco baixo (spec 024).
+Marca pedida (na fala ou na ficha): so itens dela; sem estoque da marca, o texto diz isso e o passo
+e a marca (`sem_marca`), sem listar outra marca. A marca do aparelho que ele ja tem ou da na
+troca nao conta; duas marcas pedidas sem nada que as separe (`MarcaAmbigua`) viram o passo da marca
+(`pedir_marca`), sem listar aparelho (SCRUM-139).
 `sugerir_upgrade`: depois da primeira ficha, uma vez por conversa, calcula a proposta do degrau
 acima na MESMA forma de pagamento (sem gravar) e devolve a diferenca.
 """
@@ -26,6 +27,7 @@ from app.application.llm import DefinicaoFerramenta
 from app.domain.cores import cor_ao_cliente
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.ficha import Ficha, pendencias
+from app.domain.proximo_passo import Candidato, Passo
 from app.domain.recomendacao import (
     Alternativa,
     MarcaAmbigua,
@@ -53,47 +55,47 @@ from ._comum import (
 from .estoque import com_preco_a_vista, itens_da_loja
 from .interesse import com_orcamento_e_uso, orcamento_esquema, uso_esquema
 
-_PERGUNTA_ORCAMENTO = "Quanto você pretende investir no aparelho?"
-
 _INSTRUCAO = (
-    "Envie o texto_pronto ao cliente como está: uma lista em tópicos, uma opção por linha (a "
-    "principal primeiro, depois a um pouco acima e a mais em conta), com o motivo, o valor à "
-    "vista e uma pergunta só no fim. Pode adaptar ao tom e ao jeito do cliente só a frase de "
-    "abertura, sem mudar valores, a ordem, os tópicos nem a pergunta, e sem fazer contas. Se "
-    "acima_do_orcamento=true, o tópico já diz com honestidade que passa um pouco do que ele "
-    "comentou. Quando ele escolher, chame registrar_interesse com o modelo (capacidade e cor) e "
-    "depois consultar_estoque."
+    "O texto_pronto é uma lista em tópicos, uma opção por linha (a principal primeiro, depois a "
+    "um pouco acima e a mais em conta), com o motivo e o valor à vista. Pode adaptar ao tom e ao "
+    "jeito do cliente só a frase de abertura, sem mudar valores, a ordem nem os tópicos, e sem "
+    "fazer contas. Se acima_do_orcamento=true, o tópico já diz com honestidade que passa um pouco "
+    "do que ele comentou. Quando ele escolher, chame registrar_interesse com o modelo (capacidade "
+    "e cor) e depois consultar_estoque."
 )
 _INSTRUCAO_SO_PRINCIPAL = (
-    "Envie o texto_pronto ao cliente: ele apresenta a opção com o motivo ligado ao uso, o valor "
-    "à vista e uma pergunta só (se ele quer seguir). Pode adaptar o tom e o tratamento, mas não "
-    "mude valores nem a pergunta do final. Quando ele escolher, chame registrar_interesse com o "
-    "modelo (capacidade e cor) e depois consultar_estoque."
+    "O texto_pronto apresenta a opção com o motivo ligado ao uso e o valor à vista. Pode adaptar "
+    "o tom e o tratamento, mas não mude valores. Quando ele escolher, chame registrar_interesse "
+    "com o modelo (capacidade e cor) e depois consultar_estoque."
 )
 _INSTRUCAO_ENTRADA = (
-    "O cliente não disse quanto quer investir: não pergunte o orçamento de novo. Envie o "
-    "texto_pronto como está (opções do estoque, com o valor à vista no Pix) e siga a conversa "
-    "com uma pergunta só no fim, sem fazer contas. Não as apresente como as mais baratas: ele "
-    "não falou de preço. Quando ele escolher, chame registrar_interesse com o modelo (capacidade e "
-    "cor) e depois consultar_estoque."
+    "O cliente não disse quanto quer investir e o assunto do orçamento não volta: o "
+    "texto_pronto traz opções do estoque, com o valor à vista no Pix; não faça contas. Não as "
+    "apresente como as mais baratas: ele não falou de preço. Quando ele escolher, chame "
+    "registrar_interesse com o modelo (capacidade e cor) e depois consultar_estoque."
 )
 _INSTRUCAO_ENTRADA_BARATO = (
-    "O cliente não disse quanto quer investir, mas pediu algo mais em conta: não pergunte o "
-    "orçamento de novo. Envie o texto_pronto como está (as opções mais em conta do estoque, com "
-    "o valor à vista no Pix) e siga a conversa com uma pergunta só no fim, sem fazer contas. "
-    "Quando ele escolher, chame registrar_interesse com o modelo (capacidade e cor) e depois "
-    "consultar_estoque."
+    "O cliente não disse quanto quer investir, mas pediu algo mais em conta, e o assunto do "
+    "orçamento não volta: o texto_pronto traz as opções mais em conta do estoque, com o valor à "
+    "vista no Pix; não faça contas. Quando ele escolher, chame registrar_interesse com o modelo "
+    "(capacidade e cor) e depois consultar_estoque."
 )
 _INSTRUCAO_SEM_MARCA = (
-    "Envie o texto_pronto como está: a loja não tem a marca que o cliente pediu. Não ofereça "
-    "nem cite aparelho de outra marca até ele dizer se aceita. Se aceitar, chame esta ferramenta "
-    "de novo (ou consultar_estoque) com a marca que ele escolher."
+    "A loja não tem a marca que o cliente pediu (o texto_pronto diz isso). Não ofereça nem cite "
+    "aparelho de outra marca até ele dizer se aceita. Se aceitar, chame esta ferramenta de novo "
+    "(ou consultar_estoque) com a marca que ele escolher."
 )
 _INSTRUCAO_PEDIR_MARCA = (
-    "Envie o texto_pronto como está: o cliente citou mais de uma marca e o sistema não escolhe "
-    "por ele. Não liste nem recomende aparelho antes da resposta. Quando ele disser a marca, "
-    "chame esta ferramenta de novo."
+    "O cliente citou mais de uma marca e o sistema não escolhe por ele. Não liste nem recomende "
+    "aparelho antes da resposta. Quando ele disser a marca, chame esta ferramenta de novo."
 )
+_SEM_ESTOQUE: dict[str, Any] = {
+    "status": "sem_estoque",
+    "mensagem": (
+        "Não há aparelho disponível com esses critérios agora. Avise o cliente, sem citar "
+        "valores, e ofereça chamar o vendedor."
+    ),
+}
 _MOTIVO_ENTRADA = "uma opção de entrada"
 _AVISO_ACIMA = (
     "Nada do estoque cabe no orçamento do cliente ({orcamento}): este é o mais em conta que a "
@@ -149,11 +151,11 @@ def _topico(item: ItemEstoque, motivo: str, extra: str = "") -> str:
 
 
 def _texto_pronto(rec: Recomendacao, orcamento: Dinheiro) -> str:
-    """A mensagem da recomendacao, montada pelo codigo, sem ponto e virgula.
+    """A mensagem da recomendacao, montada pelo codigo, sem ponto e virgula e sem pergunta.
 
     Com alternativas: uma lista em topicos (principal, um pouco acima, mais em conta), cada uma
-    com o aparelho, o valor a vista em negrito (`*R$ x*`) e o motivo, e uma pergunta no fim. So o
-    principal: uma frase. Os valores sao os da saida da ferramenta (nada e calculado pelo modelo).
+    com o aparelho, o valor a vista em negrito (`*R$ x*`) e o motivo. So o principal: uma frase.
+    Os valores sao os da saida da ferramenta (nada e calculado pelo modelo).
     """
     principal = rec.principal
     preco = destacar(str(principal.preco_pix))
@@ -161,12 +163,12 @@ def _texto_pronto(rec: Recomendacao, orcamento: Dinheiro) -> str:
         return (
             f"Dentro dos {formatar_orcamento(orcamento)} que você comentou não temos nada no "
             f"estoque agora. O mais em conta é o {_descricao(principal)}, que sai por {preco} "
-            "à vista no Pix. Quer seguir com ele?"
+            "à vista no Pix."
         )
     if rec.acima is None and rec.abaixo is None:
         return (
             f"Eu indico o {_descricao(principal)}: {rec.motivo}. "
-            f"Ele sai por {preco} à vista no Pix. Quer seguir com ele?"
+            f"Ele sai por {preco} à vista no Pix."
         )
     linhas = [
         f"Para os {formatar_orcamento(orcamento)} que você comentou, separei estas opções:",
@@ -178,7 +180,6 @@ def _texto_pronto(rec: Recomendacao, orcamento: Dinheiro) -> str:
         linhas.append(_topico(rec.acima.item, rec.acima.motivo, extra))
     if rec.abaixo is not None:
         linhas.append(_topico(rec.abaixo.item, rec.abaixo.motivo))
-    linhas.append("Qual delas você prefere?")
     return "\n".join(linhas)
 
 
@@ -200,25 +201,26 @@ def _conteudo(rec: Recomendacao, orcamento: Dinheiro) -> dict[str, Any]:
     return conteudo
 
 
+def _passo_da_recomendacao(rec: Recomendacao) -> Candidato:
+    """Com a lista, o cliente escolhe; so com o principal, ele topa ou nao seguir com ele."""
+    if rec.acima is None and rec.abaixo is None:
+        return Candidato(Passo.SEGUIR_COM_RECOMENDACAO, "recomendacao")
+    return Candidato(Passo.ESCOLHER_OPCAO, "recomendacao")
+
+
 def _sugestao_de_entrada(
     itens: list[ItemEstoque],
     condicao: Condicao | None,
     marca: str | None,
     pediu_barato: bool,
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], Candidato | None]:
     """Sem orcamento: opcoes com preco em vez de perguntar o orcamento de novo (spec 010).
 
     So a marca pedida; "mais em conta" so se o cliente falou de preco baixo (spec 024). O codigo
     escolhe e monta o texto; a IA so o envia."""
     escolhidos = sugestoes_de_entrada(itens, condicao, marca, pediu_barato)
     if not escolhidos:
-        return {
-            "status": "sem_estoque",
-            "mensagem": (
-                "Não há aparelho disponível com esses critérios agora. Avise o cliente, sem "
-                "citar valores, e ofereça chamar o vendedor."
-            ),
-        }
+        return _SEM_ESTOQUE, None
     abertura = (
         "Para começar, estas são as opções mais em conta que temos:"
         if pediu_barato
@@ -228,13 +230,13 @@ def _sugestao_de_entrada(
     linhas.extend(
         f"• {_descricao(i)} por {destacar(str(i.preco_pix))} à vista no Pix." for i in escolhidos
     )
-    linhas.append("Qual delas você prefere?")
-    return {
+    conteudo = {
         "status": "sugestao_de_entrada",
         "opcoes": [_item_para_ia(i, _MOTIVO_ENTRADA) for i in escolhidos],
         "texto_pronto": "\n".join(linhas),
         "instrucao": _INSTRUCAO_ENTRADA_BARATO if pediu_barato else _INSTRUCAO_ENTRADA,
     }
+    return conteudo, Candidato(Passo.ESCOLHER_OPCAO, "recomendacao")
 
 
 def _marca_pedida(ficha: Ficha, ctx: ContextoFerramentas) -> str | MarcaAmbigua | None:
@@ -254,28 +256,29 @@ def _pediu_barato(ficha: Ficha, ctx: ContextoFerramentas) -> bool:
     return any(t and pede_barato(t) for t in (ctx.fala_do_cliente, ficha.uso))
 
 
-def _sem_a_marca(marca: str) -> dict[str, Any]:
+def _sem_a_marca(marca: str) -> tuple[dict[str, Any], Candidato]:
     nome = _nome_da_marca(marca)
-    return {
+    conteudo = {
         "status": "sem_marca",
         "marca": marca,
-        "texto_pronto": f"Não temos {nome} agora. Quer ver de outra marca?",
+        "texto_pronto": f"Não temos {nome} agora.",
         "instrucao": _INSTRUCAO_SEM_MARCA,
     }
+    return conteudo, Candidato(Passo.MARCA, "recomendacao", {"sem_estoque_da_marca": nome})
 
 
 def _nome_da_marca(marca: str) -> str:
     return "iPhone" if marca == "Apple" else marca
 
 
-def _pedir_marca(ambigua: MarcaAmbigua) -> dict[str, Any]:
-    opcoes = " ou ".join(f"um {_nome_da_marca(m)}" for m in ambigua.marcas)
-    return {
+def _pedir_marca(ambigua: MarcaAmbigua) -> tuple[dict[str, Any], Candidato]:
+    nomes = [_nome_da_marca(m) for m in ambigua.marcas]
+    conteudo = {
         "status": "pedir_marca",
         "marcas": list(ambigua.marcas),
-        "texto_pronto": f"Você quer ver {opcoes}?",
         "instrucao": _INSTRUCAO_PEDIR_MARCA,
     }
+    return conteudo, Candidato(Passo.MARCA, "recomendacao", {"marcas": " ou ".join(nomes)})
 
 
 async def _recomendar_aparelho(
@@ -288,39 +291,32 @@ async def _recomendar_aparelho(
     itens = await com_preco_a_vista(ctx, await itens_da_loja(ctx))
     marca = _marca_pedida(ficha, ctx)
     if isinstance(marca, MarcaAmbigua):
-        return _Saida(_pedir_marca(marca), novo)  # pergunta qual; nao escolhe a primeira
+        fatos, passo = _pedir_marca(marca)  # nao escolhe a primeira
+        return _Saida(fatos, novo, passo)
     pediu_barato = _pediu_barato(ficha, ctx)
     if marca is not None and not da_marca([i for i in itens if i.disponivel], marca):
-        return _Saida(_sem_a_marca(marca), novo)  # nao lista outra marca sem ele aceitar
+        fatos, passo = _sem_a_marca(marca)  # nao lista outra marca sem ele aceitar
+        return _Saida(fatos, novo, passo)
     if orcamento is None:
         if AssuntoPergunta.ORCAMENTO.value in estado.perguntas_anteriores:
             # a IA perguntou o orcamento e o cliente nao deu valor: sugere em vez de repetir
-            return _Saida(_sugestao_de_entrada(itens, condicao, marca, pediu_barato), novo)
+            sugestao, passo_da_sugestao = _sugestao_de_entrada(itens, condicao, marca, pediu_barato)
+            return _Saida(sugestao, novo, passo_da_sugestao)
         return _Saida(
             {
                 "status": "precisa_orcamento",
                 "mensagem": (
-                    "Ainda não sei o orçamento do cliente, então não indico nenhum aparelho. "
-                    "Pergunte quanto ele pretende investir (sem citar valores) e chame esta "
-                    "ferramenta de novo com a resposta."
+                    "Ainda não sei o orçamento do cliente, então não indico nenhum aparelho "
+                    "nem cito valores. Com a resposta dele, chame esta ferramenta de novo."
                 ),
-                "proxima_pergunta": _PERGUNTA_ORCAMENTO,
             },
             novo,
+            Candidato(Passo.ORCAMENTO, "recomendacao"),
         )
     rec = recomendar(itens, orcamento, ficha.uso, condicao, marca, pediu_barato)
     if rec is None:
-        return _Saida(
-            {
-                "status": "sem_estoque",
-                "mensagem": (
-                    "Não há aparelho disponível com esses critérios agora. Avise o cliente, sem "
-                    "citar valores, e ofereça chamar o vendedor."
-                ),
-            },
-            novo,
-        )
-    return _Saida(_conteudo(rec, orcamento), novo)
+        return _Saida(_SEM_ESTOQUE, novo)
+    return _Saida(_conteudo(rec, orcamento), novo, _passo_da_recomendacao(rec))
 
 
 # --- sugerir_upgrade ------------------------------------------------------------------------
@@ -402,13 +398,17 @@ async def _sugerir_upgrade(
         "status": "ok",
         "upgrade": upgrade,
         "mensagem": (
-            "Ofereça UMA vez, em duas frases, ligando o motivo ao que o cliente vai fazer com o "
-            "aparelho e dizendo só a diferença (como veio), e pergunte se ele quer ver na ficha. "
-            "Se aceitar: confirmar_item com o sku do upgrade e calcular_proposta (nova ficha). "
-            "Se recusar, siga com a ficha atual sem insistir."
+            "Ofereça o upgrade UMA vez: ligue o motivo ao que o cliente vai fazer com o "
+            "aparelho e diga só a diferença (como veio). Se aceitar: confirmar_item com o sku "
+            "do upgrade e calcular_proposta (nova ficha). Se recusar, siga com a ficha atual "
+            "sem insistir."
         ),
     }
-    return _Saida(conteudo, replace(estado, upgrade_oferecido=True))
+    return _Saida(
+        conteudo,
+        replace(estado, upgrade_oferecido=True),
+        Candidato(Passo.VER_UPGRADE, "upgrade"),
+    )
 
 
 async def _candidato(
@@ -443,12 +443,12 @@ _DEF_RECOMENDAR = DefinicaoFerramenta(
         "modelo (ex.: 'um presente de até R$ 2.500, foto boa'). O sistema escolhe o aparelho "
         "que mais se aproxima do orçamento e mais duas opções (uma um pouco acima, até 15% além "
         "do orçamento, e uma mais em conta), com preço à vista no Pix e o motivo ligado ao uso, "
-        "já em lista de tópicos no texto_pronto: envie a lista e faça uma pergunta só. Não "
-        "pergunte o modelo antes. Registra o orçamento e o uso na ficha. Sem "
-        "orçamento (nem na ficha) devolve a pergunta a fazer; se o cliente já ignorou essa "
-        "pergunta (não deu valor), devolve 3 opções do estoque (as mais em conta só se ele pediu "
-        "algo barato), com preço e texto_pronto, e você não pergunta o orçamento de novo. Só da "
-        "marca que ele pediu; sem estoque dela (status sem_marca) envie o texto_pronto e não cite "
+        "já em lista de tópicos no texto_pronto. O modelo não é pré-requisito. Registra o "
+        "orçamento e o uso na ficha. Sem "
+        "orçamento (nem na ficha) não indica nada (status precisa_orcamento); se o cliente já "
+        "ignorou o assunto (não deu valor), devolve 3 opções do estoque (as mais em conta só se "
+        "ele pediu algo barato), com preço e texto_pronto. Só da "
+        "marca que ele pediu; sem estoque dela (status sem_marca) use o texto_pronto e não cite "
         "outra marca. "
         "Valores só desta ferramenta."
     ),

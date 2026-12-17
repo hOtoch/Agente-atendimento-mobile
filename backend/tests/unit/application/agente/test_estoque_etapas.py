@@ -61,9 +61,8 @@ async def test_etapa_condicoes_com_cor_unica_em_portugues_caso_2026_12_14() -> N
         {"condicao": "novo", "unidades": 1},
         {"condicao": "seminovo", "unidades": 1},
     ]
-    assert c["texto_pronto"] == (
-        "Tenho o iPhone 15 256GB rosa nas condições novo e seminovo. Prefere o novo ou o seminovo?"
-    )
+    # spec 052: so os fatos; a pergunta da condicao vem do objetivo do turno
+    assert c["texto_pronto"] == "Tenho o iPhone 15 256GB rosa nas condições novo e seminovo."
     assert "pink" not in _tudo(r)
     assert "ultimas_unidades" not in _tudo(r)
     assert "bateria" not in _tudo(r)
@@ -135,7 +134,7 @@ async def test_uma_condicao_so_segue_para_as_cores_e_diz_qual_e() -> None:
     c = r.conteudo
     assert c["etapa"] == "cores"
     assert c["condicao_unica"] == "novo"  # so novo e o esperado: o texto nao precisa dizer
-    assert "Qual cor você prefere?" in c["texto_pronto"]
+    assert "?" not in c["texto_pronto"]  # a pergunta da cor e do objetivo (spec 052)
 
 
 async def test_so_seminovo_o_texto_diz_antes_da_lista() -> None:
@@ -266,22 +265,21 @@ async def test_etapa_uso_no_consultivo() -> None:
     r = await _consultar(amb)
     c = r.conteudo
     assert c["etapa"] == "uso"
-    assert c["texto_pronto"] == (
-        "Para te indicar a melhor opção, como você vai usar o aparelho: fotos, jogos, trabalho?"
-    )
+    assert "texto_pronto" not in c  # a pergunta do uso e do objetivo do turno (spec 052)
     assert "capacidades" not in c
     assert r.estado.uso_perguntado is True
     r2 = await _consultar(amb, r.estado)
     assert r2.conteudo["etapa"] != "uso"
 
 
-async def test_etapa_uso_no_tom_da_loja() -> None:
+async def test_etapa_uso_com_o_perfil_da_loja_tambem_sem_pergunta() -> None:
+    """Spec 052: o tom da pergunta (spec 050) passou a ser montado pelo decisor; a etapa so manda
+    o objetivo tratar o uso."""
     amb = await criar_ambiente(ITENS_CORES)
     amb = replace(amb, ctx=replace(amb.ctx, ritmo=Ritmo.CONSULTIVO))
     r = await _consultar(amb, EstadoAtendimento(**LOJA_DESCONTRAIDA))
-    assert r.conteudo["texto_pronto"] == (
-        "Pra eu te indicar o ideal: vai usar mais pra quê, fotos, jogos, trabalho? 🤔"
-    )
+    assert r.conteudo["etapa"] == "uso"
+    assert "texto_pronto" not in r.conteudo
 
 
 async def test_direto_ou_uso_dito_nao_tem_etapa_uso() -> None:
@@ -298,33 +296,30 @@ async def test_direto_ou_uso_dito_nao_tem_etapa_uso() -> None:
     assert r.conteudo["etapa"] != "uso"
 
 
-async def test_condicoes_no_tom_da_loja() -> None:
+async def test_condicoes_com_o_perfil_da_loja_nao_trazem_pergunta() -> None:
     amb = await criar_ambiente(ITENS_ROSA)
-    r = await _consultar_com(amb, EstadoAtendimento(**LOJA_DESCONTRAIDA), capacidade="256GB")
-    assert r.conteudo["texto_pronto"] == (
-        "Tenho o iPhone 15 256GB rosa nas condições novo e seminovo. Vai de novo ou seminovo? ✨"
-    )
-    r = await _consultar_com(amb, EstadoAtendimento(**LOJA_FORMAL), capacidade="256GB")
-    assert r.conteudo["texto_pronto"].endswith(" Prefere o aparelho novo ou o seminovo?")
+    for loja in (LOJA_DESCONTRAIDA, LOJA_FORMAL):
+        r = await _consultar_com(amb, EstadoAtendimento(**loja), capacidade="256GB")
+        assert r.conteudo["texto_pronto"] == (
+            "Tenho o iPhone 15 256GB rosa nas condições novo e seminovo."
+        )
 
 
-async def test_cores_no_tom_da_loja() -> None:
+async def test_cores_com_o_perfil_da_loja_so_a_lista() -> None:
     amb = await criar_ambiente(ITENS_CORES)
     r = await _consultar_com(
         amb, EstadoAtendimento(**LOJA_DESCONTRAIDA), capacidade="128GB", condicao="novo"
     )
     assert r.conteudo["etapa"] == "cores"
-    assert r.conteudo["texto_pronto"].endswith("\nE a cor, qual curtiu mais? 🎨")
+    assert r.conteudo["texto_pronto"] == "- Preto\n- Rosa"
 
 
-async def test_capacidades_no_tom_da_loja_trazem_a_pergunta_pronta() -> None:
+async def test_capacidades_com_o_perfil_da_loja_nao_trazem_pergunta_pronta() -> None:
     amb = await criar_ambiente(ITENS_CORES + [item("N15-256", "iPhone 15", 256, "Black", 5000)])
     r = await _consultar_com(amb, EstadoAtendimento(**LOJA_DESCONTRAIDA))
     assert r.conteudo["etapa"] == "capacidades"
-    assert r.conteudo["pergunta_pronta"] == "Qual capacidade você quer? 📱"
-    # sem perfil, a etapa continua so com a instrucao
-    r = await _consultar(amb)
-    assert "pergunta_pronta" not in r.conteudo
+    assert "pergunta_pronta" not in r.conteudo  # a pergunta no tom da loja vem do decisor
+    assert "pergunte" not in r.conteudo["mensagem"].lower()
 
 
 async def test_consultivo_pergunta_o_uso_na_primeira_consulta_mesmo_com_a_capacidade_dita() -> None:

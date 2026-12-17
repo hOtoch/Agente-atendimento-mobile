@@ -25,12 +25,12 @@ def _fala(amb: Ambiente, fala: str) -> Ambiente:
 # --- troca "sim" -------------------------------------------------------------------------------
 
 
-async def test_troca_sem_o_cliente_falar_e_recusada_com_a_pergunta() -> None:
+async def test_troca_sem_o_cliente_falar_e_recusada() -> None:
     amb = _fala(await criar_ambiente(), "quero o cinza")
     r = await amb.rodar("registrar_usado", TROCA_12, VAZIO)
     assert r.erro
     assert "não presuma" in r.conteudo["erro"]
-    assert "troca" in r.conteudo["proxima_pergunta"]
+    assert "proxima_pergunta" not in r.conteudo  # a pergunta da troca e do objetivo (spec 052)
     assert r.estado.ficha.tem_troca is None
 
 

@@ -174,7 +174,8 @@ async def test_ferramenta_baixa_confianca_devolve_confirmar_sem_gravar() -> None
     r = await amb.rodar("registrar_leitura_imagem", _entrada(confianca=0.4), ESTADO_TROCA)
     assert not r.erro
     assert r.conteudo["status"] == "confirmar"
-    assert "82%" in r.conteudo["pergunta"]
+    assert "82%" in r.conteudo["leitura"] and "?" not in r.conteudo["leitura"]
+    assert "pergunta" not in r.conteudo  # a pergunta e do objetivo do turno (spec 052)
     assert r.estado == ESTADO_TROCA
 
 
@@ -287,7 +288,7 @@ async def test_fake_baixa_confianca_gera_confirmacao_e_nao_grava() -> None:
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert estado.ficha.usado.bateria_pct is None
     (res,) = resultados_json(c.llm.chamadas[1].mensagens[-1])
-    assert res["status"] == "confirmar" and "82%" in res["pergunta"]
+    assert res["status"] == "confirmar" and "82%" in res["leitura"]
     # a confirmacao do cliente grava pela ferramenta que ja existia
     c.cliente_diz("isso, 82%")
     c.llm._roteiro.extend(

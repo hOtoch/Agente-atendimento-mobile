@@ -15,12 +15,14 @@ from app.domain.estoque import (
     ModeloForaDoEstoque,
     resolver_modelo,
 )
-from app.domain.ficha import Ficha, InteresseInformado
+from app.domain.ficha import Ficha, InteresseInformado, Pendencia, pendencias
 from app.domain.preferencia import CampoPreferencia, campos_de, sem_preferencia_em
+from app.domain.proximo_passo import Candidato, Passo
 from app.domain.recomendacao import aparelhos_do_cliente, parse_orcamento, sem_limite
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 from ._comum import (
+    _TEXTOS_PENDENCIA,
     Ferramenta,
     _capacidade_opcional,
     _condicao_esquema,
@@ -30,11 +32,50 @@ from ._comum import (
     _nome_exibicao,
     _objeto,
     _Saida,
-    _situacao,
     _texto_obrigatorio,
     _texto_opcional,
     _txt,
 )
+
+_PASSO_DA_PENDENCIA: dict[Pendencia, Passo] = {
+    Pendencia.APARELHO_MODELO: Passo.MODELO,
+    Pendencia.APARELHO_CAPACIDADE: Passo.CAPACIDADE,
+    Pendencia.ESTOQUE_CONFIRMADO: Passo.COR,
+    Pendencia.DATA_COMPRA: Passo.DATA,
+    Pendencia.TEM_TROCA: Passo.TROCA,
+    Pendencia.USADO_MODELO: Passo.USADO_MODELO,
+    Pendencia.USADO_CAPACIDADE: Passo.USADO_CAPACIDADE,
+    Pendencia.USADO_TELA: Passo.USADO_TELA,
+    Pendencia.USADO_TRASEIRA: Passo.USADO_TRASEIRA,
+    Pendencia.USADO_CARCACA: Passo.USADO_CARCACA,
+    Pendencia.USADO_BATERIA: Passo.USADO_BATERIA,
+    Pendencia.PAGAMENTO_TIPO: Passo.PAGAMENTO_TIPO,
+    Pendencia.PAGAMENTO_PARCELAS: Passo.PAGAMENTO_PARCELAS,
+    Pendencia.PAGAMENTO_ENTRADA: Passo.PAGAMENTO_ENTRADA,
+}
+
+
+def passo_da_pendencia(pendencia: Pendencia, ficha: Ficha) -> Passo:
+    """O passo que cobre uma pendencia da ficha (a escolha do estoque ja com a cor dada vira
+    escolher a opcao); quem pergunta e o decisor do turno."""
+    if pendencia is Pendencia.ESTOQUE_CONFIRMADO:
+        i = ficha.interesse
+        if i.cor is not None or CampoPreferencia.COR in i.sem_preferencia:
+            return Passo.ESCOLHER_OPCAO
+    return _PASSO_DA_PENDENCIA[pendencia]
+
+
+def candidato_da_ficha(ficha: Ficha, origem: str) -> Candidato | None:
+    """O passo da primeira pendencia da ficha; None com a ficha completa."""
+    faltas = pendencias(ficha)
+    if not faltas:
+        return None
+    return Candidato(passo_da_pendencia(faltas[0], ficha), origem)
+
+
+def faltas_da_ficha(ficha: Ficha) -> dict[str, Any]:
+    """O que falta na ficha, como fato (sem a pergunta: ela vem do objetivo do turno)."""
+    return {"faltam": [_TEXTOS_PENDENCIA[p][0] for p in pendencias(ficha)]}
 
 
 def _aplicar_interesse(
@@ -186,7 +227,7 @@ def sem_preferencia_esquema() -> dict[str, Any]:
             "Campos que o cliente deixou a seu critério ('tanto faz', 'qualquer uma', 'não "
             "importa'): 'cor', 'capacidade' (armazenamento), 'condicao' (novo ou seminovo) e/ou "
             "'bateria'. O sistema escolhe; "
-            "não pergunte o campo de novo. null se ele não disse isso."
+            "o campo já está resolvido. null se ele não disse isso."
         ),
     }
 
@@ -268,8 +309,8 @@ async def _nao_tem_o_modelo(
     from .estoque import _nao_tem  # estoque importa deste modulo
 
     pedido = ModeloAparelho.de(texto_modelo, inferir_marca(texto_modelo) or "Outra")
-    conteudo = {"status": "nao_tem", **await _nao_tem(pedido, texto_modelo, ctx)}
-    return _Saida(conteudo, estado)
+    fatos, passo = await _nao_tem(pedido, texto_modelo, ctx)
+    return _Saida({"status": "nao_tem", **fatos}, estado, passo)
 
 
 _MARCAS_NO_NOME = frozenset({"apple", "samsung", "xiaomi", "motorola", "realme", "oppo", "google"})
@@ -301,7 +342,7 @@ async def _registrar_interesse(
         raise ErroFerramenta(
             f"O {_nome_exibicao(modelo)} é o aparelho que o cliente já tem (o da troca), não o "
             "que ele quer comprar: esse é o aparelho dele; registre como usado "
-            "(registrar_usado). Se você não sabe qual aparelho ele quer, pergunte."
+            "(registrar_usado). Ainda não se sabe qual aparelho ele quer comprar."
         )
     capacidade = _capacidade_opcional(entrada)
     cor = _texto_opcional(entrada, "cor")
@@ -310,11 +351,9 @@ async def _registrar_interesse(
     ficha, mudou = _aplicar_interesse(estado.ficha, modelo, capacidade, cor, condicao, prefs)
     ficha = com_orcamento_e_uso(ficha, entrada)
     novo = replace(estado, ficha=ficha, estoque_consultado=estado.estoque_consultado and not mudou)
-    conteudo: dict[str, Any] = {"status": "ok", **_situacao(ficha)}
+    conteudo: dict[str, Any] = {"status": "ok", **faltas_da_ficha(ficha)}
     if novo.ficha.interesse.sku_estoque_confirmado is None:
         conteudo["proximo_passo"] = "Chame consultar_estoque para ver as opções disponíveis."
-        # a pergunta ao cliente vem do consultar_estoque: duas fontes = pergunta duplicada
-        conteudo.pop("proxima_pergunta", None)
     return _Saida(conteudo, novo)
 
 
@@ -326,7 +365,7 @@ _DEF_REGISTRAR_INTERESSE = DefinicaoFerramenta(
         "Aceita iPhones e os modelos de outras marcas que a loja tem no estoque; se não "
         "reconhecer ou houver mais de um modelo possível, devolve erro com as opções. "
         "Se o cliente disser 'tanto faz' para a cor, a capacidade, a condição ou a bateria, "
-        "passe o campo em sem_preferencia (ex.: ['cor']) em vez de perguntar de novo. "
+        "passe o campo em sem_preferencia (ex.: ['cor']) em vez de tratar o assunto de novo. "
         "Se ele disser quanto quer gastar (orcamento_max) ou para que vai usar (uso: fotos, "
         "trabalho, jogos, presente...), registre aqui; a busca passa a respeitar o orçamento. "
         "Depois chame consultar_estoque."
