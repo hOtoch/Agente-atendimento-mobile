@@ -103,3 +103,4 @@ fila e recebe sugestão na rodada seguinte.
 |---|---|
 | 2026-12-17 | Rascunho inicial |
 | 2026-12-17 | Aprovada pelo dono; publicada no Jira (EQ-424, subtarefas EQ-425 a EQ-427) |
+| 2026-12-17 | Implementada (EQ-425 a EQ-427), sem desvios |
