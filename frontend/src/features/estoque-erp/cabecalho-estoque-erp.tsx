@@ -43,7 +43,7 @@ export function CabecalhoEstoqueErp({
     <header className="mb-6 flex flex-col gap-4 border-b border-border pb-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-heading text-xl font-semibold">Estoque do ERP</h1>
+          <h1 className="font-heading text-xl font-semibold">Estoque</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {ultimaSincronizacao ? FORMATO_HORA.format(new Date(ultimaSincronizacao)) : "Ainda não sincronizou"}
           </p>

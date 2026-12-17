@@ -25,7 +25,7 @@ export type NavItem = {
 const HOJE: NavItem = { label: "Hoje", href: "/hoje", icon: Sun }
 const CONVERSAS: NavItem = { label: "Conversas", href: "/conversas", icon: MessageSquare, pendenciasDeConversas: true }
 const DESEMPENHO: NavItem = { label: "Desempenho", href: "/desempenho", icon: ChartNoAxesCombined }
-const ESTOQUE_ERP: NavItem = { label: "Estoque do ERP", href: "/estoque-erp", icon: PackageSearch }
+const ESTOQUE_ERP: NavItem = { label: "Estoque", href: "/estoque-erp", icon: PackageSearch }
 const ERROS_DA_LOJA: NavItem = { label: "Erros apontados", href: "/erros-apontados", icon: Flag }
 const AJUSTES: NavItem = { label: "Ajustes", href: "/configuracoes", icon: SlidersHorizontal }
 const MINHA_LOJA: NavItem = { label: "Minha loja", href: "/onboarding", icon: Store }
@@ -49,7 +49,7 @@ export const NAV_ITEMS: readonly NavItem[] = [HOJE, CONVERSAS, DESEMPENHO, ESTOQ
 const ITENS_DO_VENDEDOR: readonly NavItem[] = [HOJE, CONVERSAS]
 
 /**
- * Itens do menu conforme o login (o acesso de verdade é negado pela API): vendedor = Hoje e Conversas; gerente = o dia a dia (com o Estoque do ERP),
+ * Itens do menu conforme o login (o acesso de verdade é negado pela API): vendedor = Hoje e Conversas; gerente = o dia a dia (com o Estoque),
  * com Minha loja no topo enquanto o onboarding não foi enviado; admin = Lojas, Qualidade da IA, Eval da IA e a fila
  * de Erros apontados (com o contador de pendentes), mais os itens do dia a dia quando há loja
  * escolhida (o onboarding e a lista de erros da loja são do lojista).
