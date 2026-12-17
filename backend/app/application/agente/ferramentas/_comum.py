@@ -229,19 +229,6 @@ async def _com_formas_na_pergunta(saida: _Saida, ctx: ContextoFerramentas) -> di
     return {**conteudo, "proxima_pergunta": pergunta_pagamento_ao_cliente(formas)}
 
 
-def _bloqueio(ficha: Ficha) -> dict[str, Any]:
-    faltas = pendencias(ficha)
-    return {
-        "bloqueado": True,
-        "mensagem": (
-            "Ainda não posso informar valores: a ficha de qualificação está incompleta. "
-            "Pergunte ao cliente o que falta, uma coisa por vez."
-        ),
-        "pendencias": [_TEXTOS_PENDENCIA[p][0] for p in faltas],
-        "proxima_pergunta": _TEXTOS_PENDENCIA[faltas[0]][1],
-    }
-
-
 # --- definicoes (esquemas strict: todas as propriedades em required, opcionais com null) ----
 # A API soma no maximo 16 campos com uniao (null/anyOf) entre as ferramentas strict: as que so
 # recebem texto (ja validado no handler) ficam sem strict para caber no limite.
