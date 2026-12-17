@@ -24,6 +24,7 @@ from app.adapters.inbound.http.midias import router as midias_router
 from app.adapters.inbound.http.onboarding import router as onboarding_router
 from app.adapters.inbound.http.openapi import registrar_openapi
 from app.adapters.inbound.http.painel import router as painel_router
+from app.adapters.inbound.http.painel import router_visto as painel_visto_router
 from app.adapters.inbound.http.perfil_atendimento import router as perfil_atendimento_router
 from app.adapters.inbound.http.qualidade import router as qualidade_router
 from app.adapters.inbound.http.simulador import router as simulador_router
@@ -65,6 +66,7 @@ app.include_router(importacao_router)
 app.include_router(importacao_loja_router)
 app.include_router(webchat_router)
 app.include_router(painel_router)
+app.include_router(painel_visto_router)
 app.include_router(perfil_atendimento_router)
 app.include_router(metricas_router)
 app.include_router(midias_router)

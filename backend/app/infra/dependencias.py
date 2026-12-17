@@ -635,6 +635,24 @@ async def loja_autorizada_equipe(
     )
 
 
+async def loja_autorizada_equipe_admin_altera(
+    loja_id: UUID,
+    atual: Annotated[SessaoAtual, Depends(sessao_atual)],
+    usuarios: Annotated[RepositorioUsuarios, Depends(get_usuarios_da_autorizacao)],
+    request: Request,
+) -> SessaoAtual:
+    """Gerente e vendedor da loja, e o admin geral que tambem escreve (spec 047: marcar a
+    conversa como vista; para o admin a rota nao grava nada, so nao da erro "vendo como loja")."""
+    return await _autorizar_loja(
+        loja_id=loja_id,
+        atual=atual,
+        usuarios=usuarios,
+        metodo=request.method,
+        escrita=Escrita.ADMIN_ALTERA,
+        area=Area.EQUIPE,
+    )
+
+
 async def loja_autorizada_admin_altera(
     loja_id: UUID,
     atual: Annotated[SessaoAtual, Depends(sessao_atual)],

@@ -62,6 +62,15 @@ class RepositorioPainelSql:
             .order_by(Conversa.lead_id, Conversa.criado_em.desc())
             .subquery()
         )
+        # mensagem mais recente de qualquer autor, por lead (uma conversa por lead; o indice
+        # (conversa_id, criado_em) responde o max sem varrer as mensagens)
+        ultima_mensagem = (
+            select(func.max(Mensagem.criado_em))
+            .join(Conversa, Conversa.id == Mensagem.conversa_id)
+            .where(Conversa.lead_id == Lead.id)
+            .correlate(Lead)
+            .scalar_subquery()
+        )
         return (
             select(
                 Lead,
@@ -69,6 +78,7 @@ class RepositorioPainelSql:
                 ficha.c.dados,
                 etapa.c.em,
                 conversa.c.id,
+                ultima_mensagem,
             )
             .outerjoin(Vendedor, Vendedor.id == Lead.vendedor_id)
             .outerjoin(ficha, ficha.c.lead_id == Lead.id)
@@ -79,7 +89,7 @@ class RepositorioPainelSql:
 
     @staticmethod
     def _registro(linha: Any) -> LeadRegistro:
-        lead, vendedor_nome, dados, etapa_em, conversa_id = linha
+        lead, vendedor_nome, dados, etapa_em, conversa_id, ultima_mensagem_em = linha
         return LeadRegistro(
             id=lead.id,
             loja_id=lead.loja_id,
@@ -94,6 +104,8 @@ class RepositorioPainelSql:
             vendedor_nome=vendedor_nome,
             criado_em=lead.criado_em,
             estado=EstadoAtendimento() if dados is None else EstadoAtendimento.de_dict(dados),
+            vendedor_atribuido_em=lead.vendedor_atribuido_em,
+            ultima_mensagem_em=ultima_mensagem_em,
         )
 
     async def listar_leads(self, loja_id: UUID) -> list[LeadRegistro]:

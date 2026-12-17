@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol
@@ -35,6 +36,10 @@ class LeadRegistro:
     vendedor_nome: str | None
     criado_em: datetime
     estado: EstadoAtendimento
+    vendedor_atribuido_em: datetime | None = None
+    """Quando o vendedor do lead mudou (gatilho do banco); None = atribuicao anterior a spec 047."""
+    ultima_mensagem_em: datetime | None = None
+    """Mensagem mais recente de qualquer autor (cliente, IA ou vendedor); None = sem mensagem."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,3 +131,34 @@ class RepositorioPainel(Protocol):
         Eventos de metricas ficam, desvinculados do lead.
         """
         ...
+
+
+@dataclass(frozen=True, slots=True)
+class DadosPendencia:
+    """O que a pendencia de um login precisa alem do lead (spec 047), lido em consultas por loja."""
+
+    vendedor_do_login: UUID | None
+    """Vendedor ligado ao login, lido do banco (a sessao do gerente pode estar velha)."""
+    vistos_do_login: Mapping[UUID, datetime]
+    """lead -> ultima vez que ESTE login abriu a conversa."""
+    vistos_dos_donos: Mapping[UUID, datetime]
+    """lead -> ultima vez que o login do vendedor atribuido abriu (so preenchido para o gerente)."""
+    vendedores_com_login: frozenset[UUID]
+    """Vendedores ativos que tem login (so o gerente usa, para o "Nova (Ana)")."""
+    mensagens_cliente: Mapping[UUID, Sequence[datetime]]
+    """lead -> instantes das mensagens do cliente depois do ultimo visto (ou da atribuicao), so
+    nas conversas atribuidas ao vendedor do login."""
+
+
+class VistosLead(Protocol):
+    """Quem abriu cada conversa e quando: o visto e por login (spec 047)."""
+
+    async def marcar_visto(
+        self, loja_id: UUID, lead_id: UUID, usuario_id: UUID, em: datetime
+    ) -> None:
+        """Grava (upsert) o visto do login; nunca volta no tempo."""
+        ...
+
+    async def dados_de_pendencia(
+        self, loja_id: UUID, *, usuario_id: UUID, gerente: bool
+    ) -> DadosPendencia: ...

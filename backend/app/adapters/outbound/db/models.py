@@ -118,12 +118,29 @@ class Lead(Base):
     vendedor_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("vendedores.id", ondelete="SET NULL")
     )
+    vendedor_atribuido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Quando o vendedor do lead mudou (gravado pelo gatilho `leads_atribuicao`, spec 047); NULL =
+    atribuicao anterior a migration 0032, que conta como vista."""
     erp_cliente_id: Mapped[int | None] = mapped_column(BigInteger)
     erp_orcamento_id: Mapped[int | None] = mapped_column(BigInteger)
     criado_em: Mapped[datetime] = _agora()
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+
+class LeadVisto(Base):
+    """A ultima vez que cada login abriu a conversa (spec 047): selo Nova e nao vistas."""
+
+    __tablename__ = "leads_vistos"
+
+    lead_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("leads.id", ondelete="CASCADE"), primary_key=True
+    )
+    usuario_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    visto_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class Conversa(Base):

@@ -23,6 +23,7 @@ from app.infra.dependencias import (
     loja_autorizada,
     loja_autorizada_admin_altera,
     loja_autorizada_equipe,
+    loja_autorizada_equipe_admin_altera,
 )
 from app.main import app
 
@@ -72,6 +73,9 @@ ESCRITAS_DO_ADMIN = frozenset(
         ("POST", "/lojas/{loja_id}/vendedores/importar-erp"),
     }
 )
+# Marcar a conversa como vista (spec 047): equipe da loja e o admin geral passa, mas a rota nao
+# grava para ele (abrir a conversa "vendo como loja" nao tira o Nova do vendedor).
+ESCRITAS_DO_ADMIN_DE_EQUIPE = frozenset({("POST", "/lojas/{loja_id}/leads/{lead_id}/visto")})
 # Conversas e kanban (cliente na outra ponta), o WhatsApp da loja e os erros que a loja aponta
 # (spec 033: quem decide e a equipe, pelo `/admin`): o admin so le.
 ESCRITAS_SO_DA_LOJA = frozenset(
@@ -94,6 +98,7 @@ ROTAS_DE_EQUIPE = frozenset(
     {
         ("GET", "/lojas/{loja_id}/eventos"),
         ("GET", "/lojas/{loja_id}/leads"),
+        ("GET", "/lojas/{loja_id}/leads/pendencias"),
         ("GET", "/lojas/{loja_id}/leads/{lead_id}"),
         ("GET", "/lojas/{loja_id}/leads/{lead_id}/rastro"),
         ("GET", "/lojas/{loja_id}/apontamentos"),
@@ -102,6 +107,7 @@ ROTAS_DE_EQUIPE = frozenset(
         ("POST", "/lojas/{loja_id}/leads/{lead_id}/devolver"),
         ("POST", "/lojas/{loja_id}/leads/{lead_id}/etapa"),
         ("POST", "/lojas/{loja_id}/leads/{lead_id}/mensagens"),
+        ("POST", "/lojas/{loja_id}/leads/{lead_id}/visto"),
     }
 )
 # Resetar a conversa nao tem volta: a rota e de equipe (mesmo router do painel), mas o servidor
@@ -227,7 +233,12 @@ def _rotas_do_fastapi(rotas: Iterable[object]) -> Iterator[APIRoute]:
             yield from _rotas_do_fastapi(rota.original_router.routes)
 
 
-GUARDAS = (loja_autorizada, loja_autorizada_admin_altera, loja_autorizada_equipe)
+GUARDAS = (
+    loja_autorizada,
+    loja_autorizada_admin_altera,
+    loja_autorizada_equipe,
+    loja_autorizada_equipe_admin_altera,
+)
 
 
 def _todas_as_guardas() -> dict[tuple[str, str], list[object]]:
@@ -252,6 +263,8 @@ def _guardas() -> dict[tuple[str, str], object]:
             if loja_autorizada in guardas
             else loja_autorizada_admin_altera
             if loja_autorizada_admin_altera in guardas
+            else loja_autorizada_equipe_admin_altera
+            if loja_autorizada_equipe_admin_altera in guardas
             else loja_autorizada_equipe
         )
     return efetivas
@@ -264,8 +277,9 @@ def test_toda_rota_de_loja_tem_uma_dependencia_de_acesso() -> None:
 def test_as_listas_de_escrita_cobrem_toda_escrita_de_loja() -> None:
     """Escrita nova com `{loja_id}` precisa ser classificada aqui (liberada ou so da loja)."""
     escritas = {(m, c) for m, c in _rotas_de_loja() if _escrita(m)}
-    assert escritas == ESCRITAS_DO_ADMIN | ESCRITAS_SO_DA_LOJA
+    assert escritas == ESCRITAS_DO_ADMIN | ESCRITAS_SO_DA_LOJA | ESCRITAS_DO_ADMIN_DE_EQUIPE
     assert not ESCRITAS_DO_ADMIN & ESCRITAS_SO_DA_LOJA
+    assert not ESCRITAS_DO_ADMIN_DE_EQUIPE & (ESCRITAS_DO_ADMIN | ESCRITAS_SO_DA_LOJA)
 
 
 def test_a_guarda_de_cada_rota_segue_a_lista_fechada() -> None:
@@ -273,6 +287,8 @@ def test_a_guarda_de_cada_rota_segue_a_lista_fechada() -> None:
         rota = (metodo, caminho)
         if rota in ESCRITAS_DO_ADMIN:
             assert guarda is loja_autorizada_admin_altera, rota
+        elif rota in ESCRITAS_DO_ADMIN_DE_EQUIPE:
+            assert guarda is loja_autorizada_equipe_admin_altera, rota
         elif rota in ROTAS_DE_EQUIPE:
             assert guarda is loja_autorizada_equipe, rota
         else:
@@ -285,6 +301,8 @@ def test_a_lista_de_equipe_so_tem_rotas_que_existem() -> None:
     assert existentes >= ROTAS_DE_EQUIPE
     assert existentes >= ROTAS_DE_EQUIPE_SO_DO_GERENTE_NO_FIM
     assert not ROTAS_DE_EQUIPE & ESCRITAS_DO_ADMIN
+    assert existentes >= ESCRITAS_DO_ADMIN_DE_EQUIPE
+    assert ESCRITAS_DO_ADMIN_DE_EQUIPE <= ROTAS_DE_EQUIPE
 
 
 def test_resetar_a_conversa_exige_tambem_a_guarda_do_gerente() -> None:
@@ -363,7 +381,9 @@ async def test_admin_ativo_passa_da_autorizacao_em_todo_get_de_loja(
     assert resultado is atual
 
 
-@pytest.mark.parametrize(("metodo", "caminho"), sorted(ESCRITAS_DO_ADMIN))
+@pytest.mark.parametrize(
+    ("metodo", "caminho"), sorted(ESCRITAS_DO_ADMIN | ESCRITAS_DO_ADMIN_DE_EQUIPE)
+)
 async def test_admin_ativo_passa_da_autorizacao_nas_escritas_liberadas(
     ambiente_admin: tuple[httpx.AsyncClient, MemoriaSessoes, MemoriaUsuarios],
     metodo: str,
@@ -381,7 +401,11 @@ async def test_admin_ativo_passa_da_autorizacao_nas_escritas_liberadas(
 
 @pytest.mark.parametrize(
     ("metodo", "caminho"),
-    [(m, c) for m, c in _rotas_de_loja() if _escrita(m) and (m, c) not in ESCRITAS_DO_ADMIN],
+    [
+        (m, c)
+        for m, c in _rotas_de_loja()
+        if _escrita(m) and (m, c) not in ESCRITAS_DO_ADMIN | ESCRITAS_DO_ADMIN_DE_EQUIPE
+    ],
 )
 async def test_admin_ativo_recebe_403_em_toda_escrita_fora_da_lista(
     ambiente_admin: tuple[httpx.AsyncClient, MemoriaSessoes, MemoriaUsuarios],

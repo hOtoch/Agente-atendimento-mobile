@@ -677,9 +677,25 @@
             ],
             "title": "Nome"
           },
+          "pendencia": {
+            "$ref": "#/components/schemas/PendenciaSchema"
+          },
           "telefone": {
             "title": "Telefone",
             "type": "string"
+          },
+          "ultima_mensagem_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mensagem mais recente de qualquer autor (cliente, IA ou vendedor); a Lista ordena por ela (`?? criado_em`). Nulo = conversa sem mensagem.",
+            "title": "Ultima Mensagem Em"
           },
           "valor_estimado": {
             "anyOf": [
@@ -728,7 +744,9 @@
           "vendedor_nome",
           "aparelho_desejado",
           "valor_estimado",
-          "criado_em"
+          "criado_em",
+          "ultima_mensagem_em",
+          "pendencia"
         ],
         "title": "CardLeadSchema",
         "type": "object"
@@ -5543,6 +5561,62 @@
           "pausada"
         ],
         "title": "PausaIn",
+        "type": "object"
+      },
+      "PendenciaSchema": {
+        "description": "O que espera um humano nesta conversa, para o login que pediu (spec 047).",
+        "properties": {
+          "aguardando_sem_vendedor": {
+            "description": "A IA chamou um vendedor e ninguem assumiu ainda (vale para todos).",
+            "title": "Aguardando Sem Vendedor",
+            "type": "boolean"
+          },
+          "nao_vistas": {
+            "description": "Mensagens do cliente depois do ultimo visto do login (so nas conversas dele).",
+            "title": "Nao Vistas",
+            "type": "integer"
+          },
+          "nova": {
+            "description": "Atribuida ao vendedor do login e ele ainda nao a abriu (selo Nova).",
+            "title": "Nova",
+            "type": "boolean"
+          },
+          "nova_do_vendedor": {
+            "description": "So para o gerente: o vendedor dono (com login) ainda nao abriu (Nova (Ana)); nao entra no numero do menu.",
+            "title": "Nova Do Vendedor",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "nova",
+          "nao_vistas",
+          "aguardando_sem_vendedor",
+          "nova_do_vendedor"
+        ],
+        "title": "PendenciaSchema",
+        "type": "object"
+      },
+      "PendenciasSchema": {
+        "properties": {
+          "leads": {
+            "description": "As conversas que \"precisam de voce\", da mais recente para a mais antiga.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Leads",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "leads"
+        ],
+        "title": "PendenciasSchema",
         "type": "object"
       },
       "PendentesSchema": {
@@ -13346,6 +13420,81 @@
         ]
       }
     },
+    "/lojas/{loja_id}/leads/pendencias": {
+      "get": {
+        "description": "As conversas com pendencia humana para o login: Nova (atribuida a ele e nunca aberta), mensagens do cliente nao vistas e aguardando vendedor sem ninguem definido. O admin geral recebe a lista vazia. Da mais recente para a mais antiga.",
+        "operationId": "pendencias_lojas__loja_id__leads_pendencias_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendenciasSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Conversas que \"precisam de voce\" (menu e aba do navegador)",
+        "tags": [
+          "painel"
+        ]
+      }
+    },
     "/lojas/{loja_id}/leads/{lead_id}": {
       "delete": {
         "description": "Nao tem volta. Se o cliente escrever de novo, nasce um lead novo e a IA recomeca do zero. Eventos de metricas ficam, desvinculados do lead. Publica `LeadRemovido` no SSE.",
@@ -14004,6 +14153,84 @@
           }
         ],
         "summary": "Rastro dos turnos do agente neste lead",
+        "tags": [
+          "painel"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/leads/{lead_id}/visto": {
+      "post": {
+        "description": "O visto e por login (abrir no celular vale no computador). O admin geral recebe 204 sem gravar: abrir a conversa da Ana \"vendo como loja\" nao a tira do Nova dela. Conversa que o vendedor nao ve: 404.",
+        "operationId": "marcar_visto_lojas__loja_id__leads__lead_id__visto_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lead_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Lead Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Marca a conversa como vista por quem esta logado",
         "tags": [
           "painel"
         ]

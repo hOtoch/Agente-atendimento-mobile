@@ -38,25 +38,26 @@ from app.infra.dependencias import (
     get_session,
     loja_autorizada,
     loja_autorizada_equipe,
+    loja_autorizada_equipe_admin_altera,
 )
 
 router = APIRouter(
     prefix="/lojas/{loja_id}", tags=["painel"], dependencies=[Depends(loja_autorizada_equipe)]
 )
 
+# Marcar a conversa como vista: equipe da loja, e o admin geral passa (a rota nao grava para ele).
+# Router a parte porque a guarda do router principal recusa toda escrita do admin.
+router_visto = APIRouter(
+    prefix="/lojas/{loja_id}",
+    tags=["painel"],
+    dependencies=[Depends(loja_autorizada_equipe_admin_altera)],
+)
+
 Casos = Annotated[CasosPainel, Depends(get_casos_painel)]
 Lojas = Annotated[RepositorioLojas, Depends(get_lojas)]
 
 
-def get_solicitante(
-    atual: Annotated[SessaoAtual | None, Depends(loja_autorizada_equipe)],
-) -> Solicitante | None:
-    """Quem pede, a partir da sessao ja autorizada pelo router (a mesma dependencia, em cache).
-
-    Sessao sem loja e o admin geral (ve tudo, so leitura: a guarda ja barra a escrita). Sessao de
-    loja sem papel (antiga) vale como gerente. `None` so ocorre quando a autorizacao e liberada
-    por override nos testes: sem solicitante, sem recorte.
-    """
+def _solicitante_de(atual: SessaoAtual | None) -> Solicitante | None:
     if atual is None:
         return None
     return Solicitante(
@@ -68,7 +69,27 @@ def get_solicitante(
     )
 
 
+def get_solicitante(
+    atual: Annotated[SessaoAtual | None, Depends(loja_autorizada_equipe)],
+) -> Solicitante | None:
+    """Quem pede, a partir da sessao ja autorizada pelo router (a mesma dependencia, em cache).
+
+    Sessao sem loja e o admin geral (ve tudo, so leitura: a guarda ja barra a escrita). Sessao de
+    loja sem papel (antiga) vale como gerente. `None` so ocorre quando a autorizacao e liberada
+    por override nos testes: sem solicitante, sem recorte.
+    """
+    return _solicitante_de(atual)
+
+
+def get_solicitante_visto(
+    atual: Annotated[SessaoAtual | None, Depends(loja_autorizada_equipe_admin_altera)],
+) -> Solicitante | None:
+    """Como `get_solicitante`, para a rota do router que o admin geral tambem escreve."""
+    return _solicitante_de(atual)
+
+
 Quem = Annotated[Solicitante | None, Depends(get_solicitante)]
+QuemVisto = Annotated[Solicitante | None, Depends(get_solicitante_visto)]
 
 
 def get_consultar_rastro(session: Annotated[AsyncSession, Depends(get_session)]) -> ConsultarRastro:
@@ -92,6 +113,22 @@ async def _exigir_loja(lojas: RepositorioLojas, loja_id: UUID) -> None:
 async def listar_leads(loja_id: UUID, casos: Casos, lojas: Lojas, quem: Quem) -> s.KanbanSchema:
     await _exigir_loja(lojas, loja_id)
     return s.KanbanSchema.de(await casos.kanban(loja_id, solicitante=quem))
+
+
+@router.get(
+    "/leads/pendencias",
+    response_model=s.PendenciasSchema,
+    summary='Conversas que "precisam de voce" (menu e aba do navegador)',
+    description=(
+        "As conversas com pendencia humana para o login: Nova (atribuida a ele e nunca aberta), "
+        "mensagens do cliente nao vistas e aguardando vendedor sem ninguem definido. O admin "
+        "geral recebe a lista vazia. Da mais recente para a mais antiga."
+    ),
+    responses={404: {"model": s.ErrosSchema}},
+)
+async def pendencias(loja_id: UUID, casos: Casos, lojas: Lojas, quem: Quem) -> s.PendenciasSchema:
+    await _exigir_loja(lojas, loja_id)
+    return s.PendenciasSchema.de(await casos.pendencias(loja_id, solicitante=quem))
 
 
 @router.get(
@@ -178,6 +215,22 @@ async def enviar_mensagem(
     return s.EnvioMensagemSchema.de(
         await casos.enviar_mensagem(loja_id, lead_id, corpo.texto, solicitante=quem)
     )
+
+
+@router_visto.post(
+    "/leads/{lead_id}/visto",
+    status_code=204,
+    summary="Marca a conversa como vista por quem esta logado",
+    description=(
+        "O visto e por login (abrir no celular vale no computador). O admin geral recebe 204 "
+        'sem gravar: abrir a conversa da Ana "vendo como loja" nao a tira do Nova dela. '
+        "Conversa que o vendedor nao ve: 404."
+    ),
+    responses={404: {"model": s.ErrosSchema}},
+)
+async def marcar_visto(loja_id: UUID, lead_id: UUID, casos: Casos, quem: QuemVisto) -> Response:
+    await casos.marcar_visto(loja_id, lead_id, solicitante=quem)
+    return Response(status_code=204)
 
 
 @router.get(

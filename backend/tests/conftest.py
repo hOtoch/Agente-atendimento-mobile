@@ -29,6 +29,7 @@ def _loja_autorizada_liberada(request: pytest.FixtureRequest) -> Iterator[None]:
         loja_autorizada,
         loja_autorizada_admin_altera,
         loja_autorizada_equipe,
+        loja_autorizada_equipe_admin_altera,
     )
     from app.main import app
 
@@ -38,7 +39,9 @@ def _loja_autorizada_liberada(request: pytest.FixtureRequest) -> Iterator[None]:
     app.dependency_overrides[loja_autorizada] = lambda: None
     app.dependency_overrides[loja_autorizada_admin_altera] = lambda: None
     app.dependency_overrides[loja_autorizada_equipe] = lambda: None
+    app.dependency_overrides[loja_autorizada_equipe_admin_altera] = lambda: None
     yield
     app.dependency_overrides.pop(loja_autorizada, None)
     app.dependency_overrides.pop(loja_autorizada_admin_altera, None)
     app.dependency_overrides.pop(loja_autorizada_equipe, None)
+    app.dependency_overrides.pop(loja_autorizada_equipe_admin_altera, None)

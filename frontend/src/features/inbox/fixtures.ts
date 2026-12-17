@@ -21,6 +21,13 @@ export function card(parcial: Partial<CardLead> & Pick<CardLead, "id">): CardLea
     vendedor_nome: null,
     aparelho_desejado: null,
     valor_estimado: null,
+    ultima_mensagem_em: null,
+    pendencia: {
+      nova: false,
+      nao_vistas: 0,
+      aguardando_sem_vendedor: false,
+      nova_do_vendedor: false,
+    },
     ...parcial,
   }
 }
