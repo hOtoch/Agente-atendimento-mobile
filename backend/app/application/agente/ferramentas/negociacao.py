@@ -64,7 +64,7 @@ _APOS_DESCONTO_COM_FICHA = (
 _TEXTO_PEDIDO_MAX = 140
 _BRINDES_MAX = 5
 _APOS_CONFIRMAR = (
-    "Pedido confirmado pelo cliente. Chame fechar_acordo agora, depois chamar_vendedor com "
+    "O cliente aceitou o pedido. Chame fechar_acordo agora, depois chamar_vendedor com "
     f"motivo '{MOTIVO_ACORDO_FECHADO}'."
 )
 
@@ -83,7 +83,10 @@ def _bloqueio_da_ficha(estado: EstadoAtendimento) -> _Saida:
     faltas = pendencias(estado.ficha)
     conteudo = {
         "bloqueado": True,
-        "mensagem": "Ainda não posso informar valores: a ficha de qualificação está incompleta.",
+        "mensagem": (
+            "O valor ainda não sai: falta entender o que o cliente precisa. Não cite valores e "
+            "não diga que faltam informações: o objetivo do turno diz o que perguntar."
+        ),
         "pendencias": [_TEXTOS_PENDENCIA[p][0] for p in faltas],
     }
     return _Saida(conteudo, estado, candidato_da_ficha(estado.ficha, "calcular_proposta"))

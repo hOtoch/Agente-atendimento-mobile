@@ -118,8 +118,10 @@ _USAR_SEM_JUROS = (
     " Se ele perguntar até quantas vezes dá sem juros, responda com `cartao.frase_sem_juros`."
 )
 _BLOQUEADO = (
-    "Ainda não posso passar o valor: falta {falta}. Não cite valores nem faixas de preço. Se o "
-    "cliente pedir o preço de novo, o valor só sai depois dessa resposta.{extra}"
+    "O valor ainda não sai: antes é preciso {falta}. Não cite valores nem faixas de preço, e não "
+    "diga ao cliente que faltam informações nem que não dá para consultar: o objetivo do turno "
+    "diz o que perguntar. Se ele pedir o preço de novo, o valor só sai depois dessa "
+    "resposta.{extra}"
 )
 _EXTRA_DATA = " 'Ainda não sei' vale como resposta."
 _EXTRA_USO = (

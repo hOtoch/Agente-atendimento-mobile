@@ -69,7 +69,11 @@ async def _registrar_cliente(
     if nome is None and tratamento is None and perfil is None:
         # nada a gravar nao e falha (a IA as vezes chama antes de saber o nome)
         return _Saida(
-            {"status": "ok", "nada_registrado": True, "mensagem": "Nada a registrar; siga."},
+            {
+                "status": "ok",
+                "nada_registrado": True,
+                "mensagem": "Nada de novo sobre o cliente; siga a conversa.",
+            },
             estado,
         )
 

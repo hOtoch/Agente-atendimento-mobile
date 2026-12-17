@@ -399,7 +399,7 @@ def mensagem_estado(
     if faltas:
         linhas.append(
             f"NÃO chame calcular_proposta ainda (faltam {len(faltas)} itens). "
-            "Se o cliente pedir preço, explique que faltam informações e siga o objetivo do turno."
+            "Se o cliente pedir preço, não diga que faltam informações: siga o objetivo do turno."
         )
     else:
         linhas.append("Sem pendências: a ficha está completa.")
