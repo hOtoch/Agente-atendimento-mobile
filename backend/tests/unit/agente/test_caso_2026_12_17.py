@@ -214,3 +214,41 @@ async def test_ritmo_consultivo_com_a_busca_o_objetivo_continua_o_cumprimento() 
     assert ORDEM.search(str({k: v for k, v in resultado.items() if k != "objetivo"})) is None, (
         resultado
     )
+
+
+# --- o passo que perdeu para o nome volta no turno seguinte (EQ-389, eval real da spec 052) -----
+
+
+async def test_o_nome_respondido_volta_ao_atendimento_oferecendo_o_equivalente() -> None:
+    """PRD: "Loja direto, cliente responde Carlos -> o objetivo volta ao atendimento: oferecer o
+    17 Pro". No eval real (`real_2026_12_17_t2`) o candidato sumia com o turno do nome e a IA caia
+    na pendencia da ficha ("Qual aparelho voce esta procurando?")."""
+    c = await _cenario(
+        [_busca(), texto(SO_FATOS), texto("Prazer, Rafael! Quer conferir o iPhone 17 Pro?")]
+    )
+    await c.turno(FALA)
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.passo_adiado is not None  # o equivalente ficou guardado
+
+    await c.turno("Rafael")
+
+    objetivo = _estado_do_turno(c, 2)
+    assert "oferecer o modelo equivalente que a loja tem" in objetivo
+    assert "iPhone 17 Pro" in objetivo
+    assert '"Quer conferir o iPhone 17 Pro?"' in objetivo
+    assert "Qual aparelho" not in objetivo
+    depois = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert depois.passo_adiado is None  # cumprido: nao volta de novo
+
+
+async def test_primeiro_turno_diz_o_mais_proximo_e_so_pergunta_o_nome() -> None:
+    c = await _cenario([_busca(), texto(SO_FATOS)])
+    await c.turno(FALA)
+
+    (resultado,) = resultados_json(c.llm.chamadas[1].mensagens[-1])
+    objetivo = resultado["objetivo"]
+    assert "o mais próximo que a loja tem é o iPhone 17 Pro" in objetivo
+    assert "sem perguntar sobre ele agora" in objetivo
+    assert "a única pergunta é o nome" in objetivo
+    assert '"Como posso te chamar?"' in objetivo
+    assert "Quer conferir" not in objetivo

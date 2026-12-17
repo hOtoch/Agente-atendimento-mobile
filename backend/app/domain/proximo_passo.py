@@ -71,6 +71,7 @@ class MotivoSemPergunta(StrEnum):
     DESPEDIDA = "despedida"
     CONTRAPROPOSTA = "contraproposta"
     DOCUMENTO = "documento"  # ficha/fechamento literal
+    PROPOSTA = "proposta"  # ficha completa, proposta ainda nao apresentada: a ficha traz a pergunta
 
 
 _PROIBEM_PERGUNTA: Final = frozenset(
@@ -117,6 +118,13 @@ class SituacaoTurno:
     formas_aceitas: tuple[str, ...]
     estilo: EstiloTurno | None  # tom/emoji da pergunta-modelo (spec 050)
     candidatos: tuple[Candidato, ...]
+    adiado: Candidato | None = None
+    """O passo que perdeu para o nome ou para o valor do concorrente num turno anterior: entra como
+    o candidato mais antigo e volta quando nada mais novo disputa."""
+    estoque_consultado: bool = False
+    proposta_apresentada: bool = False
+    acordo: bool = False
+    pedido_confirmado: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +134,12 @@ class Objetivo:
     pergunta_modelo: str | None  # no tom do turno; None com NENHUM
     detalhe: Mapping[str, str]
     motivo: MotivoSemPergunta | None
+    adiado: Candidato | None = None
+    """O candidato que perdeu (para o nome, o concorrente...) e fica para o proximo turno; o turno
+    o guarda no estado (`passo_adiado`). None quando nada ficou para depois."""
+    consultar_estoque_antes: bool = False
+    """Passo de estoque vindo da ficha com o estoque ainda nao consultado: o texto manda chamar
+    `consultar_estoque` antes (orientacao de fluxo)."""
 
     @property
     def cobra_pergunta(self) -> bool:
@@ -249,6 +263,8 @@ def _objetivo(
     detalhe: Mapping[str, str] | None = None,
     modo: ModoResposta = ModoResposta.NORMAL,
     motivo: MotivoSemPergunta | None = None,
+    adiado: Candidato | None = None,
+    da_ficha: bool = False,
 ) -> Objetivo:
     d = dict(detalhe or {})
     return Objetivo(
@@ -257,7 +273,16 @@ def _objetivo(
         pergunta_modelo=_pergunta_modelo(passo, d, s),
         detalhe=d,
         motivo=motivo,
+        adiado=adiado,
+        consultar_estoque_antes=(
+            da_ficha and passo in _PASSOS_DE_ESTOQUE and not s.estoque_consultado
+        ),
     )
+
+
+_PASSOS_DE_ESTOQUE: Final = frozenset(
+    {Passo.CAPACIDADE, Passo.CONDICAO, Passo.COR, Passo.ESCOLHER_OPCAO}
+)
 
 
 def passo_da_pendencia(p: Pendencia, ficha: Ficha) -> Passo:
@@ -301,19 +326,26 @@ def decidir(s: SituacaoTurno) -> Objetivo:
     3. nome desconhecido e ainda nao perguntado na primeira resposta (o modo vem do ritmo);
     4. o ultimo candidato das ferramentas e ganchos deste turno;
     5. o uso, no ritmo consultivo;
-    6. a primeira pendencia da ficha (sem `pular` nem `NUNCA_PERGUNTADAS`);
-    7. `NENHUM`, sem motivo (a IA pode perguntar e nao e cobrada).
+    6. o passo adiado de um turno anterior, ou a primeira pendencia da ficha (sem `pular` nem
+       `NUNCA_PERGUNTADAS`);
+    7. a ficha completa: `NENHUM` pedindo a proposta (sem proposta apresentada) ou
+       `FICHA_CORRETA` (com ela); sem acordo, nem pedido confirmado, `NENHUM` sem motivo.
 
-    O nome que ficou para depois (pela regra 2) ou que nunca foi perguntado volta no primeiro
-    turno livre: sem candidato, quando haveria o uso ou uma pendencia a perguntar (regras 5 e 6).
-    Nome ja perguntado nunca mais vira objetivo.
+    O candidato que perde para o nome ou para o concorrente volta no `Objetivo.adiado` (o turno o
+    guarda): o atendimento segue de onde estava, sem perder o passo (caso 2026-12-17). O nome que
+    ficou para depois (pela regra 2) ou que nunca foi perguntado volta no primeiro turno livre:
+    sem candidato, quando haveria o uso, o passo adiado ou uma pendencia a perguntar. Nome ja
+    perguntado nunca mais vira objetivo.
     """
     for c in s.candidatos:
         if c.passo is Passo.NENHUM:
-            return _objetivo(s, Passo.NENHUM, detalhe=c.detalhe, motivo=c.motivo)
+            return _objetivo(s, Passo.NENHUM, detalhe=c.detalhe, motivo=c.motivo, adiado=s.adiado)
+    # o ultimo candidato novo do turno que nao e parada nem o concorrente: o que pode perder
+    novos = [c for c in s.candidatos if c.passo is not Passo.VALOR_CONCORRENTE]
+    vencido = novos[-1] if novos else s.adiado
     for c in s.candidatos:
         if c.passo is Passo.VALOR_CONCORRENTE:
-            return _objetivo(s, c.passo, detalhe=c.detalhe)
+            return _objetivo(s, c.passo, detalhe=c.detalhe, adiado=vencido)
     pede_nome = not s.nome_conhecido and not s.nome_perguntado
     if pede_nome and s.primeira_resposta:
         modo = (
@@ -321,19 +353,32 @@ def decidir(s: SituacaoTurno) -> Objetivo:
             if s.ritmo is Ritmo.CONSULTIVO
             else ModoResposta.FATOS_E_NOME
         )
-        return _objetivo(s, Passo.NOME, modo=modo)
+        return _objetivo(s, Passo.NOME, modo=modo, adiado=vencido)
     if s.candidatos:
         ultimo = s.candidatos[-1]
         return _objetivo(s, ultimo.passo, detalhe=ultimo.detalhe)
     pendencia = _primeira_pendencia(s.ficha, s.pular)
     uso = _quer_uso(s)
-    if pede_nome and (uso or pendencia is not None):
-        return _objetivo(s, Passo.NOME)
+    if pede_nome and (uso or pendencia is not None or s.adiado is not None):
+        return _objetivo(s, Passo.NOME, adiado=s.adiado)
     if uso:
-        return _objetivo(s, Passo.USO)
+        return _objetivo(s, Passo.USO, adiado=s.adiado)
+    if s.adiado is not None:
+        return _objetivo(s, s.adiado.passo, detalhe=s.adiado.detalhe)
     if pendencia is not None:
-        return _objetivo(s, passo_da_pendencia(pendencia, s.ficha))
-    return _objetivo(s, Passo.NENHUM)
+        return _objetivo(s, passo_da_pendencia(pendencia, s.ficha), da_ficha=True)
+    return _ficha_completa(s)
+
+
+def _ficha_completa(s: SituacaoTurno) -> Objetivo:
+    """Regra 7: nada a perguntar da ficha. Com o acordo fechado ou o pedido confirmado, o fluxo
+    segue pelas ferramentas de fechamento (nenhuma pergunta cobrada); senao a proposta: ainda nao
+    apresentada, a ficha de confirmacao traz a pergunta; apresentada, o objetivo e confirmar."""
+    if s.acordo or s.pedido_confirmado:
+        return _objetivo(s, Passo.NENHUM)
+    if not s.proposta_apresentada:
+        return _objetivo(s, Passo.NENHUM, motivo=MotivoSemPergunta.PROPOSTA)
+    return _objetivo(s, Passo.FICHA_CORRETA)
 
 
 # --- o texto que o LLM le ---------------------------------------------------------------------
@@ -379,10 +424,20 @@ _DESCRICAO_SEM_PERGUNTA: Final[dict[MotivoSemPergunta, str]] = {
     MotivoSemPergunta.HANDOFF: "o vendedor foi chamado: avise o cliente",
     MotivoSemPergunta.DOCUMENTO: "o documento do pedido sai como está",
     MotivoSemPergunta.ACORDO: "o acordo está fechado",
+    MotivoSemPergunta.PROPOSTA: (
+        "a ficha está completa: chame calcular_proposta e envie a ficha de confirmação "
+        "(ela já traz a pergunta)"
+    ),
     MotivoSemPergunta.DESPEDIDA: "o cliente está se despedindo: despeça-se sem puxar assunto novo",
 }
 _COMO_PERGUNTAR: Final = (
     "Pergunta (modelo; adapte as palavras sem mudar o assunto e não faça outra pergunta): "
+)
+
+
+_ANTES_DO_ESTOQUE: Final = (
+    "Antes, chame consultar_estoque com o que o cliente já disse; a pergunta vem das opções que "
+    "ela devolver."
 )
 
 
@@ -398,8 +453,26 @@ def _linhas_do_nenhum(o: Objetivo) -> Sequence[str]:
             f"OBJETIVO DO TURNO: {_DESCRICAO_SEM_PERGUNTA[o.motivo]}; "
             "não faça nenhuma pergunta nesta resposta.",
         )
+    if o.motivo is MotivoSemPergunta.PROPOSTA:
+        return (f"OBJETIVO DO TURNO: {_DESCRICAO_SEM_PERGUNTA[o.motivo]}.",)
     quando = f"{_DESCRICAO_SEM_PERGUNTA[o.motivo]}; " if o.motivo is not None else ""
     return (f"OBJETIVO DO TURNO: {quando}não há pergunta obrigatória.",)
+
+
+def _fato_do_adiado(c: Candidato | None) -> str:
+    """O fato do passo que perdeu para o nome, para a IA dizer sem perguntar sobre ele."""
+    if c is None:
+        return ""
+    if c.passo is Passo.OFERECER_EQUIVALENTE and c.detalhe.get("modelo"):
+        return (
+            " A loja não tem o que ele pediu; diga que o mais próximo que a loja tem é o "
+            f"{c.detalhe['modelo']}, sem perguntar sobre ele agora."
+        )
+    if c.passo is Passo.ACEITA_COR and c.detalhe.get("cor"):
+        return (
+            f" A cor que a loja tem é {c.detalhe['cor']}; diga isso, sem perguntar sobre ela agora."
+        )
+    return ""
 
 
 def texto_do_objetivo(o: Objetivo) -> str:
@@ -409,10 +482,12 @@ def texto_do_objetivo(o: Objetivo) -> str:
     if o.modo is ModoResposta.FATOS_E_NOME:
         cabeca = (
             "OBJETIVO DO TURNO: responda com fatos ao que o cliente perguntou, sem pergunta "
-            "sobre isso, e a única pergunta é o nome."
+            "sobre isso, e a única pergunta é o nome." + _fato_do_adiado(o.adiado)
         )
     elif o.modo is ModoResposta.SO_CUMPRIMENTO:
         cabeca = "OBJETIVO DO TURNO: só cumprimente e pergunte o nome; não trate do aparelho ainda."
     else:
         cabeca = f"OBJETIVO DO TURNO: {_DESCRICAO[o.passo]}{_detalhe_legivel(o.detalhe)}."
+    if o.consultar_estoque_antes:
+        cabeca += f"\n{_ANTES_DO_ESTOQUE}"
     return f'{cabeca}\n{_COMO_PERGUNTAR}"{o.pergunta_modelo}"'

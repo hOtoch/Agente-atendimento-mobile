@@ -47,6 +47,7 @@ from app.application.agente.turno.invariante import motivo_sem_resposta
 from app.application.agente.turno.objetivo import (
     EVENTO_NAO_CUMPRIDO,
     candidato_da_ferramenta,
+    candidato_para_o_estado,
     falta_do_objetivo,
     montar_situacao,
     origem_do_objetivo,
@@ -931,6 +932,11 @@ class _Turno:
             await self._aplicar_estado(replace(estado, nome_perguntado=True))
         elif objetivo.passo is Passo.USO and not estado.uso_perguntado:
             await self._aplicar_estado(replace(estado, uso_perguntado=True))
+        # o passo que perdeu para o nome (ou o concorrente) fica para o proximo turno; cumprido
+        # ou substituido por outro passo, cai (EQ-389)
+        adiado = candidato_para_o_estado(objetivo.adiado)
+        if adiado != self._estado.passo_adiado:
+            await self._aplicar_estado(replace(self._estado, passo_adiado=adiado))
 
     async def _ler_voz(self, loja_id: UUID) -> PerfilAtendimento | None:
         """O perfil de atendimento em vigor, lido a cada turno; sem ele (ou se a leitura falhar)

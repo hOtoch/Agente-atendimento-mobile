@@ -120,6 +120,26 @@ def candidato_da_ferramenta(nome: str, *, erro: bool) -> Candidato | None:
     return Candidato(Passo.NENHUM, nome, motivo=motivo)
 
 
+def candidato_do_estado(dados: dict[str, Any] | None) -> Candidato | None:
+    """O passo adiado que o estado guarda (`passo_adiado`) como candidato; estado antigo, ou com
+    passo que nao existe mais, devolve None."""
+    if not dados:
+        return None
+    try:
+        passo = Passo(dados["passo"])
+    except (KeyError, ValueError):
+        return None
+    detalhe = {str(k): str(v) for k, v in (dados.get("detalhe") or {}).items()}
+    return Candidato(passo, str(dados.get("origem", "adiado")), detalhe)
+
+
+def candidato_para_o_estado(c: Candidato | None) -> dict[str, Any] | None:
+    """Inverso de `candidato_do_estado`: o que o estado guarda do passo adiado."""
+    if c is None:
+        return None
+    return {"passo": c.passo.value, "origem": c.origem, "detalhe": dict(c.detalhe)}
+
+
 def montar_situacao(
     ctx: ContextoTurno, estado: EstadoAtendimento, candidatos: Sequence[Candidato]
 ) -> SituacaoTurno:
@@ -140,6 +160,11 @@ def montar_situacao(
         formas_aceitas=ctx.formas_aceitas,
         estilo=_estilo_do_estado(estado),
         candidatos=(*_candidatos_de_parada(ctx, estado), *candidatos),
+        adiado=candidato_do_estado(estado.passo_adiado),
+        estoque_consultado=estado.estoque_consultado,
+        proposta_apresentada=estado.proposta_apresentada,
+        acordo=estado.acordo is not None,
+        pedido_confirmado=estado.pedido_confirmado,
     )
 
 
