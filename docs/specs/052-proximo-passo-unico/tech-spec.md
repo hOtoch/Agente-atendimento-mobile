@@ -201,3 +201,4 @@ Caminhos de `processar_conversa.py`, `turno/` e `ferramentas/` são relativos a 
 |---|---|
 | 2026-12-17 | Rascunho inicial |
 | 2026-12-17 | Desvios aceitos na execução das ondas 1 e 2 (seção "Desvios aceitos na execução") |
+| 2026-12-17 | Implementada (EQ-390 a EQ-395 e correções do eval real); PR aberto |
