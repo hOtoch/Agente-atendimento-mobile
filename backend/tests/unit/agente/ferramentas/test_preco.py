@@ -12,6 +12,7 @@ import pytest
 
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.ferramentas import CatalogoFerramentas
+from app.application.agente.ferramentas import preco as ferramenta_preco
 from app.application.config.entradas import EntradaPagamento, EntradaPreco
 from app.domain.estoque import Condicao
 from app.domain.pagamento import (
@@ -21,6 +22,7 @@ from app.domain.pagamento import (
     PixDinheiro,
     calcular_pagamento,
 )
+from app.domain.proximo_passo import Passo
 from app.domain.valores import Bandeira, Dinheiro
 from app.infra.seed_data.preco import PRECO
 from tests.unit.application.agente.apoio_ferramentas import (
@@ -164,7 +166,7 @@ async def test_primeiro_pedido_vago_pergunta_sem_preco() -> None:
     c = r.conteudo
     assert c["bloqueado"] is True
     assert c["status"] == "bloqueado"
-    assert "capacidade" in c["proxima_pergunta"].lower()
+    assert c["faltam"] == ["capacidade"] and "proxima_pergunta" not in c
     sem_valores(c)
 
 
@@ -174,16 +176,14 @@ async def test_sem_pedido_e_sem_produto_tambem_bloqueia() -> None:
     assert r.conteudo["bloqueado"] is True
 
 
-async def test_com_data_prevista_e_troca_nao_perguntada_termina_perguntando_da_troca() -> None:
+async def test_com_data_prevista_e_troca_nao_perguntada_o_passo_e_a_troca() -> None:
     amb = await _amb()
     estado = replace(_pedidos(1), ficha=VAZIO.ficha.com(data_prevista_compra=date(2026, 12, 5)))
-    r = await amb.rodar("consultar_preco", IPHONE_13, estado)
-    texto = r.conteudo["texto_pronto"].rstrip()
-    assert texto.endswith("?")
-    ultima = texto.split(".")[-1]
-    assert "troca" in ultima  # spec 037: a troca vem depois do preco
-    assert "à vista ou" not in ultima
-    assert "quando" not in ultima.lower()
+    saida = await ferramenta_preco.FERRAMENTAS[0].handler(IPHONE_13, estado, amb.ctx)
+    texto = saida.conteudo["texto_pronto"].rstrip()
+    assert "?" not in texto and texto.endswith(".")
+    assert saida.passo is not None
+    assert saida.passo.passo is Passo.TROCA  # spec 037: a troca vem depois do preco
 
 
 async def test_modelo_fora_da_loja_devolve_erro() -> None:
@@ -285,7 +285,7 @@ async def test_texto_pronto_inclui_a_garantia_da_loja_quando_cadastrada() -> Non
     assert "garantia da loja (90 dias no seminovo)" in texto
     # os pontos positivos vem antes do valor: tudo numa frase so
     assert texto.index("garantia") < texto.index("à vista")
-    assert texto.endswith("?")
+    assert "?" not in texto
 
 
 async def test_texto_pronto_destaca_so_o_valor_a_vista_em_negrito() -> None:
@@ -307,7 +307,7 @@ async def test_texto_pronto_mais_leve_para_cliente_informal(registro: str) -> No
     texto = (await amb.rodar("consultar_preco", IPHONE_13, estado)).conteudo["texto_pronto"]
     assert texto.startswith("Esse iPhone 13")
     assert "sai por" not in texto and "parcelamos" not in texto
-    assert texto.endswith("Você tem algum aparelho pra dar na troca?")
+    assert "?" not in texto
 
 
 async def test_texto_pronto_neutro_continua_igual() -> None:
@@ -494,7 +494,7 @@ async def test_debito_com_desconto_de_3_por_cento() -> None:
     texto = r.conteudo["texto_pronto"]
     assert "R$ 3.880,00" in texto and "débito" in texto
     assert texto.count("*") == 2  # um destaque so
-    assert texto.rstrip().endswith("?")
+    assert "?" not in texto
 
 
 async def test_debito_vem_em_toda_consulta_quando_a_loja_aceita() -> None:

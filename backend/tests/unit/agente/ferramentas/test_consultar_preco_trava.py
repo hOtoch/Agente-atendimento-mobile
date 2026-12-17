@@ -18,9 +18,11 @@ from typing import Any
 import pytest
 
 from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.ferramentas import preco
 from app.domain.estoque import Condicao
 from app.domain.pagamento import PixDinheiro, calcular_pagamento
 from app.domain.preferencia import CampoPreferencia
+from app.domain.proximo_passo import Candidato, Passo
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 from tests.unit.application.agente.apoio_ferramentas import (
     Ambiente,
@@ -76,15 +78,21 @@ def _estado(
     return EstadoAtendimento(ficha=ficha, **campos)
 
 
-def _uma_pergunta_com_justificativa(c: dict[str, Any]) -> None:
-    """Spec 037 (conversa de 2026-12-14): o bloqueio somava uma frase e uma pergunta a mais. Agora
-    e uma frase so (a justificativa vai junto) e a mensagem manda enviar so ela."""
-    pergunta = c["proxima_pergunta"]
-    # termina em "?": sem ele o gancho `pergunta_final` acrescentaria uma segunda pergunta
-    assert pergunta.count("?") == 1 and pergunta.endswith("?")
-    assert "valor certinho" in pergunta
-    assert "só essa frase" in c["mensagem"]
-    assert "outras perguntas" in c["mensagem"]
+async def _passo(amb: Ambiente, entrada: dict[str, Any], estado: EstadoAtendimento) -> Candidato:
+    """O `passo` do retorno (a copia para o `ResultadoFerramenta` e do catalogo, spec 052)."""
+    saida = await preco.FERRAMENTAS[0].handler(entrada, estado, amb.ctx)
+    assert saida.passo is not None, saida.conteudo
+    return saida.passo
+
+
+def _so_fatos_do_bloqueio(c: dict[str, Any]) -> None:
+    """Spec 037 (conversa de 2026-12-14) e spec 052: o bloqueio nao manda perguntar nem dar o
+    tamanho da resposta; diz o que trava e proibe citar valor. A pergunta, com a justificativa
+    na mesma frase, e do objetivo do turno (o `passo` leva `motivo="preco"`)."""
+    assert "proxima_pergunta" not in c
+    assert "não cite valores" in c["mensagem"].lower()
+    assert "só essa frase" not in c["mensagem"]
+    assert "outras perguntas" not in c["mensagem"]
 
 
 async def _pix(amb: Ambiente, base: int) -> Dinheiro:
@@ -114,21 +122,18 @@ async def test_sem_data_bloqueia_no_terceiro_pedido(pedidos: int) -> None:
     assert c["status"] == "bloqueado"
     assert c["bloqueado"] is True
     assert c["faltam"] == ["data"]
-    assert "quando" in c["proxima_pergunta"].lower()
     sem_valores(c)
-    _uma_pergunta_com_justificativa(c)
+    _so_fatos_do_bloqueio(c)
+    passo = await _passo(amb, IP15_128_NOVO, estado)
+    assert passo.passo is Passo.DATA
 
 
-async def test_pergunta_da_data_tem_a_justificativa_e_segue_o_tom() -> None:
-    """Spec 037: o bloqueio manda uma frase so, com a justificativa na mesma frase."""
+async def test_a_data_bloqueada_leva_a_justificativa_no_passo() -> None:
+    """Spec 037 e 052: a pergunta da data nasce com a justificativa na mesma frase (o tom vem do
+    estilo do turno, no decisor)."""
     amb = await _amb()
-    c = (await amb.rodar("consultar_preco", IP15_128_NOVO, _estado(data=False))).conteudo
-    assert c["proxima_pergunta"] == (
-        "Para te passar o valor certinho, quando você pensa em comprar?"
-    )
-    leve = _estado(data=False, registro_cliente="informal")
-    c = (await amb.rodar("consultar_preco", IP15_128_NOVO, leve)).conteudo
-    assert c["proxima_pergunta"] == "Pra te passar o valor certinho, quando você pensa em comprar?"
+    passo = await _passo(amb, IP15_128_NOVO, _estado(data=False))
+    assert (passo.passo, passo.detalhe) == (Passo.DATA, {"motivo": "preco"})
 
 
 async def test_ainda_nao_sei_a_data_conta_como_respondida() -> None:
@@ -183,10 +188,10 @@ async def test_sem_faixa(ignorada: bool) -> None:
     c = r.conteudo
     assert c["status"] == "bloqueado"
     assert c["faltam"] == ["capacidade"]
-    assert "capacidade" in c["proxima_pergunta"].lower()
     assert "a partir de" not in json.dumps(c, ensure_ascii=False).lower()
     sem_valores(c)
-    _uma_pergunta_com_justificativa(c)
+    _so_fatos_do_bloqueio(c)
+    assert (await _passo(amb, {"modelo": "iPhone 15"}, estado)).passo is Passo.CAPACIDADE
 
 
 async def test_capacidade_unica_nao_precisa_ser_dita() -> None:
@@ -209,11 +214,9 @@ async def test_condicao_nao_dita_bloqueia_com_a_pergunta_da_condicao() -> None:
         c = r.conteudo
         assert c["status"] == "bloqueado"
         assert c["faltam"] == ["condicao"]
-        assert c["proxima_pergunta"] == (
-            "Para te passar o valor certinho, você prefere o novo ou o seminovo?"
-        )
         sem_valores(c)
-        _uma_pergunta_com_justificativa(c)
+        _so_fatos_do_bloqueio(c)
+        assert (await _passo(amb, IP15_128, estado)).passo is Passo.CONDICAO
 
 
 async def test_condicao_bloqueada_nao_grava_preco_mostrado() -> None:
@@ -278,18 +281,21 @@ async def test_pergunta_final_e_a_cor() -> None:
     amb = await _amb()
     r = await amb.rodar("consultar_preco", IP15_128_NOVO, _estado())
     texto = r.conteudo["texto_pronto"]
-    assert texto.rstrip().endswith("Qual cor você prefere: preto ou azul?")
+    assert "?" not in texto and texto.endswith(".")
     assert "à vista ou" not in texto
-    assert texto.count("?") == 1
     assert "**Preto" not in texto
+    passo = await _passo(amb, IP15_128_NOVO, _estado())
+    assert passo.passo is Passo.COR
+    assert sorted(c.lower() for c in passo.detalhe["cores"].split(", ")) == ["azul", "preto"]
 
 
 async def test_cor_dita_sem_pergunta() -> None:
     amb = await _amb()
     r = await amb.rodar("consultar_preco", IP15_128_NOVO, _estado("iPhone 15", cor="Preto"))
     texto = r.conteudo["texto_pronto"]
-    assert "Qual cor" not in texto
-    assert texto.endswith("Você tem algum aparelho para dar na troca?")
+    assert "Qual cor" not in texto and "?" not in texto
+    passo = await _passo(amb, IP15_128_NOVO, _estado("iPhone 15", cor="Preto"))
+    assert passo.passo is Passo.TROCA
 
 
 async def test_tanto_faz_na_cor_sem_pergunta() -> None:
@@ -315,7 +321,7 @@ async def test_pedir_cor_sem_valor() -> None:
     texto = c["texto_pronto"]
     assert "- Preto\n- Rosa" in texto
     assert "cor" in texto.lower() and "valor" in texto.lower()
-    assert texto.rstrip().endswith("?")
+    assert "?" not in texto
     assert "R$" not in json.dumps(c, ensure_ascii=False)
     assert "preco_pix" not in c
 
@@ -457,10 +463,6 @@ async def test_so_a_cor_recusada_em_estoque_segue_com_ela() -> None:
 
 # --- pergunta final: avaliacao -> cor -> troca -> pagamento (spec 037, EQ-249) ------------------
 
-TROCA_FORMAL = "Você tem algum aparelho para dar na troca?"
-TROCA_LEVE = "Você tem algum aparelho pra dar na troca?"
-A_VISTA_OU_SIMULACAO = "Você prefere pagar à vista ou quer que eu faça uma simulação?"
-
 
 def _com_troca(estado: EstadoAtendimento, tem_troca: bool | None) -> EstadoAtendimento:
     return replace(estado, ficha=estado.ficha.com(tem_troca=tem_troca))
@@ -478,31 +480,37 @@ async def test_caso_pink_diz_rosa_e_termina_na_troca() -> None:
     texto = r.conteudo["texto_pronto"]
     assert "na cor rosa" in texto
     assert "Pink" not in texto
-    assert texto.endswith(TROCA_FORMAL)
-    assert texto.count("?") == 1
+    assert "?" not in texto
+    passo = await _passo(amb, pedido, estado)
+    assert passo.passo is Passo.TROCA
 
 
-async def test_pergunta_da_troca_no_tom_leve() -> None:
+async def test_texto_do_preco_no_tom_leve_nao_traz_pergunta() -> None:
     amb = await _amb()
     estado = _estado("iPhone 15", cor="Preto", registro_cliente="informal")
     r = await amb.rodar("consultar_preco", IP15_128_NOVO, estado)
-    assert r.conteudo["texto_pronto"].endswith(TROCA_LEVE)
+    assert "?" not in r.conteudo["texto_pronto"]
+    assert (await _passo(amb, IP15_128_NOVO, estado)).passo is Passo.TROCA
 
 
 async def test_sem_troca_pergunta_o_pagamento() -> None:
     amb = await _amb()
     estado = _com_troca(_estado("iPhone 15", cor="Preto"), False)
     r = await amb.rodar("consultar_preco", IP15_128_NOVO, estado)
-    assert r.conteudo["texto_pronto"].endswith(A_VISTA_OU_SIMULACAO)
-    assert "troca?" not in r.conteudo["texto_pronto"]
+    assert "?" not in r.conteudo["texto_pronto"]
+    passo = await _passo(amb, IP15_128_NOVO, estado)
+    assert (passo.passo, passo.detalhe) == (
+        Passo.PAGAMENTO_TIPO,
+        {"pagamento": "vista_ou_simulacao"},
+    )
 
 
 async def test_cores_no_mesmo_preco_a_cor_vem_antes_da_troca() -> None:
     amb = await _amb()
     r = await amb.rodar("consultar_preco", IP15_128_NOVO, _estado())
     texto = r.conteudo["texto_pronto"]
-    assert texto.endswith("Qual cor você prefere: preto ou azul?")
-    assert "troca" not in texto
+    assert "troca" not in texto and "?" not in texto
+    assert (await _passo(amb, IP15_128_NOVO, _estado())).passo is Passo.COR
 
 
 async def test_avaliacao_do_usado_pela_metade_vem_antes_da_cor_e_da_troca() -> None:
@@ -516,8 +524,8 @@ async def test_avaliacao_do_usado_pela_metade_vem_antes_da_cor_e_da_troca() -> N
     )
     r = await amb.rodar("consultar_preco", IP15_128_NOVO, estado)
     texto = r.conteudo["texto_pronto"]
-    assert texto.endswith("O vidro traseiro está trincado ou danificado?")
-    assert "Qual cor" not in texto
+    assert "Qual cor" not in texto and "?" not in texto
+    assert (await _passo(amb, IP15_128_NOVO, estado)).passo is Passo.USADO_TRASEIRA
 
 
 # --- opcao assumida (spec 037): "tanto faz" ou pergunta ignorada --------------------------------
@@ -537,8 +545,8 @@ async def test_condicao_sem_preferencia_assume_a_mais_cara_e_diz_qual() -> None:
     assert c["preco_pix"] == str(await _pix(amb, 5499))
     assert c["assumida"] == "te passo o valor do novo; se preferir o seminovo, me avisa"
     assert "Te passo o valor do novo; se preferir o seminovo, me avisa." in c["texto_pronto"]
-    assert c["texto_pronto"].endswith(TROCA_FORMAL)
-    assert c["texto_pronto"].count("?") == 1
+    assert "?" not in c["texto_pronto"]
+    assert (await _passo(amb, IP15_128, estado)).passo is Passo.TROCA
     assert "assumida" in c["mensagem"].lower() or "opção" in c["mensagem"]
 
 

@@ -9,14 +9,14 @@ from app.application.agente.acordo import destacar
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta, RecusaDeNegocio
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.imagem import LeituraImagem, TipoImagem, decidir_leitura
-from app.application.agente.pergunta_pagamento import pergunta_pagamento_ao_cliente
 from app.application.agente.troca_limite import limitar_ao_preco_de_venda
 from app.application.estoque import EstoqueIndisponivel
 from app.application.llm import DefinicaoFerramenta
 from app.domain.estoque import ItemEstoque, filtrar
 from app.domain.evidencia import Assunto, afirma_troca, fala_cita
-from app.domain.ficha import Ficha, Pendencia, UsadoInformado, pendencias
+from app.domain.ficha import Ficha, UsadoInformado
 from app.domain.pagamento import AvisoProposta, PixDinheiro, calcular_pagamento, parcela_ate
+from app.domain.proximo_passo import Candidato, Passo
 from app.domain.troca import (
     AvaliacaoNaLoja,
     CondicaoParcial,
@@ -30,8 +30,6 @@ from app.domain.troca import (
 from app.domain.valores import Dinheiro, ModeloAparelho
 
 from ._comum import (
-    _P,
-    _TEXTOS_PENDENCIA,
     Ferramenta,
     _bool,
     _bool_opcional,
@@ -40,11 +38,11 @@ from ._comum import (
     _nome_exibicao,
     _objeto,
     _Saida,
-    _situacao,
     _texto_obrigatorio,
     _texto_opcional,
     _txt,
 )
+from .interesse import candidato_da_ficha, faltas_da_ficha
 from .preco import (
     _ENVIAR,
     _data_dita,
@@ -87,9 +85,8 @@ def cliente_falou_de_troca(fala: str) -> bool:
 
 def _nao_presuma_a_troca() -> RecusaDeNegocio:
     return RecusaDeNegocio(
-        "O cliente ainda não disse se tem aparelho para dar na troca: não presuma. Pergunte a "
-        "ele com a proxima_pergunta e só registre depois que ele responder.",
-        proxima_pergunta=_TEXTOS_PENDENCIA[_P.TEM_TROCA][1],
+        "O cliente ainda não disse se tem aparelho para dar na troca: não presuma e só registre "
+        "depois que ele responder."
     )
 
 
@@ -133,7 +130,7 @@ async def _registrar_usado(
     if not tem_troca:
         _exigir_que_o_cliente_disse_sem_troca(estado, ctx)
         ficha = replace(estado.ficha.com(tem_troca=False), usado=UsadoInformado())
-        return _Saida({"status": "ok", **_situacao(ficha)}, replace(estado, ficha=ficha))
+        return _Saida({"status": "ok", **faltas_da_ficha(ficha)}, replace(estado, ficha=ficha))
 
     _exigir_que_o_cliente_disse_que_tem_troca(estado, ctx)
     campos: dict[str, Any] = {}
@@ -173,11 +170,15 @@ async def _registrar_usado(
         return _troca_nao_aceita(estado, ficha, motivo)
     ficha = ficha.com_usado(avaliacao_na_loja=False)
     novo = replace(estado, ficha=ficha)
-    conteudo: dict[str, Any] = {"status": "ok", **_situacao(ficha)}
+    conteudo: dict[str, Any] = {"status": "ok", **faltas_da_ficha(ficha)}
     estimativa = await _estimativa_troca(novo, tabela, ctx)
+    passo = None
     if estimativa is not None:
         conteudo["estimativa_troca"] = estimativa
-    return _Saida(conteudo, novo)
+        if "texto_pronto" in estimativa:
+            # a estimativa saia com a pergunta da proxima pendencia colada: agora e o passo dela
+            passo = candidato_da_ficha(ficha, "usado")
+    return _Saida(conteudo, novo, passo)
 
 
 _MOTIVOS_RECUSA: dict[MotivoLoja, str] = {
@@ -284,25 +285,12 @@ def _texto_da_diferenca(dif: dict[str, Any], leve: bool) -> str:
     return texto + "."
 
 
-async def _proxima_pergunta(ficha: Ficha, ctx: ContextoFerramentas) -> str | None:
-    faltas = pendencias(ficha)
-    if not faltas:
-        return None
-    if faltas[0] is Pendencia.PAGAMENTO_TIPO:
-        formas = (await ctx.config.obter_pagamento(ctx.loja_id)).formas
-        return pergunta_pagamento_ao_cliente(formas)
-    return str(_situacao(ficha)["proxima_pergunta"])
-
-
 _INSTRUCAO_MAXIMO = (
     "Não diga este valor por conta própria: o valor da troca só sai no fim da avaliação (tela, "
     "traseira, carcaça e bateria). Use só se o cliente perguntar quanto vale o aparelho dele, "
-    "uma vez, como o máximo sem avarias, sem o preço com troca, e volte à pergunta pendente."
+    "uma vez, como o máximo sem avarias, sem o preço com troca."
 )
-_INSTRUCAO_JA_DITA = (
-    "Estes valores já foram ditos ao cliente: não repita nem cole o texto de novo; siga para a "
-    "próxima pergunta."
-)
+_INSTRUCAO_JA_DITA = "Estes valores já foram ditos ao cliente: não repita nem cole o texto de novo."
 
 
 async def _estimativa_troca(
@@ -382,9 +370,6 @@ async def _estimativa_troca(
         )
     if diferenca is not None:
         texto += " " + _texto_da_diferenca(diferenca, leve)
-    pergunta = await _proxima_pergunta(estado.ficha, ctx)
-    if pergunta is not None:
-        texto += " " + pergunta
     return {
         "tipo": "estimado",
         **valor,
@@ -409,13 +394,13 @@ def _troca_nao_aceita(estado: EstadoAtendimento, ficha: Ficha, motivo: MotivoLoj
             "aparelho": aparelho,
             "motivo": _MOTIVOS_RECUSA[motivo],
             "mensagem": (
-                f"A loja não aceita o {aparelho} na troca. Avise o cliente, em uma frase, que "
-                "a loja não aceita esse aparelho na troca e siga para a próxima pergunta, sem "
-                "perguntar o estado dele. O atendimento continua sem troca; se o cliente tiver "
-                "outro aparelho para dar, registre com registrar_usado."
+                f"A loja não aceita o {aparelho} na troca. Avise o cliente que a loja não aceita "
+                "esse aparelho na troca; o estado dele não importa mais. O atendimento continua "
+                "sem troca; se o cliente tiver outro aparelho para dar, registre com "
+                "registrar_usado."
             ),
         },
-        **_situacao(sem_troca),
+        **faltas_da_ficha(sem_troca),
     }
     return _Saida(conteudo, replace(estado, ficha=sem_troca))
 
@@ -436,7 +421,7 @@ async def _registrar_leitura_imagem(
     if bateria is not None and not 0 <= bateria <= 100:
         raise ErroFerramenta(
             "A saúde da bateria deve estar entre 0 e 100 (%). Se não estiver legível, "
-            "use null e peça outro print."
+            "use null: o print precisa ser mais nítido."
         )
     confianca = entrada.get("confianca")
     if (
@@ -460,31 +445,35 @@ async def _registrar_leitura_imagem(
         conteudo: dict[str, Any] = {
             "status": "ok",
             "registrado": list(decisao.campos),
-            **_situacao(decisao.ficha),
+            **faltas_da_ficha(decisao.ficha),
         }
         return _Saida(conteudo, replace(estado, ficha=decisao.ficha))
     if decisao.pergunta is not None:
+        # "Pela imagem, parece que X. <pergunta>?": a leitura e o fato; a pergunta e do objetivo
+        lido = decisao.pergunta.rpartition(". ")[0] or decisao.pergunta
         return _Saida(
             {
                 "status": "confirmar",
-                "pergunta": decisao.pergunta,
+                "leitura": lido,
                 "mensagem": (
-                    "Nada foi gravado na ficha. Faça essa pergunta ao cliente e, só se ele "
-                    "confirmar, registre com registrar_usado."
+                    "Nada foi gravado na ficha. Só registre com registrar_usado se o cliente "
+                    "confirmar a leitura."
                 ),
             },
             estado,
+            Candidato(Passo.CONFIRMAR_LEITURA_IMAGEM, "imagem"),
         )
     return _Saida(
         {
             "status": "nada_registrado",
             "mensagem": (
-                "Não deu para aproveitar a imagem. Peça com educação uma foto ou print mais "
-                "nítido (para a bateria: Ajustes > Bateria > Saúde da Bateria) ou pergunte "
-                "a informação por texto."
+                "Não deu para aproveitar a imagem. Uma foto ou print mais nítido resolve (para a "
+                "bateria: Ajustes > Bateria > Saúde da Bateria); a informação também pode vir "
+                "por texto."
             ),
         },
         estado,
+        Candidato(Passo.FOTO_NITIDA, "imagem"),
     )
 
 
@@ -536,7 +525,7 @@ _DEF_REGISTRAR_LEITURA_IMAGEM = DefinicaoFerramenta(
         "der para identificar. confianca de 0 a 1 é o quanto você tem certeza da leitura "
         "(imagem borrada, cortada ou número duvidoso = baixa). O sistema decide: com "
         "confiança alta grava na ficha do aparelho usado; com baixa devolve "
-        "status=confirmar e a pergunta que você deve fazer ao cliente antes de gravar. "
+        "status=confirmar e a `leitura` a confirmar com o cliente antes de gravar. "
         "Nunca informe valores ao cliente a partir da imagem."
     ),
     esquema_json=_objeto(

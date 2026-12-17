@@ -22,7 +22,6 @@ from app.application.agente.ferramentas import ResultadoFerramenta
 from app.application.agente.turno import ContextoTurno, repeticao
 from app.application.config.modelos import PerfilLoja
 from app.domain.estoque import Condicao
-from app.domain.pergunta_pendente import PERGUNTA_CONDICAO
 
 from .apoio_ferramentas import Ambiente, criar_ambiente, item, na_rodada
 
@@ -91,7 +90,8 @@ async def test_bateria_por_cor_na_etapa_da_condicao() -> None:
     assert "• Natural Titanium: bateria 87%" in linhas
     assert "• Black Titanium: bateria 100%" in linhas
     assert "• Desert Titanium: bateria confirmada na loja" in linhas
-    assert linhas[-1] == PERGUNTA_CONDICAO
+    assert "?" not in r.conteudo["texto_pronto"]  # so os fatos; a pergunta e do objetivo (052)
+    assert linhas[-1] == "• Desert Titanium: bateria confirmada na loja"
     assert r.estado.ficha.interesse.condicao is None
 
 
@@ -102,7 +102,8 @@ async def test_bateria_por_cor_na_etapa_das_cores() -> None:
     linhas = r.conteudo["texto_pronto"].splitlines()
     assert "• White Titanium: bateria 90%" in linhas
     assert "• Desert Titanium: bateria confirmada na loja" in linhas
-    assert linhas[-1] == "Qual cor você prefere?"
+    assert "?" not in r.conteudo["texto_pronto"]
+    assert linhas[-1] == "• Desert Titanium: bateria confirmada na loja"
 
 
 async def test_sem_aviso_de_bateria_quando_a_cor_tem_o_dado() -> None:
@@ -169,4 +170,3 @@ async def test_pergunta_da_bateria_nao_vira_tanto_faz_no_turno_real() -> None:
     texto = r.conteudo["texto_pronto"]
     saida = await repeticao.depois(ctx, entrada.estado, texto, [])
     assert saida.texto == texto
-    assert PERGUNTA_CONDICAO in saida.texto

@@ -14,10 +14,12 @@ from decimal import Decimal
 from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.ferramentas import preco
 from app.application.config.entradas import EntradaPreco
 from app.domain.desconto import EstadoDesconto
 from app.domain.ficha import Ficha
 from app.domain.pagamento import Credito, PixDinheiro, calcular_pagamento, valor_negociado
+from app.domain.proximo_passo import Candidato, Passo
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 from app.infra.seed_data.preco import PRECO
 from tests.unit.application.agente.apoio_ferramentas import (
@@ -262,47 +264,47 @@ async def test_sem_juros_ate_1_cita_o_debito_quando_ele_e_sem_taxa() -> None:
     assert "débito" not in r.conteudo["cartao"]["frase_sem_juros"]
 
 
-# --- pergunta final (spec 016) ----------------------------------------------------------------
+# --- passo final (spec 016, spec 052) ------------------------------------------------------------
 
 
-async def test_pergunta_final_volta_a_avaliacao_do_usado() -> None:
+async def _passo_final(amb: Ambiente, estado: EstadoAtendimento) -> Candidato:
+    """O `passo` do retorno (a copia para o `ResultadoFerramenta` e do catalogo, spec 052)."""
+    saida = await preco.FERRAMENTAS[0].handler(PEDIDO, estado, amb.ctx)
+    assert saida.passo is not None, saida.conteudo
+    assert "?" not in saida.conteudo["texto_pronto"]
+    return saida.passo
+
+
+async def test_passo_final_volta_a_avaliacao_do_usado() -> None:
     """Caso real de 2026-12-07: o cliente pediu o preco no meio da avaliacao do usado (faltavam a
-    carcaca e a bateria); o texto pronto termina na proxima pergunta da avaliacao, nao na data."""
+    carcaca e a bateria); o passo e a proxima da avaliacao, nao a data."""
     amb = await _amb()
     estado = _estado(fechada=False)
     ficha = estado.ficha.com_usado(carcaca_marcada=None)
-    r = await amb.rodar("consultar_preco", PEDIDO, replace(estado, ficha=ficha))
+    estado = replace(estado, ficha=ficha)
 
-    texto = r.conteudo["texto_pronto"]
-    assert texto.endswith(" A carcaça tem marcas ou amassados?")
-    assert "pensa em comprar" not in texto  # a data ja foi dita: o preco so sai com ela
+    passo = await _passo_final(amb, estado)
+    assert passo.passo is Passo.USADO_CARCACA  # a data ja foi dita: o preco so sai com ela
 
 
-async def test_pergunta_final_so_com_a_bateria_faltando() -> None:
+async def test_passo_final_so_com_a_bateria_faltando() -> None:
     amb = await _amb()
-    r = await amb.rodar("consultar_preco", PEDIDO, _estado(fechada=False))
+    assert (await _passo_final(amb, _estado(fechada=False))).passo is Passo.USADO_BATERIA
 
-    assert r.conteudo["texto_pronto"].endswith(
-        " Qual é a saúde da bateria? Você confere em Ajustes > Bateria > Saúde da Bateria."
+
+async def test_passo_final_com_a_avaliacao_completa_e_a_vista_ou_simulacao() -> None:
+    amb = await _amb()
+    passo = await _passo_final(amb, _estado(fechada=True))
+    assert (passo.passo, passo.detalhe) == (
+        Passo.PAGAMENTO_TIPO,
+        {"pagamento": "vista_ou_simulacao"},
     )
 
 
-async def test_pergunta_final_com_a_avaliacao_completa_pergunta_a_vista_ou_simulacao() -> None:
+async def test_passo_final_sem_troca_e_a_vista_ou_simulacao() -> None:
     amb = await _amb()
-    r = await amb.rodar("consultar_preco", PEDIDO, _estado(fechada=True))
-
-    assert r.conteudo["texto_pronto"].endswith(
-        "Você prefere pagar à vista ou quer que eu faça uma simulação?"
-    )
-
-
-async def test_pergunta_final_sem_troca_pergunta_a_vista_ou_simulacao() -> None:
-    amb = await _amb()
-    r = await amb.rodar("consultar_preco", PEDIDO, _estado(tem_troca=False))
-
-    assert r.conteudo["texto_pronto"].endswith(
-        "Você prefere pagar à vista ou quer que eu faça uma simulação?"
-    )
+    passo = await _passo_final(amb, _estado(tem_troca=False))
+    assert passo.passo is Passo.PAGAMENTO_TIPO
 
 
 # --- desconto ja liberado (spec 029, T6, SCRUM-136) -------------------------------------------

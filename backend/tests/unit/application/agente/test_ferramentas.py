@@ -415,7 +415,7 @@ async def test_sem_capacidade_lista_todas_em_ordem_crescente() -> None:
     c = r.conteudo
     assert c["etapa"] == "capacidades"
     assert [x["capacidade"] for x in c["capacidades"]] == ["128GB", "256GB", "512GB"]
-    assert "capacidade" in c["mensagem"].lower() and "pergunte" in c["mensagem"].lower()
+    assert "capacidade" in c["mensagem"].lower() and "pergunte" not in c["mensagem"].lower()
     assert c["confirmado"] is False
     assert "opcoes" not in c
     ficha = r.estado.ficha.interesse
@@ -442,7 +442,7 @@ async def test_com_capacidade_sem_cor_lista_so_as_cores_dela() -> None:
     assert c["etapa"] == "cores"
     assert c["capacidade"] == "256GB"
     assert {x["cor"] for x in c["cores"]} == {"preto", "rosa"}  # Azul esgotado; Branco e 128GB
-    assert "cor" in c["mensagem"].lower() and "pergunte" in c["mensagem"].lower()
+    assert "cor" in c["mensagem"].lower() and "pergunte" not in c["mensagem"].lower()
     assert c["confirmado"] is False
     assert r.estado.ficha.interesse.sku_estoque_confirmado is None
     assert r.estado.ficha.interesse.capacidade == Capacidade(256)
@@ -1069,14 +1069,15 @@ def _ctx_com_fala(amb: Ambiente, fala: str) -> Ambiente:
     return replace(amb, ctx=replace(amb.ctx, fala_do_cliente=fala))
 
 
-async def test_sem_troca_presumido_pelo_modelo_e_recusado_e_manda_perguntar() -> None:
+async def test_sem_troca_presumido_pelo_modelo_e_recusado_sem_mandar_perguntar() -> None:
     """Caso real: o cliente so escolheu o item ("o seminovo") e o modelo registrou sem troca."""
     amb = _ctx_com_fala(await criar_ambiente(), "o seminovo")
     r = await amb.rodar("registrar_usado", {"tem_troca": False}, VAZIO)
     assert r.erro
     assert r.estado == VAZIO
-    assert "pergunte" in r.conteudo["erro"].lower()
-    assert "troca" in r.conteudo["proxima_pergunta"].lower()
+    assert "não presuma" in r.conteudo["erro"].lower()
+    assert "pergunte" not in r.conteudo["erro"].lower()  # a pergunta da troca e do objetivo (052)
+    assert "proxima_pergunta" not in r.conteudo
 
 
 @pytest.mark.parametrize(

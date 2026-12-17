@@ -59,8 +59,9 @@ async def test_tanto_faz_na_cor_escolhe_a_de_maior_estoque_e_nao_pergunta_a_cor(
     assert c["sku_confirmado"] == "IP16-128-BRANCO"
     assert r.estado.ficha.interesse.sku_estoque_confirmado == "IP16-128-BRANCO"
     assert (
-        "cor" in c["instrucao_preferencia"]
-        and "Não pergunte a cor de novo" in c["instrucao_preferencia"]
+        "a cor" in c["instrucao_preferencia"]
+        and "não volte a esse assunto" in c["instrucao_preferencia"]
+        and "pergunte" not in c["instrucao_preferencia"].lower()
     )
     assert "R$" not in json.dumps(c, ensure_ascii=False) and "preco" not in json.dumps(c)
 

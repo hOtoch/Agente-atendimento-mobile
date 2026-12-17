@@ -114,7 +114,8 @@ async def test_so_cor_recusada() -> None:
     assert r.conteudo["total_opcoes"] == 0
     assert "opcoes" not in r.conteudo and "cores" not in r.conteudo
     instrucao = r.conteudo["instrucao"]
-    assert "só tem" in instrucao and "aceita" in instrucao and "outro modelo" in instrucao
+    assert "só tem" in instrucao and "outro modelo" in instrucao
+    assert "aceita" not in instrucao and "pergunte" not in instrucao  # o passo pergunta (052)
     assert r.estado.estoque_consultado is True
 
 
