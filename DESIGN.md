@@ -387,6 +387,8 @@ Vitrine viva em **`/design`** (seção "Marca" no topo, com logo, símbolo, linh
 | Expansivel | `expansivel.tsx` | bloco fechado (`<details>`): `titulo`, `aberto`/`aoMudar` (controlado: quem salva abre o bloco se o erro for de um campo de dentro) |
 | StatTile | `stat-tile.tsx` | KPI: `rotulo`, `valor` (`null` vira "—" + `dicaSemValor`), `variacao` {texto, tom `bom`/`ruim`/`neutro`, direcao, descricao para leitor de tela}; `null` = "Sem comparação"; `children` para um `Medidor` |
 | Medidor | `medidor.tsx` | barra de proporção (`role="meter"`) sobre trilha neutra |
+| FaixaDestaque | `faixa-destaque.tsx` | cartão de destaque do topo de uma tela: `titulo` (h2), `descricao`, `ajuda` ("?"), `destaque` {valor, rotulo, variacao como no `StatTile`}, `children` para tiles e `acao`; sem `destaque` vira convite (spec 053) |
+| GradeSemanal | `grade-semanal.tsx` | os 7 dias com interruptor aberto/fechado e início/fim (`Input type="time"`), controlada (`dias`, `aoMudarDia`), `erros` por dia, `somenteLeitura`, `prefixo` do id do erro; Horário da IA e Horário da loja (spec 053) |
 | MapaCalor | `mapa-calor.tsx` | grade linhas x colunas como `<table>` (valor em texto para leitor de tela, `title` com a descrição), 4 degraus de `chart-1` |
 
 Infraestrutura de tema em `frontend/src/lib/`: `tema-base.ts` (puro: `temaInicial`, que devolve escuro sem escolha salva, `aplicarTema`, `CHAVE_TEMA`, `SCRIPT_TEMA`) e `tema.ts` (`"use client"`: `useTema()` → `{ tema, alternar }`, reexporta a base).

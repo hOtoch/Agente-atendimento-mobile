@@ -36,6 +36,8 @@ import { PainelAjuste } from "@/components/ui/painel-ajuste"
 import { Input } from "@/components/ui/input"
 import { Interruptor } from "@/components/ui/interruptor"
 import { Expansivel } from "@/components/ui/expansivel"
+import { FaixaDestaque } from "@/components/ui/faixa-destaque"
+import { GradeSemanal, type DiaGrade } from "@/components/ui/grade-semanal"
 import { SequenciaPassos } from "@/components/ui/sequencia-passos"
 import { Selo } from "@/components/ui/selo"
 import { ListaTextos } from "@/components/ui/lista-textos"
@@ -136,6 +138,47 @@ function ExpansivelDemo() {
         </Expansivel>
         <Button variant="outline" size="sm" onClick={() => setAberto(true)}>Abrir por fora</Button>
       </Subsecao>
+    </div>
+  )
+}
+
+function GradeSemanalDemo() {
+  const [dias, setDias] = useState<DiaGrade[]>(() =>
+    Array.from({ length: 7 }, (_, i) => ({ aberto: i < 6, inicio: "09:00", fim: i === 5 ? "13:00" : "18:00" })),
+  )
+  return (
+    <GradeSemanal
+      rotulo="Horário de exemplo"
+      dias={dias}
+      prefixo="vitrine-grade"
+      aoMudarDia={(i, parcial) => setDias((atual) => atual.map((d, j) => (j === i ? { ...d, ...parcial } : d)))}
+      erros={{ 6: { fim: "O fim precisa ser depois do início." } }}
+    />
+  )
+}
+
+function FaixaDestaqueDemo() {
+  return (
+    <div className="flex flex-col gap-4">
+      <FaixaDestaque
+        titulo="Enquanto sua loja estava fechada"
+        descricao="O que a IA fez fora do horário da loja."
+        destaque={{
+          valor: "42",
+          rotulo: "conversas atendidas fora do horário",
+          variacao: { texto: "+20%", tom: "bom", direcao: "alta", descricao: "aumento de 20% em relação ao período anterior" },
+        }}
+      >
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile rotulo="Viraram venda" valor="6 (14%)" variacao={null} />
+          <StatTile rotulo="Espera evitada" valor="11,5 h" variacao={null} />
+        </div>
+      </FaixaDestaque>
+      <FaixaDestaque
+        titulo="Convite"
+        descricao="Sem destaque, a faixa vira um convite."
+        acao={<Button size="sm">Cadastrar</Button>}
+      />
     </div>
   )
 }
@@ -1024,6 +1067,14 @@ export function Vitrine() {
           <Skeleton className="h-4 w-80" />
           <Skeleton className="h-16 w-full" />
         </div>
+      </Secao>
+
+      <Secao titulo="GradeSemanal">
+        <GradeSemanalDemo />
+      </Secao>
+
+      <Secao titulo="FaixaDestaque">
+        <FaixaDestaqueDemo />
       </Secao>
 
       <Secao titulo="Gráficos">

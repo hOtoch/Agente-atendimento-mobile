@@ -158,7 +158,7 @@ def _horas(faixa: FaixaHorario) -> str:
     return f"{_hora_legivel(faixa.abre)} às {_hora_legivel(faixa.fecha)}"
 
 
-def _faixa_legivel(faixa: FaixaHorario) -> str:
+def faixa_legivel(faixa: FaixaHorario) -> str:
     return f"das {_horas(faixa)}"
 
 
@@ -226,7 +226,7 @@ def _texto_da_grade(grade: GradeLoja) -> str:
     partes = [
         f"{_nomes_dos_dias(dias)} fechado"
         if faixa is None
-        else f"{_nomes_dos_dias(dias)}, {_faixa_legivel(faixa)}"
+        else f"{_nomes_dos_dias(dias)}, {faixa_legivel(faixa)}"
         for dias, faixa in grupos
     ]
     texto = "; ".join(partes)
