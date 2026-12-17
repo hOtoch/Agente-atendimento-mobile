@@ -47,28 +47,12 @@ def _ctx(textos: tuple[str, ...] = ("ola",), perfil: PerfilLoja | None = None) -
     )
 
 
-async def _rodar(
-    texto: str,
-    *,
-    textos: tuple[str, ...] = ("ola",),
-    estado: EstadoAtendimento | None = None,
-) -> str:
-    est = estado or EstadoAtendimento(mensagens_cliente=1)
-    return (await troca_presumida.processar(_ctx(textos), est, texto, [])).texto
-
-
-def test_ordem_dos_ganchos_de_saida() -> None:
-    nomes = [g.__module__.rsplit(".", 1)[-1] for g in ganchos_padrao().depois]
-    assert nomes == [
-        "falha_consulta",
-        "preco_pedido",
-        "ameaca",
-        "cor_mais_barata",
-        "troca_presumida",
-        "repeticao",
-        "retorno",
-        "validacao_saida",
-    ]
+def test_e_so_verificador_nao_ha_gancho_de_saida() -> None:
+    """Spec 054 (EQ-414): o corte saiu; a troca presumida so entra pelos verificadores."""
+    ganchos = ganchos_padrao()
+    assert troca_presumida.falta in ganchos.verificadores
+    assert "troca_presumida" not in [g.__module__.rsplit(".", 1)[-1] for g in ganchos.depois]
+    assert not hasattr(troca_presumida, "processar")
 
 
 async def _falta(
@@ -94,14 +78,6 @@ async def test_vou_te_ajudar_com_a_troca_sem_troca_na_conversa_pede_reescrita() 
     assert await _falta("Oi! Vou te ajudar com a troca. Qual modelo você quer?") is not None
 
 
-async def test_processar_nao_corta_mais_e_nao_grava_evento() -> None:
-    saida = await troca_presumida.processar(
-        _ctx(), EstadoAtendimento(mensagens_cliente=1), CASO_REAL, []
-    )
-    assert saida.texto == CASO_REAL
-    assert saida.eventos == ()
-
-
 @pytest.mark.parametrize(
     "texto",
     [
@@ -112,10 +88,6 @@ async def test_processar_nao_corta_mais_e_nao_grava_evento() -> None:
 )
 async def test_frases_que_presumem_troca_pedem_reescrita(texto: str) -> None:
     assert await _falta(texto) is not None
-    saida = await troca_presumida.processar(
-        _ctx(), EstadoAtendimento(mensagens_cliente=1), texto, []
-    )
-    assert saida.texto == texto
 
 
 async def test_pergunta_sobre_troca_nao_pede_reescrita() -> None:

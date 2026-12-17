@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento
-from app.application.agente.turno.tipos import ContextoTurno, SaidaProcessada
+from app.application.agente.turno.tipos import ContextoTurno
 from app.domain.evidencia import Assunto, fala_cita
 
 _TROCA = re.compile(r"\btroc\w*", re.IGNORECASE)
@@ -45,13 +45,3 @@ async def falta(
     if not texto.strip() or not _troca_em_aberto(ctx, estado) or not _afirma_troca(texto):
         return None
     return "o cliente ainda não falou de troca; não afirme nada sobre troca"
-
-
-async def processar(
-    ctx: ContextoTurno,
-    estado: EstadoAtendimento,
-    texto: str,
-    resultados: Sequence[dict[str, Any]],
-) -> SaidaProcessada:
-    """Gancho de saida mantido so para o `turno/__init__.py` (a T6 desliga): nao corta mais."""
-    return SaidaProcessada(texto=texto)

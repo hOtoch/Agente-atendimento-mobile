@@ -7,8 +7,8 @@
   texto cumpre se traz o horario que a frase cita (ex.: "9h", "9h30", "9:00", "9 horas") OU uma
   mencao de que a IA segue o atendimento (sigo, continuo, seguimos, assumi, voltei, "por aqui"...).
   Falha se nao traz nenhum dos dois. Sem `frase_retorno` no estado, nao ha o que cobrar.
-- `processar`: nao cola nada. Enquanto a T6 (EQ-414) nao liga o consumo depois da entrega, limpa a
-  `frase_retorno` do estado, sem mexer no texto e sem evento.
+- nao ha gancho de saida (T6, EQ-414): a `frase_retorno` e consumida na entrega da resposta, em
+  `ProcessarConversa._entregar` (turno inteiro em `test_processar_retorno.py`).
 """
 
 from __future__ import annotations
@@ -44,9 +44,12 @@ FRASE_ABERTURA = (
 FRASE_SEM_HORARIO = "O vendedor te responde assim que puder; enquanto isso eu sigo com você."
 
 
-def test_roda_antes_da_validacao_da_saida() -> None:
-    nomes = [g.__module__.rsplit(".", 1)[-1] for g in ganchos_padrao().depois]
-    assert nomes[-2:] == ["retorno", "validacao_saida"]
+def test_entra_nos_ganchos_antes_e_nos_verificadores_e_nao_na_saida() -> None:
+    g = ganchos_padrao()
+    assert retorno.antes in g.antes
+    assert retorno.falta in g.verificadores
+    assert "retorno" not in [x.__module__.rsplit(".", 1)[-1] for x in g.depois]
+    assert not hasattr(retorno, "processar")
 
 
 # --- antes: a nota com o fato ---
@@ -62,7 +65,7 @@ async def test_antes_com_frase_devolve_a_nota_com_o_fato() -> None:
     assert "vendedor não respondeu" in nota
     assert "reassumiu" in nota
     assert FRASE in nota
-    assert entrada.estado == estado  # so le: quem consome e o depois
+    assert entrada.estado == estado  # so le: quem consome e a entrega da resposta
     assert entrada.resposta_direta is None and entrada.forcar_handoff is None
 
 
@@ -80,43 +83,6 @@ async def test_a_nota_nao_manda_o_tamanho_nem_a_pergunta() -> None:
     nota = entrada.notas[0].casefold()
     for proibido in ("pergunte", "termine com", "numa frase", "uma pergunta", "curta"):
         assert proibido not in nota
-
-
-# --- processar: nao cola nada ---
-
-
-async def test_processar_nao_cola_a_frase() -> None:
-    estado = EstadoAtendimento(ia_retornou=True, frase_retorno=FRASE)
-
-    saida = await retorno.processar(_ctx(), estado, "Claro! Qual modelo você quer?", [])
-
-    assert saida.texto == "Claro! Qual modelo você quer?"
-    assert saida.eventos == ()
-
-
-async def test_processar_consome_a_frase_ate_a_t6_ligar_o_consumo_na_entrega() -> None:
-    estado = EstadoAtendimento(ia_retornou=True, frase_retorno=FRASE)
-
-    saida = await retorno.processar(_ctx(), estado, "Claro! Qual modelo você quer?", [])
-
-    assert saida.estado is not None
-    assert saida.estado.frase_retorno is None
-    assert saida.estado.ia_retornou is True  # so o campo da frase e limpo
-
-
-async def test_processar_resposta_vazia_continua_vazia() -> None:
-    saida = await retorno.processar(_ctx(), EstadoAtendimento(frase_retorno=FRASE), "", [])
-    assert saida.texto == ""
-
-
-async def test_processar_sem_frase_no_estado_nao_mexe_em_nada() -> None:
-    estado = EstadoAtendimento(ia_retornou=True)
-
-    saida = await retorno.processar(_ctx(), estado, "Qual modelo?", [])
-
-    assert saida.texto == "Qual modelo?"
-    assert saida.estado is None
-    assert saida.eventos == ()
 
 
 # --- falta: a conferencia ---
