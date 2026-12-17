@@ -80,7 +80,7 @@ Em volta disso há uma segunda parte do módulo: o **eval**, um conjunto de conv
 | `backend/app/adapters/outbound/llm/fake.py` | `FakeLLM` roteirizado (testes e eval fake) |
 | `backend/app/adapters/outbound/llm/simulado.py` | `LLMSimulado`: texto fixo após latência (teste de carga k6) |
 | `backend/app/adapters/outbound/llm/sugeridor_cadastro.py` | `SugeridorCadastroLLM`: cliente do `LLMPort` que **não é o agente** (spec 042): sugere modelo, marca, capacidade, estado e cor de um item pendente do cadastro do ERP, por uma ferramenta de saída estruturada; documentado em [cadastro-erp.md](cadastro-erp.md) |
-| `backend/app/infra/llm.py` | Fábrica `criar_llm(settings)`: escolhe o adaptador; `LLMNaoConfigurado` quando falta chave; `criar_llm_cadastro(settings)` (spec 042) é o mesmo provedor com o modelo `CADASTRO_ERP_MODELO` |
+| `backend/app/infra/llm.py` | Fábrica `criar_llm(settings)`: escolhe o adaptador; `LLMNaoConfigurado` quando falta chave; `criar_llm_cadastro(settings)` (spec 042) é o mesmo provedor com o modelo `CADASTRO_ERP_MODELO` (vazio, o padrão desde a spec 055, usa o `LLM_MODEL`) |
 
 ### Eval e scripts
 

@@ -1122,7 +1122,7 @@ As colunas `tentativas_teste` (padrão 0) e `conta_no_limite` (padrão `true`) d
 | `sku` | varchar(100) | não | | SKU do item (o do ERP, ou `MP-<id>`). |
 | `assinatura` | char(64) | não | | sha256 dos campos que a tradução lê (sem preço, quantidade nem bateria). Mudou = a sugestão e a correção por item deixam de valer. |
 | `item` | jsonb | não | | O `ItemCadastro` completo (preço como texto decimal). |
-| `motivos` | jsonb | não | | Lista de `MotivoPendencia`: `tipo_nao_classificado`, `disponibilidade_nao_classificada`, `modelo_incerto`, `marca_incerta`, `capacidade_incerta`, `estado_incerto`. |
+| `motivos` | jsonb | não | | Lista de `MotivoPendencia`: `tipo_nao_classificado`, `disponibilidade_nao_classificada`, `modelo_incerto`, `marca_incerta`, `capacidade_incerta`, `estado_incerto`, `modelo_com_imei` (spec 055; vem junto com `modelo_incerto`; pendente antigo não tem o código novo e lê como antes, sem migration). |
 | `parcial` | jsonb | não | | O que já estava resolvido (modelo, marca, capacidade, condição, cor), para a confirmação completar o resto. |
 | `sugestao` | jsonb | sim | | Sugestão validada da IA (modelo, marca, capacidade, condição, cor). Nula sem sugestão. |
 | `status_sugestao` | varchar(16) | sim | | `sugerida`, `invalida`, `erro` ou `teto` (CHECK `ck_cadastro_erp_pendentes_status_valido`); nulo = ainda não analisado. `erro` e `teto` são tentados de novo. |
