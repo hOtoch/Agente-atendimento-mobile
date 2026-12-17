@@ -7,18 +7,19 @@ na 3a resposta, contra a regra de 2026-11-30 (preco em ate 2 mensagens).
 Age quando algum texto do cliente no turno pede preco (`pede_preco`) e a ultima `consultar_preco`
 sem erro do turno devolveu `preco` com `texto_pronto`, e o texto da IA nao traz o
 valor.
-O texto novo e: a abertura da IA (cumprimento e apresentacao), as frases dela que nao sao pergunta,
-nem citam o aparelho (o `texto_pronto` ja o descreve) nem trazem outro valor, o `texto_pronto` e,
-no fim, a pergunta da IA (spec 052: e a do objetivo do turno e nao se descarta; ela substitui a que
-ainda vier no fim do `texto_pronto`).
+
+Spec 054: a colagem e a rede minima. O codigo so ACRESCENTA a frase do valor (o `texto_pronto` sem
+a pergunta final) antes da ultima pergunta da IA (`inserir_antes_da_pergunta`); sem pergunta, no
+fim, e ai o `texto_pronto` vai inteiro. Nenhuma frase da IA sai nem muda de lugar (antes o gancho
+refazia o texto: tirava as frases que citavam o aparelho, reordenava e colava o `texto_pronto`).
 Estimativa da troca (spec 010; spec 015): tambem age quando o turno teve `registrar_usado` com
 `estimativa_troca.texto_pronto` e o texto da IA nao traz o valor dela (o cliente nao precisa pedir
 preco: ele deu o usado). Desde a spec 015 so a avaliacao FECHADA (e ainda nao dita) traz
 `texto_pronto`: com a avaliacao aberta a ferramenta so devolve o maximo sem avarias, e o gancho nao
 cola nada (caso real de 2026-12-07: a estimativa era colada em 5 respostas seguidas). Quando a
 estimativa sai (colada ou ja no texto da IA) o gancho grava `estimativa_troca_dita`. Com preco e
-estimativa no mesmo turno saem os dois, e so uma pergunta (a do estado da estimativa, ou a do preco
-se a estimativa nao tem). Mensagem pronta de ferramenta (ficha, fechamento) nunca e tocada.
+estimativa no mesmo turno entram as duas frases, na ordem preco e estimativa. Mensagem pronta de
+ferramenta (ficha, fechamento) nunca e tocada.
 O valor vem da ferramenta, nunca do modelo. Roda antes dos outros ganchos de saida.
 Spec 017: a colagem e o ultimo recurso; antes dela o laco do turno roda o verificador `falta`
 (mesmas condicoes) e pede a IA que reescreva uma vez. Ao colar grava `saida_corrigida`
@@ -41,7 +42,7 @@ from typing import Any
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.texto_resposta import e_mensagem_pronta
 from app.application.agente.turno.tipos import ContextoTurno, SaidaProcessada
-from app.domain.abertura import separar_abertura
+from app.domain.perguntas_resposta import inserir_antes_da_pergunta, perguntas_da_resposta
 from app.domain.preco_aparelho import pede_preco
 
 _VALOR = re.compile(r"R\$\s*[\d.,]+")
@@ -69,37 +70,6 @@ def _ultimo_preco(resultados: Sequence[dict[str, Any]]) -> dict[str, Any] | None
     return achado
 
 
-def _modelos(entrada: Any) -> tuple[str, ...]:
-    """O modelo consultado ("iphone 15 pro max") e sem a marca ("15 pro max")."""
-    modelo = entrada.get("modelo") if isinstance(entrada, dict) else None
-    if not isinstance(modelo, str) or not modelo.strip():
-        return ()
-    completo = _normalizar(modelo)
-    _, _, sem_marca = completo.partition(" ")
-    return (completo, sem_marca) if sem_marca else (completo,)
-
-
-def _cita_o_aparelho(frase: str, modelos: tuple[str, ...]) -> bool:
-    limpa = _normalizar(frase)
-    return "iphone" in limpa or any(m in limpa for m in modelos)
-
-
-def _frases_que_ficam(resto: str, modelos: tuple[str, ...]) -> tuple[list[str], list[str]]:
-    """(frases soltas que ficam, perguntas da IA).
-
-    Spec 052: a pergunta da IA e a do objetivo do turno e nao se descarta; ela vai para o fim,
-    depois do valor. As frases soltas seguem sem valor em R$ e sem citar o aparelho (o
-    `texto_pronto` ja o descreve)."""
-    frases = [f for f in _FRASE.split(resto.strip()) if f]
-    perguntas = [f for f in frases if "?" in f]
-    soltas = [
-        f
-        for f in frases
-        if "?" not in f and _VALOR.search(f) is None and not _cita_o_aparelho(f, modelos)
-    ]
-    return soltas, perguntas
-
-
 def _ja_traz_o_valor(texto: str, texto_pronto: str) -> bool:
     valor = _VALOR.search(texto_pronto)
     if valor is None:
@@ -121,14 +91,6 @@ def _ultima_estimativa(resultados: Sequence[dict[str, Any]]) -> str | None:
         if isinstance(pronto, str) and pronto.strip():
             achado = pronto.strip()
     return achado
-
-
-def _modelos_do_usado(resultados: Sequence[dict[str, Any]]) -> tuple[str, ...]:
-    modelos: list[str] = []
-    for r in resultados:
-        if r.get("nome") == "registrar_usado":
-            modelos.extend(_modelos(r.get("entrada")))
-    return tuple(modelos)
 
 
 def _separar_pergunta(pronto: str) -> tuple[str, str]:
@@ -278,10 +240,8 @@ async def processar(
     estado_entrada = estado
     estado = com_pendencia
     prontos: list[str] = []
-    modelos: tuple[str, ...] = _modelos_do_usado(resultados) if estimativa is not None else ()
     eventos: list[tuple[str, dict[str, Any]]] = []
     if consulta is not None:
-        modelos += _modelos(consulta.get("entrada"))
         prontos.append(consulta["saida"]["texto_pronto"].strip())
         eventos.append(
             (EVENTO_CORRIGIDA, {"tipo": "preco_acrescentado", "sku": consulta["saida"].get("sku")})
@@ -300,19 +260,14 @@ async def processar(
     novo_estado = None if atualizado == estado_entrada else atualizado
     if not faltou:
         return SaidaProcessada(texto=texto, estado=novo_estado)
-    abertura, resto = separar_abertura(
-        texto, (ctx.perfil.nome_exibicao, ctx.perfil.nome_atendente or "")
-    )
-    soltas, perguntas_da_ia = _frases_que_ficam(resto, modelos)
-    if perguntas_da_ia:
-        # a pergunta da IA e a unica; a que ainda vem colada no `texto_pronto` sai
-        prontos = [_separar_pergunta(p)[0] for p in prontos]
-    elif len(prontos) == 2:
-        corpo, pergunta_do_preco = _separar_pergunta(prontos[0])
-        prontos[0] = corpo
-        if "?" not in prontos[1]:
-            prontos.append(pergunta_do_preco)
-    partes = [abertura, *soltas, *prontos, *perguntas_da_ia]
+    corpos = [_separar_pergunta(p) for p in prontos]
+    if perguntas_da_resposta(texto):
+        # a pergunta da IA e a unica; a que vem no fim do `texto_pronto` fica de fora
+        frase = " ".join(corpo for corpo, _ in corpos)
+    else:
+        # sem pergunta da IA entra o `texto_pronto` inteiro (a pergunta dele fecha a resposta)
+        pergunta = next((p for _, p in reversed(corpos) if p), "")
+        frase = " ".join(p for p in [*(corpo for corpo, _ in corpos), pergunta] if p)
     return SaidaProcessada(
-        texto=" ".join(p for p in partes if p), eventos=tuple(eventos), estado=novo_estado
+        texto=inserir_antes_da_pergunta(texto, frase), eventos=tuple(eventos), estado=novo_estado
     )

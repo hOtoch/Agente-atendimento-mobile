@@ -105,6 +105,23 @@ async def test_pedido_de_desconto_tambem_oferece() -> None:
     assert await _pronto(amb) in saida.texto
 
 
+async def test_so_a_frase_da_oferta_entra_e_o_resto_fica_igual() -> None:
+    """Spec 054: a oferta e acrescentada antes da pergunta; nada da resposta da IA muda."""
+    amb = await _amb()
+    saida = await _rodar(amb, _estado(), "achei caro")
+    assert saida.texto.replace(f" {await _pronto(amb)}", "", 1) == RESPOSTA
+
+
+async def test_pergunta_no_meio_nao_e_o_lugar_da_oferta() -> None:
+    amb = await _amb()
+    texto = "Qual cor você tinha em mente? Entendo o seu ponto. Quer seguir com ele?"
+    saida = await _rodar(amb, _estado(), "achei caro", texto=texto)
+    pronto = await _pronto(amb)
+    assert saida.texto == (
+        f"Qual cor você tinha em mente? Entendo o seu ponto. {pronto} Quer seguir com ele?"
+    )
+
+
 async def test_oferta_sem_pergunta_final_vai_no_fim() -> None:
     amb = await _amb()
     saida = await _rodar(amb, _estado(), "vou pensar", texto="Sem problema, fico à disposição.")
