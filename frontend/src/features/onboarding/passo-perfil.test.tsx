@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
@@ -8,15 +8,35 @@ import { PassoPerfil } from "./passo-perfil"
 
 const LOJA = "00000000-0000-4000-8000-00000000de30"
 const ROTA = `/lojas/${LOJA}/config/perfil`
+const ROTA_HORARIO = `/lojas/${LOJA}/config/horario-loja`
+
+const EXEMPLO = [
+  ...Array.from({ length: 5 }, () => ({ aberto: true, inicio: "09:00", fim: "18:00" })),
+  { aberto: true, inicio: "09:00", fim: "13:00" },
+  { aberto: false, inicio: null, fim: null },
+]
+const HORARIO = { cadastrado: true, dias: EXEMPLO, observacao: "Feriados: fechado", texto_antigo: null }
 
 function json(corpo: unknown, status = 200) {
   return new Response(JSON.stringify(corpo), { status, headers: { "Content-Type": "application/json" } })
 }
 
-function preparar(perfil: Record<string, unknown>) {
+type OpcoesHorario = { horario?: Record<string, unknown>; putHorario?: (corpo: unknown) => Response }
+
+function preparar(perfil: Record<string, unknown>, opcoes: OpcoesHorario = {}) {
   const enviados: unknown[] = []
+  const enviadosHorario: unknown[] = []
   const fetchFalso = vi.fn(async (req: Request) => {
-    if (new URL(req.url).pathname !== ROTA) return json({}, 404)
+    const { pathname } = new URL(req.url)
+    if (pathname === ROTA_HORARIO) {
+      if (req.method === "PUT") {
+        const corpo = await req.json()
+        enviadosHorario.push(corpo)
+        return opcoes.putHorario ? opcoes.putHorario(corpo) : json({ cadastrado: true, texto_antigo: null, ...corpo })
+      }
+      return json(opcoes.horario ?? HORARIO)
+    }
+    if (pathname !== ROTA) return json({}, 404)
     if (req.method === "PUT") {
       const corpo = await req.json()
       enviados.push(corpo)
@@ -26,7 +46,7 @@ function preparar(perfil: Record<string, unknown>) {
   })
   const aoSalvar = vi.fn()
   render(<PassoPerfil cliente={criarCliente("http://api.local", fetchFalso)} lojaId={LOJA} aoSalvar={aoSalvar} />)
-  return { enviados, aoSalvar }
+  return { enviados, enviadosHorario, aoSalvar }
 }
 
 const PERFIL = {
@@ -248,6 +268,63 @@ describe("PassoPerfil: cadastro 011 (nota fiscal, garantia por tipo, outras info
     expect(screen.getByText("14/1000")).toBeInTheDocument()
     await userEvent.type(campo, "s")
     expect(screen.getByText("15/1000")).toBeInTheDocument()
+  })
+})
+
+describe("PassoPerfil: horário da loja em grade (EQ-405)", () => {
+  it("edita o horário pela grade, sem tabela de texto", async () => {
+    preparar({ ...PERFIL, horarios: { "Segunda a sexta": "9h às 18h" } })
+    expect(await screen.findByLabelText("Segunda-feira: início")).toHaveValue("09:00")
+    expect(screen.getByRole("switch", { name: "Domingo aberto" })).not.toBeChecked()
+    expect(screen.getByRole("textbox", { name: "Observação" })).toHaveValue("Feriados: fechado")
+    expect(screen.queryByRole("button", { name: "Adicionar horário" })).not.toBeInTheDocument()
+  })
+
+  it("salvar manda a grade para /config/horario-loja e o perfil sem horarios", async () => {
+    const { enviados, enviadosHorario } = preparar({ ...PERFIL, horarios: { "Segunda a sexta": "9h às 18h" } })
+    await screen.findByLabelText("Segunda-feira: início")
+    fireEvent.change(screen.getByLabelText("Sábado: fim"), { target: { value: "14:00" } })
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).not.toHaveProperty("horarios")
+    await waitFor(() => expect(enviadosHorario).toHaveLength(1))
+    expect((enviadosHorario[0] as { dias: { fim: string }[] }).dias[5].fim).toBe("14:00")
+    expect(enviadosHorario[0]).toMatchObject({ observacao: "Feriados: fechado" })
+  })
+
+  it("horário sem mudança não é enviado de novo", async () => {
+    const { enviados, enviadosHorario } = preparar(PERFIL)
+    await screen.findByLabelText("Segunda-feira: início")
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviadosHorario).toHaveLength(0)
+  })
+
+  it("grade inválida não salva nada e mostra o erro no campo", async () => {
+    const { enviados, enviadosHorario } = preparar(PERFIL)
+    await screen.findByLabelText("Segunda-feira: início")
+    fireEvent.change(screen.getByLabelText("Terça-feira: fim"), { target: { value: "08:00" } })
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    expect(await within(screen.getByTestId("dia-1")).findByText("O fim deve ser depois do início.")).toBeInTheDocument()
+    expect(enviados).toHaveLength(0)
+    expect(enviadosHorario).toHaveLength(0)
+  })
+
+  it("erro 422 do horário aparece no campo e a etapa não avança", async () => {
+    const { aoSalvar, enviadosHorario } = preparar(PERFIL, {
+      putHorario: () => json({ erros: [{ caminho: "dias[2].fim", mensagem: "Fim inválido." }] }, 422),
+    })
+    await screen.findByLabelText("Segunda-feira: início")
+    fireEvent.change(screen.getByLabelText("Sábado: fim"), { target: { value: "14:00" } })
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    expect(await within(screen.getByTestId("dia-2")).findByText("Fim inválido.")).toBeInTheDocument()
+    expect(enviadosHorario).toHaveLength(1)
+    expect(aoSalvar).not.toHaveBeenCalled()
+  })
+
+  it("mostra o aviso do texto antigo", async () => {
+    preparar(PERFIL, { horario: { ...HORARIO, cadastrado: false, texto_antigo: "Seg a sáb comercial" } })
+    expect(await screen.findByText(/Não conseguimos ler o horário antigo \("Seg a sáb comercial"\)/)).toBeInTheDocument()
   })
 })
 

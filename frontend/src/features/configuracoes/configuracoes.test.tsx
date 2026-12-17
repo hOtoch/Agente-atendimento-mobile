@@ -112,6 +112,7 @@ type Opcoes = {
   perfilAtendimento?: unknown
   falhar?: string[]
   horario?: { modo: string }
+  horarioLoja?: Record<string, unknown>
   whatsapp?: { status: string; numero: string | null }
 }
 
@@ -124,6 +125,12 @@ function clienteFalso(opcoes: Opcoes = {}) {
   let perfil: unknown = PERFIL
   let whatsapp = opcoes.whatsapp ?? { status: "desconectado", numero: null }
   let horario = { modo: opcoes.horario?.modo ?? "24h", dias: GRADE_PADRAO }
+  let horarioLoja: Record<string, unknown> = opcoes.horarioLoja ?? {
+    cadastrado: false,
+    dias: GRADE_PADRAO,
+    observacao: "",
+    texto_antigo: null,
+  }
   const fetchFalso = vi.fn(async (req: Request) => {
     const { pathname } = new URL(req.url)
     const rota = pathname.replace(`/lojas/${LOJA}`, "")
@@ -136,12 +143,18 @@ function clienteFalso(opcoes: Opcoes = {}) {
       const corpo = await req.json()
       ;(puts[rota] ??= []).push(corpo)
       if (rota === "/config/horario-ia") horario = corpo
+      if (rota === "/config/horario-loja") {
+        horarioLoja = { cadastrado: true, texto_antigo: null, ...corpo }
+        return json(horarioLoja)
+      }
       if (rota === "/config/perfil") perfil = corpo
       return json(corpo)
     }
     switch (rota) {
       case "/config/horario-ia":
         return json(horario)
+      case "/config/horario-loja":
+        return json(horarioLoja)
       case "/config/followup":
         return json({ ...FOLLOWUP, ...opcoes.followup })
       case "/config/perfil":
@@ -183,6 +196,7 @@ function montar(opcoes: Opcoes = {}) {
 const NOMES = [
   "Voz da IA",
   "Horário da IA",
+  "Horário da loja",
   "Regras da equipe",
   "Follow-up automático",
   "Se o vendedor não responder",
@@ -216,7 +230,7 @@ describe("Configuracoes (grade de Ajustes)", () => {
     expect(screen.getByRole("link", { name: "Testar a IA" })).toBeInTheDocument()
   })
 
-  it("mostra 3 grupos com rótulo e os 11 blocos com nome", () => {
+  it("mostra 3 grupos com rótulo e os 12 blocos com nome", () => {
     montar()
     for (const grupo of ["Sua IA", "Atendimento", "Loja e sistema"]) {
       expect(screen.getByRole("group", { name: grupo })).toBeInTheDocument()
@@ -298,6 +312,48 @@ describe("Configuracoes (grade de Ajustes)", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /^Horário da IA, Horário próprio/, hidden: true })).toBeInTheDocument(),
     )
+  })
+
+  it("Horário da loja não cadastrado: o bloco diz Não cadastrado", async () => {
+    montar()
+    expect(await screen.findByRole("button", { name: "Horário da loja, Não cadastrado" })).toBeInTheDocument()
+  })
+
+  it("Horário da loja cadastrado: o bloco mostra o resumo da grade", async () => {
+    montar({
+      horarioLoja: {
+        cadastrado: true,
+        dias: [
+          ...Array.from({ length: 5 }, () => ({ aberto: true, inicio: "09:00", fim: "18:00" })),
+          { aberto: true, inicio: "09:00", fim: "13:00" },
+          { aberto: false, inicio: null, fim: null },
+        ],
+        observacao: "",
+        texto_antigo: null,
+      },
+    })
+    expect(await screen.findByRole("button", { name: "Horário da loja, Seg–sex 9h–18h, sáb 9h–13h" })).toBeInTheDocument()
+  })
+
+  it("salvar a grade no painel Horário da loja atualiza o bloco", async () => {
+    const user = userEvent.setup()
+    const { puts } = montar()
+    await user.click(await screen.findByRole("button", { name: "Horário da loja, Não cadastrado" }))
+    const painel = await screen.findByRole("dialog", { name: "Horário da loja" })
+    await user.click(await within(painel).findByRole("button", { name: "Salvar horário" }))
+    await waitFor(() => expect(puts["/config/horario-loja"]).toHaveLength(1))
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /^Horário da loja, Seg–sex 9h–18h/, hidden: true }),
+      ).toBeInTheDocument(),
+    )
+  })
+
+  it("?ajuste=horario-loja abre o painel do horário da loja, não o da IA", async () => {
+    params = new URLSearchParams({ ajuste: "horario-loja" })
+    montar()
+    expect(await screen.findByRole("dialog", { name: "Horário da loja" })).toBeInTheDocument()
+    expect(screen.queryByRole("dialog", { name: "Horário da IA" })).not.toBeInTheDocument()
   })
 
   it("Equipe e acessos mostra quantos vendedores têm acesso e abre o painel", async () => {

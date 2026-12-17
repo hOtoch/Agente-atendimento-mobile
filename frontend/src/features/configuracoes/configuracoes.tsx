@@ -2,6 +2,7 @@
 
 import {
   Clock,
+  CalendarClock,
   Gift,
   ListChecks,
   MessageCircle,
@@ -40,9 +41,11 @@ import { AJUDA_FOLLOWUP, FollowupPainel } from "./followup-config"
 import { AJUDA_INDICACAO, IndicacaoPainel } from "./followup-indicacao"
 import { RetornoPainel } from "./followup-retorno"
 import { AJUDA_HORARIO_IA, HorarioIaPainel } from "./horario-ia-cartao"
+import { AJUDA_HORARIO_LOJA, HorarioLojaPainel } from "./horario-loja-painel"
 import { IaLoja } from "./ia-loja"
 import { AJUDA_REGRAS_EQUIPE, RegrasPainel } from "./regras-equipe"
 import { resumoErp, type Resumo } from "./resumos"
+import { useResumoHorarioLoja } from "./use-config-horario-loja"
 import {
   useResumoAcessos,
   useResumoComandos,
@@ -59,6 +62,7 @@ type EstadoPerfilAtendimento = components["schemas"]["EstadoPerfilSchema"]
 /** Ids de `?ajuste=` que abrem um painel (Voz da IA e Minha loja são links, não painéis). */
 type IdPainel =
   | "horario"
+  | "horario-loja"
   | "regras"
   | "followup"
   | "retorno"
@@ -185,6 +189,7 @@ const AJUDA_ERP = "A chave fica guardada com segurança e nunca é mostrada de n
 
 const IDS_PAINEL: readonly IdPainel[] = [
   "horario",
+  "horario-loja",
   "regras",
   "followup",
   "retorno",
@@ -226,6 +231,7 @@ export function Configuracoes({
 
   const voz = useResumoVoz(cliente, lojaId)
   const horario = useResumoHorario(cliente, lojaId)
+  const horarioLoja = useResumoHorarioLoja(cliente, lojaId)
   const regras = useResumoRegras(cliente, lojaId)
   const followup = useResumoFollowup(cliente, lojaId)
   const retorno = useResumoRetorno(cliente, lojaId)
@@ -237,6 +243,7 @@ export function Configuracoes({
   const whatsapp = useResumoWhatsapp(cliente, lojaId)
   const resumos: Record<IdPainel, { recarregar: () => void }> = {
     horario,
+    "horario-loja": horarioLoja,
     regras,
     followup,
     retorno,
@@ -274,6 +281,11 @@ export function Configuracoes({
   const props = (id: IdPainel) => ({ cliente, lojaId, onSalvo: resumos[id].recarregar })
   const paineis: Record<IdPainel, { titulo: string; ajuda?: ReactNode; conteudo: ReactNode }> = {
     horario: { titulo: "Horário da IA", ajuda: AJUDA_HORARIO_IA, conteudo: <HorarioIaPainel {...props("horario")} /> },
+    "horario-loja": {
+      titulo: "Horário da loja",
+      ajuda: AJUDA_HORARIO_LOJA,
+      conteudo: <HorarioLojaPainel {...props("horario-loja")} />,
+    },
     regras: { titulo: "Regras da equipe", ajuda: AJUDA_REGRAS_EQUIPE, conteudo: <RegrasPainel {...props("regras")} /> },
     followup: { titulo: "Follow-up automático", ajuda: AJUDA_FOLLOWUP, conteudo: <FollowupPainel {...props("followup")} /> },
     retorno: { titulo: "Se o vendedor não responder", conteudo: <RetornoPainel {...props("retorno")} /> },
@@ -310,6 +322,7 @@ export function Configuracoes({
       </Grupo>
       <Grupo rotulo="Loja e sistema">
         {bloco("acessos", Users, "Equipe e acessos", acessos)}
+        {bloco("horario-loja", CalendarClock, "Horário da loja", horarioLoja)}
         {bloco("erp", PlugZap, "Conexão com o ERP", resumoDoErp)}
         {bloco("whatsapp", MessageCircle, "WhatsApp", whatsapp)}
         <BlocoLink icone={Store} nome="Minha loja" resumo={estadoDoBloco(loja)} href="/onboarding" />
