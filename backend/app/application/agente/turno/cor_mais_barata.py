@@ -181,6 +181,10 @@ async def processar(
     texto: str,
     resultados: Sequence[dict[str, Any]],
 ) -> SaidaProcessada:
+    if estado.handoff_solicitado:
+        # a rodada ja passou ao vendedor (ex.: a ameaca sem desconto trocou o texto pelo aviso
+        # fixo): nenhuma oferta entra no aviso (revisao do PR #492)
+        return SaidaProcessada(texto=texto)
     decisao = await _decidir(ctx, estado, texto, resultados)
     if decisao is None:
         return SaidaProcessada(texto=texto)
