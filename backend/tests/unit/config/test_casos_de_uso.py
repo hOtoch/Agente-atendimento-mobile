@@ -128,11 +128,12 @@ async def test_perfil_ida_e_volta(casos: CasosDeUsoConfig) -> None:
     loja = await nova_loja(casos)
     assert await casos.obter_perfil(loja) is None
     await casos.atualizar_perfil(loja, perfil_valido())
-    # o horario nao e do perfil (spec 053): o que vem no perfil e ignorado
-    assert await casos.obter_perfil(loja) == replace(perfil_valido(), horarios={})
+    assert await casos.obter_perfil(loja) == perfil_valido()
 
 
-async def test_atualizar_perfil_preserva_o_horario_ja_salvo(casos: CasosDeUsoConfig) -> None:
+async def test_atualizar_perfil_sem_horario_preserva_o_horario_ja_salvo(
+    casos: CasosDeUsoConfig,
+) -> None:
     loja = await nova_loja(casos)
     await casos.atualizar_perfil(loja, perfil_valido())
     salvo = replace(
@@ -140,7 +141,7 @@ async def test_atualizar_perfil_preserva_o_horario_ja_salvo(casos: CasosDeUsoCon
     )
     await casos.config.salvar_perfil(loja, salvo)
 
-    devolvido = await casos.atualizar_perfil(
+    devolvido = await casos.atualizar_perfil_sem_horario(
         loja, replace(perfil_valido(), nome_exibicao="Outra", horarios={"dom": "10:00-12:00"})
     )
 
@@ -554,3 +555,12 @@ async def test_checklist_mapeamento_avisa_sku_externo_pendente(casos: CasosDeUso
     item = next(i for i in await casos.checklist(loja) if i.chave == "mapeamento_sku")
     assert item.completo is False
     assert "2" in item.detalhe
+
+
+async def test_atualizar_perfil_sem_horario_em_loja_sem_perfil_nasce_sem_horario(
+    casos: CasosDeUsoConfig,
+) -> None:
+    loja = await nova_loja(casos)
+    devolvido = await casos.atualizar_perfil_sem_horario(loja, perfil_valido())
+    assert devolvido.horarios == {}
+    assert devolvido.horario_observacao == ""
