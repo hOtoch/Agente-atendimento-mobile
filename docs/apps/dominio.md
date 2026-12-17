@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (65 arquivos sem o `__init__.py`, mais o pacote `qualidade/`; entre eles `pendencia.py`, da spec 047, e `proximo_passo.py`, da spec 052; entre eles `credencial_erp.py` e `taxas_erp.py`, documentados em [estoque-erp.md](estoque-erp.md), e `cadastro_erp.py`, `cadastro_erp_traducao.py` e `cadastro_erp_validacao.py`, documentados em [cadastro-erp.md](cadastro-erp.md)) · Testes: `backend/tests/unit/domain/` (68 arquivos sem o `__init__.py`, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (67 arquivos sem o `__init__.py`, mais o pacote `qualidade/`; entre eles `pendencia.py`, da spec 047, `proximo_passo.py`, da spec 052, e `horario_loja.py` e `fora_do_horario.py`, da spec 053; entre eles `credencial_erp.py` e `taxas_erp.py`, documentados em [estoque-erp.md](estoque-erp.md), e `cadastro_erp.py`, `cadastro_erp_traducao.py` e `cadastro_erp_validacao.py`, documentados em [cadastro-erp.md](cadastro-erp.md)) · Testes: `backend/tests/unit/domain/` (70 arquivos sem o `__init__.py`, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -33,6 +33,8 @@ Pense no domínio como a **calculadora e o livro de regras da loja**. A IA pergu
 | "A loja apontou um erro da IA: pode editar? a equipe pode decidir? cabe mais uma regra?" | `apontamentos.py` (`decidir`, `pode_editar`, `conferir_limite_regras`) |
 | "A IA atende neste horário? Desde quando o horário está fechado? (spec 034)" | `horario_ia.py` (`ia_no_horario`, `inicio_do_fechamento`) |
 | "Esta conversa está esperando por mim? É nova para o vendedor? Quantas mensagens ele ainda não viu? (spec 047)" | `pendencia.py` (`pendencia_de`, `precisa_de_voce`) |
+| "Em que dias e horas a loja abre? Como digo isso ao cliente? O horário que a loja escreveu antes dá para converter? (spec 053)" | `horario_loja.py` (`GradeLoja`, `converter_texto_livre`, `texto_do_horario`) |
+| "Quantas conversas a IA atendeu enquanto a loja estava fechada, e o que saiu delas? (spec 053)" | `fora_do_horario.py` (`resumir_fora_do_horario`, `fora_do_horario`, `espera_ate_abrir`) |
 
 Fluxo resumido de uma venda, do ponto de vista do domínio:
 
@@ -79,6 +81,8 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/midia.py` | Mídia que a IA não abre (spec 031): `TipoNaoSuportado`, `AcaoMidia`, `marcador`, `ler_marcador`, `nome_do_tipo`, `acao_para_midia`; ver a seção 33 |
 | `backend/app/domain/apontamentos.py` | Erros apontados pela loja e regras da equipe (spec 033): `SituacaoApontamento`, `OrigemApontamento`, limites, validações, `decidir`, `conferir_pendente`, `conferir_limite_regras`; documentado em [apontamentos.md](apontamentos.md) |
 | `backend/app/domain/horario_ia.py` | Horário de atendimento da IA (spec 034): `FaixaIa`, `HorarioIa`, `HorarioIaInvalido`, `SituacaoIa`, `ia_no_horario`, `inicio_do_fechamento`, `RETOMADA_MAXIMA`, `EVENTO_FORA_DO_HORARIO`, `EVENTO_RETOMOU_HORARIO` |
+| `backend/app/domain/horario_loja.py` | Horário de funcionamento da loja em grade (spec 053): `GradeLoja`, `HorarioLojaInvalido`, `converter_texto_livre`, `texto_do_horario`, `faixa_legivel`; ver a seção 42 |
+| `backend/app/domain/fora_do_horario.py` | Ganho fora do horário (spec 053): `RespostaIa`, `HandoffIa`, `ResumoForaDoHorario`, `resumir_fora_do_horario`, `fora_do_horario`, `espera_ate_abrir`; ver a seção 42 |
 | `backend/app/domain/precos.py` | Preço por modelo de LLM (US$/milhão de tokens) e `custo_usd` |
 | `backend/app/domain/chave_pix.py` | Validação e normalização da chave Pix da loja (CPF, CNPJ, e-mail, telefone, aleatória) |
 | `backend/app/domain/conexao_erp.py` | `ConexaoErp` (config da integração com Mercado Phone; desde a spec 038 também o estado das taxas do ERP) e `sincronizacao_vencida` |
@@ -488,6 +492,8 @@ Os quatro campos de taxas (spec 038) são estado, não validação: `usar_taxas_
   - **Nota fiscal**: "Sim, emitimos nota fiscal." ou "Não emitimos nota fiscal.", mais a observação; `nota_fiscal` nulo devolve `None`.
   - **Moeda**: "Aceitamos real, dólar e guarani; a cotação é a do dia, na loja." ou "Aceitamos só real." Nunca converte valor.
 - **`resposta_cobre`** (o texto do modelo já traz a resposta?) ganhou os casos de garantia por tipo (compara as palavras do texto sem o rótulo), nota fiscal (menciona "nota"/"nf" e a negação bate com o cadastro) e moeda (cita todas as moedas aceitas, ou "só real"/"não aceitamos" quando não há extras).
+
+- **Spec 053 (horário em frase).** `responder_faq` do `HORARIO_DIA` passou a ler também `PerfilFaq.horario_observacao` (propriedade nova do protocolo). Com a grade canônica (`GradeLoja.de_mapa` entende o mapa), o horário geral sai em frase legível, `Nosso horário: Segunda a sexta, das 9h às 18h; sábado, das 9h às 13h; domingo fechado. Feriados: fechado.` (`texto_do_horario` mais a observação), e o de um dia diz `No sábado nosso horário é das 9h às 13h.` (`faixa_legivel`; dia fechado continua `a loja não abre`). Texto livre que a loja ainda não refez continua como antes (`seg: 9h-18h, sab: 9h-13h.`), só ganhando a observação no fim, se houver. `resposta_cobre` não mudou: continua conferindo as horas citadas.
 
 ### 14. Recomendação por orçamento e vocativo (`recomendacao.py`, `registro.py`)
 
@@ -991,6 +997,45 @@ flowchart TD
 
 **Verificação de quantas perguntas** (`perguntas_resposta.py`): desde a spec 052 uma frase com duas orações interrogativas ligadas por " e " conta como **duas** perguntas ("Como posso te chamar e quer conferir esse modelo?"). Só divide quando as **duas** metades abrem como pergunta (palavra interrogativa ou verbo de pergunta: `_ABRE_PERGUNTA`) e a segunda tem pelo menos 2 palavras; "Qual cor e capacidade?" e "..., mas posso te mostrar o 17 Pro e quer conferir?" continuam sendo uma. Quem usa o decisor, o verificador do objetivo e o que o turno faz com o resultado: [agente.md](agente.md#próximo-passo-único-uma-pergunta-por-turno-spec-052).
 
+### 42. Horário da loja em grade e ganho fora do horário (`horario_loja.py`, `fora_do_horario.py`, spec 053)
+
+**Visão leiga:** até a spec 053 o horário da loja era um texto que cada dono escrevia do seu jeito ("Segunda a sexta: 9h às 19h; Domingo e feriados: Fechado") e que o código só lia em parte. Agora é uma **agenda de 7 dias** (aberto ou fechado, hora de abrir e de fechar) mais uma observação curta. O domínio cuida de quatro coisas: validar a agenda, **converter o texto antigo** quando dá para entender tudo, **escrever o horário em frase** para o cliente ("Segunda a sexta, das 9h às 18h; sábado, das 9h às 13h; domingo fechado") e **contar o que a IA atendeu com a loja fechada**. Tudo puro, sem IO. A tela e a rota estão em [config-loja.md](config-loja.md) e [painel.md](../painel.md); a conta do Desempenho, em [painel-api.md](painel-api.md) e [../desempenho.md](../desempenho.md).
+
+**`horario_loja.py`** (importa só `retirada.FaixaHorario`):
+
+| Item | O que faz |
+|---|---|
+| `GradeLoja(dias, observacao)` | `dias` = 7 posições (0 = segunda, como `date.weekday()`), cada uma `FaixaHorario` ou `None` (fechado). Valida no `__post_init__`: 7 dias (`dias`), `abre < fecha` (`dias[i].fim`: "deve ser depois do início"), ao menos um dia aberto (`dias`), observação com no máximo 200 caracteres depois do `strip` (`observacao`). Erro é `HorarioLojaInvalido(campo, mensagem)`, com o nome do campo como a API e o painel o usam (`dias[3].fim`) |
+| `GradeLoja.para_mapa()` | O formato canônico gravado em `perfil_loja.horarios`: `{"seg": "09:00-18:00", "sab": "09:00-13:00"}` (dia fechado fica de fora) |
+| `GradeLoja.de_mapa(mapa, observacao="")` | A grade de um mapa canônico, ou `None` se o mapa está vazio, se alguma chave não é `seg`..`dom`, se algum valor foge de `HH:MM-HH:MM` ou se a grade resultante não passa na validação. É o teste "isto é grade ou ainda é texto livre?" |
+| `converter_texto_livre(mapa)` | Conversão **conservadora** do texto antigo: devolve a grade equivalente **só se entende tudo**; qualquer dúvida devolve `None` e o texto antigo fica intacto. Entende chaves como `Segunda a sexta`, `Seg a Sex`, `seg-sex`, `Sábado`, `Domingo e feriados`, `Todos os dias`; valores como `9h às 19h`, `9h-18h`, `09:00 - 18:00`, `9:30 às 18h`, `Fechado`/`Folga`/`Sem atendimento`. Dia não citado fica fechado; dia citado duas vezes, intervalo invertido, hora inválida ou chave desconhecida são ambiguidade (`None`). Feriado vira a observação (`Feriados: fechado` ou `Feriados: 9h às 13h`); dois trechos de feriado, `None`. O mapa já canônico volta como a grade equivalente |
+| `texto_do_horario(mapa, observacao="")` | O horário em frase para o cliente e para o prompt. Canônico: dias seguidos com a mesma faixa se juntam (`Segunda a sexta, das 9h às 18h; sábado, das 9h às 13h; domingo fechado`), com a observação depois de um ponto (`... domingo fechado. Feriados: fechado`). Fora do padrão: `chave: valor; chave: valor` como a loja escreveu (mais a observação) |
+| `faixa_legivel(faixa)` | `das 9h às 18h`; com minutos, `das 9h30 às 18h` |
+
+```mermaid
+flowchart TD
+    A["perfil_loja.horarios (dia -> texto)"] --> B{"GradeLoja.de_mapa entende?"}
+    B -- sim --> C["grade canônica"]
+    B -- não --> D{"converter_texto_livre entende tudo?"}
+    D -- sim --> E["grade + observação (migration 0033 grava o canônico)"]
+    D -- não --> F["texto antigo intacto<br/>(a loja vê o aviso e refaz a grade)"]
+    C --> G["texto_do_horario: frase para o cliente e o prompt"]
+    E --> G
+    F --> H["texto_do_horario: 'chave: valor' como foi escrito"]
+```
+
+**`fora_do_horario.py`** (importa `metricas.FUSO`, `relogio_turno.situacao_loja` e `retirada.HorarioFuncionamento`): funções puras sobre as respostas da IA do período e a grade **atual** da loja (não há histórico de horários: a grade de hoje vale para o passado). Os instantes chegam em UTC e são lidos em hora local (`FUSO`, UTC-3 fixo) antes de comparar com a grade, que não tem fuso.
+
+| Item | O que faz |
+|---|---|
+| `RespostaIa(conversa_id, lead_id, enviada_em, cliente_em)` | Uma mensagem de saída da IA (`autor='ia'`) e a última mensagem do cliente antes dela (`None` se não houve) |
+| `HandoffIa(lead_id, em)` | A IA passou o lead ao vendedor (evento `dono_mudou` com motivo) |
+| `fora_do_horario(horarios, instante)` | A loja estava fechada no instante? Usa `situacao_loja`: a hora de abrir conta como aberta; a de fechar, como fora. Grade sem nenhum dia legível: `False` (não dá para afirmar que estava fechada) |
+| `espera_ate_abrir(horarios, instante)` | Do instante até a próxima abertura; `None` se a loja estava aberta, sem grade ou sem próxima abertura |
+| `resumir_fora_do_horario(horarios, respostas, leads_com_acordo, handoffs) -> ResumoForaDoHorario` | `conversas` (com ao menos uma resposta da IA fora do horário; várias na mesma conversa contam uma vez), `acordos` (leads dessas conversas com acordo, distintos), `prontos_vendedor` (leads com passagem ao vendedor em instante fora do horário, distintos), `espera_media` (da 1ª resposta fora do horário até a próxima abertura, média por conversa) e `tempo_resposta_medio` (da última mensagem do cliente até essa 1ª resposta). Médias sem amostra são `None` |
+
+Quem usa: `application/horario_loja.py` (`ConfigurarHorarioLoja`, a validação do `PUT`), a migration `0033_horario_loja` (`converter_texto_livre`), `application/agente/prompt.py` e `application/agente/acordo.py` (`texto_do_horario`), `intencoes.py` (FAQ do horário; seção 13) e `application/metricas.py` (`resumir_fora_do_horario`). Fluxos em [config-loja.md](config-loja.md#horário-da-loja-em-grade-spec-053) e [agente.md](agente.md#horário-da-loja-que-a-ia-fala-spec-053).
+
 ## Fluxos principais (com diagramas)
 
 ### Como as funções de domínio se encadeiam até a proposta
@@ -1098,9 +1143,11 @@ graph LR
 | `metricas`, `precos` | `application/metricas.py`, `application/handoff.py`, `adapters/outbound/db/metricas.py`, schemas de métricas |
 | `chave_pix` | `application/config/modelos.py`, `validacao.py`, `adapters/outbound/db/config.py` |
 | `conexao_erp` | `application/config/conexao_erp.py`, `adapters/outbound/mercadophone/*`, `db/conexao_erp.py`, HTTP `conexao_erp.py` |
+| `horario_loja` | `application/horario_loja.py`, `application/agente/{prompt,acordo}.py` (`texto_do_horario`), `domain/intencoes.py`, `migrations/versions/0033_horario_loja.py` |
+| `fora_do_horario` | `application/metricas.py` (`resumir_fora_do_horario`, via `MetricasAgente`) |
 | `onboarding` | `application/onboarding/*`, `application/auth/*`, `adapters/outbound/db/onboarding.py`, `adapters/inbound/http/{onboarding,schemas_onboarding,auth,erros}.py`, `scripts/liberar_loja.py` |
 
-Dependências **internas** do domínio (só entre arquivos do próprio `app.domain`): `valores` reexporta `aparelho`, `bandeira`, `dinheiro`; `ficha` importa `estoque.Condicao`; `formas_pagamento` importa `ficha.TipoPagamento`; `followup` importa `kanban.Etapa`; `oferta` e `parser_sku` importam `estoque`/`valores`. Documentos relacionados: [agente.md](agente.md), [atendimento-handoff.md](atendimento-handoff.md), [estoque-erp.md](estoque-erp.md), [config-loja.md](config-loja.md), [painel-api.md](painel-api.md), [../architecture.md](../architecture.md).
+Dependências **internas** do domínio (só entre arquivos do próprio `app.domain`): `valores` reexporta `aparelho`, `bandeira`, `dinheiro`; `ficha` importa `estoque.Condicao`; `formas_pagamento` importa `ficha.TipoPagamento`; `followup` importa `kanban.Etapa`; `horario_loja` importa `retirada.FaixaHorario`; `intencoes` importa `horario_loja`; `fora_do_horario` importa `metricas.FUSO`, `relogio_turno` e `retirada`; `oferta` e `parser_sku` importam `estoque`/`valores`. Documentos relacionados: [agente.md](agente.md), [atendimento-handoff.md](atendimento-handoff.md), [estoque-erp.md](estoque-erp.md), [config-loja.md](config-loja.md), [painel-api.md](painel-api.md), [../architecture.md](../architecture.md).
 
 ## Configuração (variáveis de ambiente / config da loja que afetam o módulo)
 
@@ -1143,7 +1190,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_mensagem_partes.py`, `test_foto.py` | M27: `quebrar_mensagem` (cabe = inteira, parágrafo/linha/frase, lista e valor inteiros, excedente na última, pergunta na última, sem parte vazia) e `escolher_foto` com `exigir_cor` |
 | `test_formas_pagamento.py` | formas aceitas e regra de entrada + crédito |
 | `test_catalogo.py` | `normalizar_cor` (aliases, paleta do modelo, cor curta e a ambígua, idempotência), `faixa_do_modelo` e `ano_lancamento` parametrizados, nível desconhecido, `equivalentes` (mesmo nível, ordem por ano, sem ano por último, S24 nunca traz A21s; M35: ano mais próximo do pedido, caso do S24 FE) |
-| `test_intencoes.py`, `test_recomendacao.py` | Extração das perguntas (nota fiscal, juros, débito, moeda, misto; "desconto no débito" não é negociação), `responder_faq` (garantia por tipo e texto antigo, nota fiscal, moeda) e `resposta_cobre`; `recomendar` com `acima` só por degrau real (geração anterior nunca é "passo acima") |
+| `test_intencoes.py`, `test_recomendacao.py` | Spec 053: horário do FAQ em frase legível (geral, de um dia, com observação, texto antigo inalterado, `resposta_cobre` com as horas da grade); extração das perguntas (nota fiscal, juros, débito, moeda, misto; "desconto no débito" não é negociação), `responder_faq` (garantia por tipo e texto antigo, nota fiscal, moeda) e `resposta_cobre`; `recomendar` com `acima` só por degrau real (geração anterior nunca é "passo acima") |
 | `test_kanban.py` | derivação da etapa, não regressão, venda fechada, movimento manual, eventos, propriedade da cadeia |
 | `test_estoque.py` | `ItemEstoque`, `filtrar`, `resolver_modelo` (ambiguidade, exato vs prefixo) |
 | `test_oferta.py` | cada motivo de descarte, precedência, R$ 0,01 |
@@ -1165,6 +1212,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_chave_pix.py`, `test_conexao_erp.py` | normalizações e validações, vencimento da sincronização |
 | `test_cadastro_erp_{tipos,traducao,validacao}.py` | Cadastro do ERP por loja (spec 042): tipos e regras padrão, cada regra da tradução, `chave_modelo`, `aplicar_decisao`, regressão do caso real da Laviola (2026-12-15), validação da sugestão, teto e alertas |
 | `test_taxas_erp.py` | `montar_taxas_erp` (spec 038): classificação pelo nome, bandeira, maior taxa entre duplicadas, preenchimento das 5 bandeiras, parcelas inválidas e avisos |
+| `test_horario_loja.py`, `test_fora_do_horario.py` | Spec 053: a grade (7 dias, ao menos um aberto, fecha depois de abrir, observação até 200), `de_mapa` e o que fica fora do canônico, `converter_texto_livre` (o exemplo real com feriado, variações de chave e de hora, o que não converte), `texto_do_horario` (canônico com e sem observação, meia hora, texto antigo como foi escrito); o ganho fora do horário (limites de abrir e fechar, hora local e não UTC, espera até abrir, uma conversa conta uma vez, acordos e prontos só de leads das conversas fora, médias sem amostra) |
 | `test_pendencia.py` | `pendencia_de` (spec 047): tabela da Nova (sem visto, visto antes e depois da atribuição, atribuição antiga), contagem das mensagens do cliente depois do marco, "Sem vendedor", `nova_do_vendedor` só para o gerente com login, visto de outro login não conta, admin vazio, `precisa_de_voce` |
 | `test_acesso.py`, `test_equipe.py` | `decidir_acesso_loja` (com a tabela papel × área × método), `pode_ver_lead` e `pode_remover_gerente`; `decidir_acesso_loja`: dono da própria loja e de outra, admin lendo, admin escrevendo em `ADMIN_ALTERA` e `SO_LOJA`, sessão sem loja que não é admin, `HEAD` e métodos em minúsculas |
 | `test_anonimizar.py`, `qualidade/test_checagens.py`, `qualidade/test_agregacao.py` | Anonimização (CPF validado, nomes sem acento, `R$` preservado) e as checagens da qualidade da IA (positivos, negativos, recusa de negócio, saída indisponível, limites), agregação e mediana |
@@ -1241,6 +1289,12 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - **A divisão por " e " é heurística (spec 052).** `_ABRE_PERGUNTA` é uma lista de palavras e verbos que abrem pergunta; uma abertura fora da lista (ex.: "Rola de ...") não é dividida e escapa da contagem. Acrescentar a palavra na lista e o teste em `test_perguntas_resposta.py`.
 - **`pergunta_da_retirada` ficou sem chamador (spec 052).** A pergunta da retirada virou o passo `HORARIO_RETIRADA` (frase fixa "Qual horário fica bom para você retirar?" mais o dia e o funcionamento como detalhe, que a IA usa para adaptar); `domain/retirada.py::pergunta_da_retirada` só tem teste. Mesma coisa para `pergunta_pendente.PERGUNTA_CONDICAO`, que já estava sem uso desde a spec 050.
 
+- **A conversão do texto antigo só aceita o que entende por inteiro (spec 053).** `converter_texto_livre` devolve `None` diante de qualquer dúvida (chave ou valor desconhecido, dia citado duas vezes, hora inválida, dois trechos de feriado) e a migration não toca a linha; o dono vê o texto antigo e refaz a grade. Frases como "9h às 19h (sem fechar para almoço)" ou "só com hora marcada" não convertem. A lista de chaves e valores vive nas regex de `horario_loja.py`; acrescentar um jeito de escrever exige o caso no `test_horario_loja.py`.
+- **Dois lugares escrevem o horário em frase (spec 053).** `texto_do_horario` (prompt, FAQ, mensagem de fechamento) separa os trechos por `;`, e `acordo.horarios_legiveis` o transforma em frases separadas por ponto, porque a limpeza de saída da mensagem ao cliente troca `;` por ponto. Mexer no separador de `texto_do_horario` quebra o formato da mensagem de fechamento (testado em `test_mensagem_fechamento.py`).
+- **A grade de hoje vale para o passado (spec 053).** `fora_do_horario` aplica a grade atual a respostas de até 366 dias; não há histórico de horários, e feriados e a observação não entram na conta (loja "fechada por feriado" conta como aberta).
+- **`fora_do_horario` e `ia_no_horario` são regras diferentes (spec 053).** A primeira usa o expediente da loja (`perfil_loja.horarios`, seção 42); a segunda, o horário em que a IA fala (`horario_ia`, seção 35). Nenhuma lê a outra.
+- **A lista de siglas dos dias está repetida (spec 053).** `horario_loja._DIAS` e `retirada._DIAS` são duas tuplas iguais (`seg`..`dom`, índice = `date.weekday()`), e o canônico gravado por uma é lido pela outra (`HorarioFuncionamento.de_mapa`); nada garante isso por tipo, só os testes.
+
 ## Specs relacionadas
 
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): seção "Ajustes do teste manual (2026-12-01)": `recomendar` com `acima`/`abaixo`, `ACIMA_DO_ORCAMENTO_MAX_PCT`, `teto_da_busca` e `vocativo` (#111).
@@ -1275,3 +1329,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [050-voz-e-bateria](../specs/050-voz-e-bateria/prd.md): `domain/perguntas.py` (`texto_da_pergunta`), `escolheu_condicao`, `baterias_por_cor` e `decidir_preco(perguntar_uso=)` com `FaltaDado("uso")` (seção 39) ([tech-spec](../specs/050-voz-e-bateria/tech-spec.md)).
 - [047-conversas-atendente](../specs/047-conversas-atendente/prd.md): `domain/pendencia.py` (`Pendencia`, `pendencia_de`, `precisa_de_voce`; seção 40) ([tech-spec](../specs/047-conversas-atendente/tech-spec.md)).
 - [052-proximo-passo-unico](../specs/052-proximo-passo-unico/prd.md): `domain/proximo_passo.py` (o decisor `decidir`, `Candidato`, `Objetivo`, `texto_do_objetivo`; seção 41), `perguntas_da_resposta` com as perguntas emendadas por "e", a remoção de `proxima_pergunta`, `proxima_pendencia` e `repeticao.padrao` ([tech-spec](../specs/052-proximo-passo-unico/tech-spec.md)).
+- [053-ganho-fora-do-horario](../specs/053-ganho-fora-do-horario/prd.md): `domain/horario_loja.py` (`GradeLoja`, `converter_texto_livre`, `texto_do_horario`, `faixa_legivel`), `domain/fora_do_horario.py` (`resumir_fora_do_horario`; seção 42) e o horário do FAQ em frase legível em `domain/intencoes.py` ([tech-spec](../specs/053-ganho-fora-do-horario/tech-spec.md)).

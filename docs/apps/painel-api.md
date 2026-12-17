@@ -52,7 +52,7 @@ Conceitos importantes:
 | `backend/app/application/painel/pausar_ia.py` | `PausarIAProvisorio`: pausa a IA quando o vendedor fala pelo celular da loja (`fromMe`) |
 | `backend/app/application/painel/memoria.py` | `RepositorioPainel` e publicador em memória para testes; `VistosEmMemoria` (porta `VistosLead` em memória, spec 047) |
 | `backend/app/application/metricas.py` | `MetricasAgente` (caso de uso), portas `LeitorMetricas` (desde a spec 053 também `atividade_ia`) e `LeitorHorarioLoja`, tipos brutos e de resultado (`TotaisPeriodo`, `Kpis`, `Indicador`, `MetricasResultado`, `AtividadeIa`, `ForaDoHorarioResultado`...) |
-| `backend/app/domain/fora_do_horario.py` | Spec 053: a conta do ganho fora do horário (`resumir_fora_do_horario`, `fora_do_horario`, `espera_ate_abrir`); ver [dominio.md](dominio.md) seção 41 |
+| `backend/app/domain/fora_do_horario.py` | Spec 053: a conta do ganho fora do horário (`resumir_fora_do_horario`, `fora_do_horario`, `espera_ate_abrir`); ver [dominio.md](dominio.md) seção 42 |
 | `backend/app/domain/metricas.py`, `backend/app/domain/precos.py` | Regras puras: `Periodo` (fuso), `razao`, `variacao_pct`, `taxa_cache`, `classificar_motivo_handoff`; tabela de preços por modelo e `custo_usd` ([dominio.md](dominio.md)) |
 | `backend/app/adapters/inbound/http/painel.py` | Router `/lojas/{loja_id}` com as rotas do painel + SSE e, desde a spec 047, `GET /leads/pendencias` e o `router_visto` (só `POST /leads/{lead_id}/visto`, guarda `loja_autorizada_equipe_admin_altera`) |
 | `backend/app/adapters/outbound/db/vistos.py` | `VistosLeadSql` (spec 047): `marcar_visto` (upsert com `GREATEST`) e `dados_de_pendencia` (uma consulta por tipo de dado, por loja) |
