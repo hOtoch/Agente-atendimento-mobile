@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from typing import Final
 
 from app.domain.cadastro_erp import AlertaErp, SugestaoCadastro
+from app.domain.cadastro_erp_traducao import sem_marca_no_inicio
 from app.domain.valores import Capacidade
 
 CAPACIDADES_CONHECIDAS: Final = frozenset(
@@ -42,6 +43,9 @@ def validar_sugestao(bruta: SugestaoCadastro, marcas: Sequence[str]) -> Sugestao
     if bruta.marca is not None:
         da_lista = {_chave_marca(m): m for m in marcas}
         marca = da_lista.get(_chave_marca(bruta.marca))
+
+    if marca is not None:
+        modelo = sem_marca_no_inicio(modelo, marca)
 
     capacidade = bruta.capacidade if bruta.capacidade in CAPACIDADES_CONHECIDAS else None
     return replace(bruta, modelo=modelo, marca=marca, capacidade=capacidade)

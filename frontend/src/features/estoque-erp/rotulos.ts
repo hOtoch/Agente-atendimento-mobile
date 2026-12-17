@@ -7,6 +7,7 @@ export const CODIGOS_MOTIVO = [
   "marca_incerta",
   "capacidade_incerta",
   "estado_incerto",
+  "modelo_com_imei",
 ] as const
 export type CodigoMotivo = (typeof CODIGOS_MOTIVO)[number]
 
@@ -24,6 +25,7 @@ export const ROTULO_MOTIVO: Record<CodigoMotivo, string> = {
   marca_incerta: "Não sabemos a marca",
   capacidade_incerta: "Não sabemos a capacidade",
   estado_incerto: "Não sabemos se é novo ou seminovo",
+  modelo_com_imei: "O nome tem IMEI ou número de série",
 }
 
 /** O que a faixa de alerta diz. */

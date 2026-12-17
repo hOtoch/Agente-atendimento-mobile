@@ -232,3 +232,21 @@ def test_sugestao_completa_nao_exige_cor() -> None:
 )
 def test_sugestao_incompleta(campos: dict[str, object]) -> None:
     assert not sugestao_completa(_bruta(**campos))  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("modelo", "marca", "esperado"),
+    [
+        ("Motorola G6 Plus", "Motorola", "G6 Plus"),
+        ("motorola g6 plus", "Motorola", "g6 plus"),
+        ("Samsung A17", "Samsung", "A17"),
+        ("Moto G9", "Motorola", "Moto G9"),
+        ("iPhone 13", "Apple", "iPhone 13"),
+        ("Samsung", "Samsung", "Samsung"),
+    ],
+)
+def test_sugestao_sem_marca_no_inicio(modelo: str, marca: str, esperado: str) -> None:
+    """Caso de 2026-12-17 (Laviola): a IA sugeriu "Motorola G6 Plus" com marca Motorola."""
+    valida = validar_sugestao(_bruta(modelo=modelo, marca=marca), MARCAS)
+    assert valida is not None
+    assert valida.modelo == esperado

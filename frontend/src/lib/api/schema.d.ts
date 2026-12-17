@@ -3815,7 +3815,7 @@ export interface components {
          * @description Por que um item nao entrou no estoque e espera confirmacao da loja.
          * @enum {string}
          */
-        MotivoPendencia: "tipo_nao_classificado" | "disponibilidade_nao_classificada" | "modelo_incerto" | "marca_incerta" | "capacidade_incerta" | "estado_incerto";
+        MotivoPendencia: "tipo_nao_classificado" | "disponibilidade_nao_classificada" | "modelo_incerto" | "marca_incerta" | "capacidade_incerta" | "estado_incerto" | "modelo_com_imei";
         /** MoverEtapaIn */
         MoverEtapaIn: {
             etapa: components["schemas"]["Etapa"];

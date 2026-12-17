@@ -8,6 +8,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from app.domain.cadastro_erp import (
     AparelhoTraduzido,
     ClassificarDisponibilidade,
@@ -35,6 +37,8 @@ from app.domain.cadastro_erp_traducao import (
     modelo_limpo,
     normalizar_texto,
     parece_celular,
+    sem_marca_no_inicio,
+    tem_identificador,
     traduzir,
 )
 from app.domain.estoque import Condicao
@@ -158,7 +162,7 @@ def test_laviola_com_regras() -> None:
 
     moto = traduzir(_por_id(itens, 900002), regras)
     assert isinstance(moto, Pendente)
-    assert moto.motivos == (MotivoPendencia.MODELO_INCERTO,)
+    assert moto.motivos == (MotivoPendencia.MODELO_INCERTO, MotivoPendencia.MODELO_COM_IMEI)
     assert moto.parcial.capacidade == Capacidade("64GB")
     assert moto.parcial.condicao is Condicao.SEMINOVO
     assert moto.parcial.marca == "MOTOROLA"
@@ -619,3 +623,119 @@ def test_corrigir_sem_item_so_aprende_o_modelo_com_modelo_e_marca() -> None:
     assert aplicar_decisao(RegrasCadastroErp.padrao(), so_modelo, None).modelos == {}
     sem_chave = Corrigir(9, CorrecaoItem(modelo="Galaxy A07 Plus", marca="Samsung"))
     assert aplicar_decisao(RegrasCadastroErp.padrao(), sem_chave, None).modelos == {}
+
+
+# --- IMEI no nome e marca no comeco do nome (spec 055, EQ-425) ---
+
+
+def test_laviola_g6_plus_com_imei_no_nome_fica_pendente() -> None:
+    """Caso de 2026-12-17 (Laviola): o aparelho 4331237 entrou no estoque como "Motorola G6 Plus
+    64Gb Seminovo - Imei <15 digitos>". Estado e capacidade vem em campo proprio, e o texto do
+    ERP virava o nome do modelo sem conferencia. IMEI fictico (o real nao entra no repositorio)."""
+    item = _item(
+        erp_produto_id=4331237,
+        sku="MP-4331237",
+        modelo_texto=None,
+        descricao="Motorola G6 Plus 64Gb Seminovo - Imei 351880098871254",
+        marca="Motorola",
+        estado_texto="SEMINOVO",
+        capacidade_texto="64gb",
+        cor_texto=None,
+    )
+    resultado = traduzir(item, RegrasCadastroErp.padrao())
+    assert isinstance(resultado, Pendente)
+    assert MotivoPendencia.MODELO_COM_IMEI in resultado.motivos
+    assert MotivoPendencia.MODELO_INCERTO in resultado.motivos
+    assert resultado.parcial.modelo is None
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "IPHONE 12 - GREEN - 64GB - IMEI: - IMEI 2: - SN: DNPF10HT0DXV",
+        "Galaxy A10 SN: R58M123ABCD",
+        "Galaxy A10 serial R58M123ABCD",
+        "Galaxy A10 351880098871254",
+    ],
+)
+def test_nome_com_sn_ou_imei_vazio_fica_pendente(texto: str) -> None:
+    item = _item(modelo_texto=texto, marca="Apple" if "IPHONE" in texto else "Samsung")
+    resultado = traduzir(item, RegrasCadastroErp.padrao())
+    assert isinstance(resultado, Pendente)
+    assert MotivoPendencia.MODELO_COM_IMEI in resultado.motivos
+    assert MotivoPendencia.MODELO_INCERTO in resultado.motivos
+    # a ordem na tela segue o enum: o motivo novo vai no fim
+    assert resultado.motivos[-1] is MotivoPendencia.MODELO_COM_IMEI
+
+
+@pytest.mark.parametrize(
+    ("texto", "marca", "esperado"),
+    [
+        ("Samsung A17", "Samsung", "A17"),
+        ("Motorola G9 Plus", "Motorola", "G9 Plus"),
+        ("Realme C55", "Realme", "C55"),
+        ("SAMSUNG A17", "Samsung", "A17"),
+        ("iPhone 13", "Apple", "iPhone 13"),
+        ("Galaxy A10", "Samsung", "Galaxy A10"),
+        ("Moto G9", "Motorola", "Moto G9"),
+        ("Samsung", "Samsung", "Samsung"),
+        ("Samsungx A17", "Samsung", "Samsungx A17"),
+    ],
+)
+def test_sem_marca_no_inicio(texto: str, marca: str, esperado: str) -> None:
+    assert sem_marca_no_inicio(texto, marca) == esperado
+
+
+@pytest.mark.parametrize(
+    ("texto", "marca", "esperado"),
+    [
+        ("Samsung A17", "Samsung", "A17"),
+        ("Motorola G9 Plus", "Motorola", "G9 Plus"),
+        ("Realme C55", "Realme", "C55"),
+        ("iPhone 13", "Apple", "iPhone 13"),
+        ("Galaxy A10", "Samsung", "Galaxy A10"),
+        ("Moto G9", "Motorola", "Moto G9"),
+    ],
+)
+def test_marca_no_inicio_do_nome_sai(texto: str, marca: str, esperado: str) -> None:
+    item = _item(modelo_texto=texto, marca=marca)
+    resultado = traduzir(item, RegrasCadastroErp.padrao())
+    assert isinstance(resultado, AparelhoTraduzido)
+    assert resultado.modelo == ModeloAparelho.de(esperado, marca)
+
+
+def test_correcao_da_loja_mantem_a_marca_no_nome() -> None:
+    item = _item(modelo_texto="A10", marca=None, capacidade_texto=None, estado_texto=None)
+    correcao = CorrecaoItem(
+        modelo="Samsung A10",
+        marca="Samsung",
+        capacidade=Capacidade("32GB"),
+        condicao=Condicao.SEMINOVO,
+        cor="Azul",
+    )
+    regras = replace(RegrasCadastroErp.padrao(), correcoes={1: correcao})
+    resultado = traduzir(item, regras)
+    assert isinstance(resultado, AparelhoTraduzido)
+    assert resultado.modelo == ModeloAparelho.de("Samsung A10", "Samsung")
+
+
+def test_regra_aprendida_mantem_a_marca_no_nome() -> None:
+    item = _item(modelo_texto="A10 64GB", marca=None)
+    regras = replace(
+        RegrasCadastroErp.padrao(),
+        modelos={chave_modelo("A10 64GB"): ModeloDaLoja("Samsung A10", "Samsung")},
+    )
+    resultado = traduzir(item, regras)
+    assert isinstance(resultado, AparelhoTraduzido)
+    assert resultado.modelo == ModeloAparelho.de("Samsung A10", "Samsung")
+
+
+def test_tem_identificador() -> None:
+    assert tem_identificador("Moto G6 Imei 351880098871254")
+    assert tem_identificador("IMEI: -")
+    assert tem_identificador("iPhone 12 SN: ABC123")
+    assert tem_identificador("iPhone 12 serial ABC123")
+    assert tem_identificador("Galaxy 12345678")
+    assert not tem_identificador("Galaxy A10 64GB")
+    assert not tem_identificador("Moto G9 Plus")
+    assert not tem_identificador("Redmi Note 12 Pro 5G")

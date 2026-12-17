@@ -29,6 +29,8 @@ class MotivoPendencia(StrEnum):
     MARCA_INCERTA = "marca_incerta"
     CAPACIDADE_INCERTA = "capacidade_incerta"
     ESTADO_INCERTO = "estado_incerto"
+    MODELO_COM_IMEI = "modelo_com_imei"
+    """Vai no fim: a ordem dos motivos na tela segue o enum."""
 
 
 @dataclass(frozen=True, slots=True)
