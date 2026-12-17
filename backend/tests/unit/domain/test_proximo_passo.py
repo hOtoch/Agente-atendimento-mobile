@@ -25,6 +25,7 @@ from app.domain.proximo_passo import (
     Objetivo,
     Passo,
     SituacaoTurno,
+    candidato_da_ficha,
     decidir,
     texto_do_objetivo,
 )
@@ -378,3 +379,11 @@ def test_objetivo_e_imutavel() -> None:
     assert isinstance(o, Objetivo)
     with pytest.raises(AttributeError):
         o.passo = Passo.NOME  # type: ignore[misc]
+
+
+# --- candidato da ficha (atalho das ferramentas) ---------------------------------------------
+
+
+def test_candidato_da_ficha_e_a_primeira_pendencia_que_vale_perguntar() -> None:
+    c = candidato_da_ficha(Ficha(), "teste")
+    assert c is not None and c.passo is Passo.MODELO and c.origem == "teste"

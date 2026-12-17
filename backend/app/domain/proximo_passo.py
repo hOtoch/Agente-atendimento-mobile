@@ -260,8 +260,9 @@ def _objetivo(
     )
 
 
-def _passo_da_pendencia(p: Pendencia, ficha: Ficha) -> Passo:
-    """Com a cor ja dada (ou "tanto faz"), o que falta do estoque e escolher a opcao."""
+def passo_da_pendencia(p: Pendencia, ficha: Ficha) -> Passo:
+    """O passo que cobre a pendencia; com a cor ja dada (ou "tanto faz"), o que falta do estoque
+    e escolher a opcao."""
     if p is Pendencia.ESTOQUE_CONFIRMADO:
         i = ficha.interesse
         if i.cor is not None or CampoPreferencia.COR in i.sem_preferencia:
@@ -273,6 +274,13 @@ def _primeira_pendencia(ficha: Ficha, pular: Collection[Pendencia]) -> Pendencia
     return next(
         (p for p in pendencias(ficha) if p not in pular and p not in NUNCA_PERGUNTADAS), None
     )
+
+
+def candidato_da_ficha(ficha: Ficha, origem: str) -> Candidato | None:
+    """O candidato da primeira pendencia que vale perguntar; None com a ficha completa. E o que as
+    ferramentas devolvem quando o proximo passo e so o que falta na ficha."""
+    pendencia = _primeira_pendencia(ficha, ())
+    return None if pendencia is None else Candidato(passo_da_pendencia(pendencia, ficha), origem)
 
 
 def _quer_uso(s: SituacaoTurno) -> bool:
@@ -324,7 +332,7 @@ def decidir(s: SituacaoTurno) -> Objetivo:
     if uso:
         return _objetivo(s, Passo.USO)
     if pendencia is not None:
-        return _objetivo(s, _passo_da_pendencia(pendencia, s.ficha))
+        return _objetivo(s, passo_da_pendencia(pendencia, s.ficha))
     return _objetivo(s, Passo.NENHUM)
 
 

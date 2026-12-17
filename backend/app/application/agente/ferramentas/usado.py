@@ -16,7 +16,7 @@ from app.domain.estoque import ItemEstoque, filtrar
 from app.domain.evidencia import Assunto, afirma_troca, fala_cita
 from app.domain.ficha import Ficha, UsadoInformado
 from app.domain.pagamento import AvisoProposta, PixDinheiro, calcular_pagamento, parcela_ate
-from app.domain.proximo_passo import Candidato, Passo
+from app.domain.proximo_passo import Candidato, Passo, candidato_da_ficha
 from app.domain.troca import (
     AvaliacaoNaLoja,
     CondicaoParcial,
@@ -42,7 +42,7 @@ from ._comum import (
     _texto_opcional,
     _txt,
 )
-from .interesse import candidato_da_ficha, faltas_da_ficha
+from .interesse import faltas_da_ficha
 from .preco import (
     _ENVIAR,
     _data_dita,

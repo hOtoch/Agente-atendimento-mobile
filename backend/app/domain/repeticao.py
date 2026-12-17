@@ -1,7 +1,7 @@
 """Repeticao de perguntas: assunto das perguntas da IA e se o cliente respondeu (regras puras).
 
 Spec 010: a mesma pergunta nunca sai em duas respostas seguidas. Se a IA perguntou X e o cliente
-nao respondeu, a resposta seguinte nao pergunta X de novo: assume o `padrao(X)` e avanca. O
+nao respondeu, a resposta seguinte nao pergunta X de novo: a loja assume um padrao e avanca. O
 reconhecimento e por assunto (capacidade, cor, ...), nao por texto exato, e so olha as frases
 com "?" da resposta da IA. Pergunta fora dos assuntos ("posso ajudar em mais algo?") nao conta.
 """
@@ -260,53 +260,6 @@ def ignoradas(
             continue  # o cliente nao escolheu, mas tambem nao ignorou: perguntou dela
         nao_respondidos.append(assunto)
     return tuple(nao_respondidos)
-
-
-_PADRAO: dict[AssuntoPergunta, str] = {
-    AssuntoPergunta.CAPACIDADE: (
-        "não repita a pergunta da capacidade; assuma a mais cara (o sistema já marcou: "
-        "consultar_preco usa a maior) e diga qual em meia frase, sem perguntar de novo"
-    ),
-    AssuntoPergunta.CONDICAO: (
-        "não repita a pergunta de novo ou seminovo; assuma a mais cara (o sistema já marcou: "
-        "consultar_preco usa a de maior valor) e diga qual em meia frase, sem perguntar de novo"
-    ),
-    AssuntoPergunta.COR: (
-        "não repita a pergunta da cor; assuma a mais cara (o sistema já marcou) e diga qual em "
-        "meia frase, sem perguntar de novo. Se consultar_preco devolver pedir_cor (a cor muda o "
-        "valor), envie o texto_pronto dela"
-    ),
-    AssuntoPergunta.ORCAMENTO: (
-        "não pergunte o orçamento; chame recomendar_aparelho sem orçamento e sugira 2 ou 3 "
-        "iPhones de entrada, com preço"
-    ),
-    AssuntoPergunta.DATA: (
-        "não repita a pergunta da data com as mesmas palavras; sem a data o valor do aparelho "
-        "não sai: envie a proxima_pergunta do consultar_preco, que já diz por que precisa "
-        "dela, sem outra justificativa; 'ainda não sei' vale como resposta"
-    ),
-    AssuntoPergunta.PAGAMENTO: (
-        "não pergunte a forma de pagamento; mostre o valor no Pix e o máximo de parcelas no cartão"
-    ),
-    AssuntoPergunta.PARCELAS: (
-        "não pergunte as parcelas; mostre o máximo de parcelas no cartão e siga"
-    ),
-    AssuntoPergunta.TROCA: (
-        "não pergunte da troca de novo; responda o que o cliente perguntou e siga com o preço"
-    ),
-    AssuntoPergunta.ESTADO_USADO: (
-        "não pergunte o estado do usado de novo; responda o que o cliente perguntou e siga, "
-        "com o valor 'até' da troca"
-    ),
-    AssuntoPergunta.RETIRADA: (
-        "não pergunte a retirada de novo; responda o que o cliente perguntou e siga"
-    ),
-}
-
-
-def padrao(assunto: AssuntoPergunta) -> str:
-    """Instrucao do padrao do assunto, no texto da nota do turno."""
-    return _PADRAO[assunto]
 
 
 # --- frase repetida (spec 015) ---------------------------------------------------------------

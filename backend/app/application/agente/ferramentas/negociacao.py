@@ -34,7 +34,7 @@ from app.domain.pagamento import (
     calcular_pagamento,
     valor_negociado,
 )
-from app.domain.proximo_passo import Candidato, MotivoSemPergunta, Passo
+from app.domain.proximo_passo import Candidato, MotivoSemPergunta, Passo, candidato_da_ficha
 from app.domain.recomendacao import formatar_orcamento
 from app.domain.valores import Dinheiro
 
@@ -46,7 +46,6 @@ from ._comum import (
     _texto_obrigatorio,
     _txt,
 )
-from .compra import passo_da_ficha
 from .preco import TrocaAvaliada, _config_preco, troca_avaliada
 
 _AGUARDAR_CONFIRMACAO = (
@@ -87,7 +86,7 @@ def _bloqueio_da_ficha(estado: EstadoAtendimento) -> _Saida:
         "mensagem": "Ainda não posso informar valores: a ficha de qualificação está incompleta.",
         "pendencias": [_TEXTOS_PENDENCIA[p][0] for p in faltas],
     }
-    return _Saida(conteudo, estado, passo_da_ficha(estado.ficha, "calcular_proposta"))
+    return _Saida(conteudo, estado, candidato_da_ficha(estado.ficha, "calcular_proposta"))
 
 
 def _com_confirmacao(

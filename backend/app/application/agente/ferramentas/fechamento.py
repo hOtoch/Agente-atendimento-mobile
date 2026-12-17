@@ -21,7 +21,7 @@ from app.application.config.modelos import PerfilLoja
 from app.application.llm import DefinicaoFerramenta
 from app.domain.ficha import pendencias
 from app.domain.pedido_atendente import pede_atendente
-from app.domain.proximo_passo import Candidato, MotivoSemPergunta, Passo
+from app.domain.proximo_passo import Candidato, MotivoSemPergunta, Passo, candidato_da_ficha
 from app.domain.transferencia import (
     MOTIVOS_DA_IA,
     MotivoTransferencia,
@@ -30,7 +30,7 @@ from app.domain.transferencia import (
 )
 
 from ._comum import _TEXTOS_PENDENCIA, Ferramenta, _objeto, _Saida, _texto_obrigatorio
-from .compra import _exigir_forma_aceita, passo_da_ficha
+from .compra import _exigir_forma_aceita
 from .negociacao import candidato_handoff
 from .retirada import passo_do_horario_da_retirada
 
@@ -138,7 +138,7 @@ async def _fechar_acordo(
             + ", ".join(_TEXTOS_PENDENCIA[p][0] for p in faltas)
             + ".",
             faltam=[_TEXTOS_PENDENCIA[p][0] for p in faltas],
-            passo=passo_da_ficha(estado.ficha, "fechar_acordo"),
+            passo=candidato_da_ficha(estado.ficha, "fechar_acordo"),
         )
     tipo = estado.ficha.pagamento.tipo
     assert tipo is not None  # sem pendencias, a forma de pagamento esta na ficha

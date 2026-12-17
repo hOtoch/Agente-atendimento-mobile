@@ -56,15 +56,14 @@ async def test_turno_formal_sai_com_o_valor() -> None:
     assert len(c.canal.textos) == 1
     saida = c.canal.textos[0]
     assert saida.startswith(ABERTURA)
-    # a ordem: abertura, elogio da IA, valor, pergunta final (a data ja foi dita; spec 037: a
-    # pergunta do codigo e a da troca, e a da IA ("Voce vai dar...") sai)
+    # a ordem: abertura, elogio da IA, valor, a pergunta da IA (spec 052: o texto pronto do preco
+    # nao traz mais pergunta; a pergunta da IA, que e a do objetivo, fica e vai para o fim)
     ordem = [
-        saida.index(t) for t in (ABERTURA, "A cor é muito elegante", valor.group(), "dar na troca?")
+        saida.index(t) for t in (ABERTURA, "A cor é muito elegante", valor.group(), "na troca?")
     ]
     assert ordem == sorted(ordem)
     assert saida.count("?") == 1
-    assert "Você vai dar um aparelho usado" not in saida
-    assert saida.endswith("Você tem algum aparelho para dar na troca?")
+    assert saida.endswith("Você vai dar um aparelho usado na troca?")
     assert "Ótima escolha" not in saida
     assert any(
         e.tipo == "saida_corrigida" and e.payload["tipo"] == "preco_acrescentado"
@@ -84,7 +83,7 @@ async def test_turno_formal_sem_apresentacao_da_ia_o_codigo_nao_cola_nenhuma() -
     assert "Aqui é" not in saida and "Lucas" not in saida
     assert saida.index("Boa tarde.") < saida.index("sai por")
     assert saida.count("?") == 1
-    assert "Você vai dar um aparelho usado" not in saida
+    assert saida.endswith("Você vai dar um aparelho usado na troca?")
 
 
 async def test_turno_com_usado_completo_sai_com_a_estimativa_da_troca() -> None:
