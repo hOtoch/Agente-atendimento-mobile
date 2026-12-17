@@ -15,7 +15,7 @@ Dominio puro: sem IO e sem importar a camada de aplicacao.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Final
 
@@ -308,6 +308,43 @@ def candidato_da_ficha(ficha: Ficha, origem: str) -> Candidato | None:
     return None if pendencia is None else Candidato(passo_da_pendencia(pendencia, ficha), origem)
 
 
+_DA_PENDENCIA_DO_PASSO: Final[dict[Passo, Pendencia]] = {
+    **_DA_FICHA,
+    Passo.DATA: Pendencia.DATA_COMPRA,
+    Passo.TROCA: Pendencia.TEM_TROCA,
+    Passo.PAGAMENTO_TIPO: Pendencia.PAGAMENTO_TIPO,
+}
+"""Passos de pendencia: resolvidos quando a pendencia some de `pendencias(ficha)`."""
+
+
+def ja_resolvido(c: Candidato, ficha: Ficha) -> bool:
+    """O candidato pergunta algo que a ficha ja responde (EQ-389, revisao do PR #490).
+
+    Um passo adiado, ou um candidato de uma ferramenta anterior da mesma rodada, pode ter sido
+    resolvido depois (o cliente escolheu a cor, a outra ferramenta gravou a capacidade...): voltar
+    a perguntar o que ele acabou de dizer e pior que nao perguntar. Passos sem relacao com a ficha
+    (`ACEITA_OFERTA`, `HORARIO_RETIRADA`, `FICHA_CORRETA`, `VALOR_CONCORRENTE`, `NENHUM`...) nunca
+    contam como resolvidos."""
+    i = ficha.interesse
+    passo = c.passo
+    if passo in (Passo.COR, Passo.ESCOLHER_OPCAO):
+        return i.sku_estoque_confirmado is not None
+    if passo is Passo.CAPACIDADE:
+        return i.capacidade is not None or CampoPreferencia.CAPACIDADE in i.sem_preferencia
+    if passo is Passo.CONDICAO:
+        return (
+            i.condicao is not None
+            or CampoPreferencia.CONDICAO in i.sem_preferencia
+            or i.sku_estoque_confirmado is not None
+        )
+    if passo is Passo.OFERECER_EQUIVALENTE:
+        return i.modelo is not None  # o cliente ja escolheu um aparelho
+    if passo is Passo.USO:
+        return bool((ficha.uso or "").strip())
+    pendencia = _DA_PENDENCIA_DO_PASSO.get(passo)
+    return pendencia is not None and pendencia not in pendencias(ficha)
+
+
 def _quer_uso(s: SituacaoTurno) -> bool:
     """Ritmo consultivo, uso ainda nao dito nem perguntado e aparelho ainda nao escolhido."""
     return (
@@ -331,12 +368,20 @@ def decidir(s: SituacaoTurno) -> Objetivo:
     7. a ficha completa: `NENHUM` pedindo a proposta (sem proposta apresentada) ou
        `FICHA_CORRETA` (com ela); sem acordo, nem pedido confirmado, `NENHUM` sem motivo.
 
+    Antes de tudo, cai o candidato (novo ou adiado) que a ficha ja resolveu (`ja_resolvido`).
+
     O candidato que perde para o nome ou para o concorrente volta no `Objetivo.adiado` (o turno o
     guarda): o atendimento segue de onde estava, sem perder o passo (caso 2026-12-17). O nome que
     ficou para depois (pela regra 2) ou que nunca foi perguntado volta no primeiro turno livre:
     sem candidato, quando haveria o uso, o passo adiado ou uma pendencia a perguntar. Nome ja
     perguntado nunca mais vira objetivo.
     """
+    # o que a ficha ja resolveu nao e mais objetivo: nem o candidato novo nem o adiado
+    s = replace(
+        s,
+        candidatos=tuple(c for c in s.candidatos if not ja_resolvido(c, s.ficha)),
+        adiado=None if s.adiado is None or ja_resolvido(s.adiado, s.ficha) else s.adiado,
+    )
     for c in s.candidatos:
         if c.passo is Passo.NENHUM:
             return _objetivo(s, Passo.NENHUM, detalhe=c.detalhe, motivo=c.motivo, adiado=s.adiado)
