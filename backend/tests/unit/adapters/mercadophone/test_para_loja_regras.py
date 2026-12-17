@@ -163,7 +163,7 @@ def test_laviola_iphones_entram_androids_pendentes() -> None:
     assert iphone.modelo == ModeloAparelho.de("iPhone 13")
     assert iphone.condicao is Condicao.NOVO
     moto = next(p for p in leitura.pendentes if p.item.erp_produto_id == 900002)
-    assert moto.motivos == (MotivoPendencia.MODELO_INCERTO,)
+    assert moto.motivos == (MotivoPendencia.MODELO_INCERTO, MotivoPendencia.MODELO_COM_IMEI)
     assert all(x.erp_produto_id != 900002 for x in leitura.linhas)
     descartados = sum(leitura.descartes.values())
     total = len(leitura.linhas) + len(leitura.pendentes) + descartados + leitura.outra_loja

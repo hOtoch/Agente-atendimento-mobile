@@ -19,10 +19,12 @@ describe("rótulos do cadastro do ERP", () => {
         "marca_incerta",
         "capacidade_incerta",
         "estado_incerto",
+        "modelo_com_imei",
       ].sort(),
     )
     for (const codigo of CODIGOS_MOTIVO) expect(ROTULO_MOTIVO[codigo].trim()).not.toBe("")
     expect(ROTULO_MOTIVO.modelo_incerto).toBe("Não sabemos o modelo")
+    expect(ROTULO_MOTIVO.modelo_com_imei).toBe("O nome tem IMEI ou número de série")
   })
 
   it("todo código de alerta tem rótulo", () => {

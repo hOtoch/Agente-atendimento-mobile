@@ -5661,7 +5661,8 @@
           "modelo_incerto",
           "marca_incerta",
           "capacidade_incerta",
-          "estado_incerto"
+          "estado_incerto",
+          "modelo_com_imei"
         ],
         "title": "MotivoPendencia",
         "type": "string"

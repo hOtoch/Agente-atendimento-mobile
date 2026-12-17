@@ -100,6 +100,7 @@ def test_motivos_e_status_e_alertas_tem_os_valores_do_contrato() -> None:
         "marca_incerta",
         "capacidade_incerta",
         "estado_incerto",
+        "modelo_com_imei",
     }
     assert {s.value for s in StatusSugestao} == {"sugerida", "invalida", "erro", "teto"}
     assert {a.value for a in AlertaErp} == {"nada_importado", "queda_forte", "pendentes_antigos"}

@@ -220,7 +220,7 @@ async def test_resumo_traz_pendentes_com_sugestao(amb: Ambiente) -> None:
     assert "123456789012345" not in p1["descricao"]  # sem IMEI
     assert p1["tipo"] == "Celular" and p1["quantidade"] == 1
     assert Decimal(p1["preco"]) == Decimal("1500")
-    assert p1["motivos"] == ["modelo_incerto", "capacidade_incerta"]
+    assert p1["motivos"] == ["modelo_incerto", "capacidade_incerta", "modelo_com_imei"]
     assert p1["status_sugestao"] == "sugerida"
     assert p1["sugestao"] == {
         "modelo": "Redmi Note 12",

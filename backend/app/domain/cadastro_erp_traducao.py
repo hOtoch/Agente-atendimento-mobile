@@ -70,6 +70,7 @@ _ARMAZENAMENTO: Final = re.compile(r"(?<![a-z0-9])(\d{1,4})\s*(gb|tb)(?![a-z0-9]
 _CAPACIDADE_NO_TEXTO: Final = re.compile(r"\b\d+\s*(?:gb|tb)\b")
 _IMEI: Final = re.compile(r"imei[\s:]*\d*")
 _NUMERO_LONGO: Final = re.compile(r"\d{8,}")
+_IDENTIFICADOR: Final = re.compile(r"\b(?:imei|sn|serial|serie)(?![a-z])")
 _CODIGO_NO_INICIO: Final = re.compile(r"^\d{4,}\s*-\s*")
 _ESTADO_ROTULADO: Final = re.compile(r"\bestado\s*:\s*([a-z]+(?:[\s-]+novo)?)")
 _SEMINOVO: Final = re.compile(r"\bsemi[\s-]?novo\b")
@@ -96,6 +97,26 @@ def chave_modelo_do_item(item: ItemCadastro) -> str | None:
     """`chave_modelo` do texto do modelo do item (`None` se ele nao traz texto)."""
     texto = _texto_do_modelo(item)
     return None if texto is None else chave_modelo(texto)
+
+
+def tem_identificador(texto: str) -> bool:
+    """IMEI, "SN"/serial ou numero de 8+ digitos no texto (IMEI nunca faz parte do nome)."""
+    t = normalizar_texto(texto)
+    return _IDENTIFICADOR.search(t) is not None or _NUMERO_LONGO.search(t) is not None
+
+
+def sem_marca_no_inicio(nome: str, marca: str) -> str:
+    """Tira `marca` do comeco de `nome` (palavra inteira, sem caixa nem acento). Nunca devolve
+    vazio: se nao sobrar nada, devolve `nome` como veio. "Moto G9"/"Motorola" fica igual."""
+    palavras_nome = nome.split()
+    palavras_marca = marca.split()
+    n = len(palavras_marca)
+    if n == 0 or len(palavras_nome) <= n:
+        return nome
+    inicio = [normalizar_texto(p) for p in palavras_nome[:n]]
+    if inicio != [normalizar_texto(p) for p in palavras_marca]:
+        return nome
+    return " ".join(palavras_nome[n:])
 
 
 def descricao_sem_numeros(item: ItemCadastro) -> str:
@@ -274,22 +295,28 @@ def _modelo_do_erp_vale(item: ItemCadastro, texto: str) -> bool:
 
 def _modelo_e_marca(
     item: ItemCadastro, regras: RegrasCadastroErp, correcao: CorrecaoItem | None
-) -> tuple[str | None, str | None, bool]:
-    """(modelo, marca, modelo_certo). `marca` None = nenhuma pista."""
+) -> tuple[str | None, str | None, bool, bool]:
+    """(modelo, marca, modelo_certo, modelo_com_identificador). `marca` None = nenhuma pista."""
     texto = _texto_do_modelo(item)
     aprendido = regras.modelos.get(chave_modelo(texto)) if texto else None
     modelo: str | None = None
     certo = False
     apple_conhecido = False
+    com_identificador = False
+    aceito_do_erp = False
     if correcao is not None and correcao.modelo:
         modelo, certo = correcao.modelo, True
     elif aprendido is not None:
         modelo, certo = aprendido.modelo, True
     elif texto is not None:
-        if ModeloAparelho.de(texto).conhecido:
+        if tem_identificador(texto):
+            com_identificador = True
+        elif ModeloAparelho.de(texto).conhecido:
             modelo, certo, apple_conhecido = texto, True, True
+            aceito_do_erp = True
         elif _modelo_do_erp_vale(item, texto):
             modelo, certo = texto, True
+            aceito_do_erp = True
     marca: str | None = None
     if correcao is not None and correcao.marca:
         marca = correcao.marca
@@ -299,7 +326,9 @@ def _modelo_e_marca(
         marca = "Apple"
     else:
         marca = item.marca or (marca_do_nome(texto) if texto else None)
-    return modelo, marca, certo
+    if aceito_do_erp and modelo is not None and marca is not None:
+        modelo = sem_marca_no_inicio(modelo, marca)
+    return modelo, marca, certo, com_identificador
 
 
 def _capacidade(
@@ -374,9 +403,11 @@ def traduzir(item: ItemCadastro, regras: RegrasCadastroErp) -> Traducao:
         motivos.add(MotivoPendencia.DISPONIBILIDADE_NAO_CLASSIFICADA)
 
     correcao = _correcao_valida(item, regras)
-    modelo, marca, certo = _modelo_e_marca(item, regras, correcao)
+    modelo, marca, certo, com_identificador = _modelo_e_marca(item, regras, correcao)
     if not certo:
         motivos.add(MotivoPendencia.MODELO_INCERTO)
+    if com_identificador:
+        motivos.add(MotivoPendencia.MODELO_COM_IMEI)
     if marca is None:
         motivos.add(MotivoPendencia.MARCA_INCERTA)
     capacidade = _capacidade(item, regras, correcao)
