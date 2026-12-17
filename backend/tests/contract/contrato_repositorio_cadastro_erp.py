@@ -7,7 +7,7 @@ Memoria e SQL passam nesta mesma suite. Subclasse com nome `Test*` e fixtures `r
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from types import MappingProxyType
 from uuid import UUID, uuid4
@@ -32,6 +32,8 @@ from app.domain.estoque import Condicao
 from app.domain.valores import Capacidade, Dinheiro
 
 T0 = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
+HOJE = date(2026, 12, 15)  # o dia de T0 em Brasilia
+TETO = 200
 
 
 def item(erp_id: int, **campos: object) -> ItemCadastro:
@@ -260,20 +262,62 @@ class ContratoRepositorioCadastroErp:
         await repo.registrar_leitura(
             loja_a, [pendente(1), pendente(6)], vistos(), em=T0 + timedelta(hours=1)
         )
-        # 2: sugerida (fora), 3: erro (volta), 4: teto (volta), 5: sem status, 6: sem status
+        # 2: sugerida (fora), 3: erro de ontem (volta), 4: teto (volta), 5: invalida (fora),
+        # 6: sem status
+        ontem = T0 - timedelta(days=1)
         await repo.gravar_sugestao(loja_b, 2, "a" * 64, sugestao(), StatusSugestao.SUGERIDA, em=T0)
-        await repo.gravar_sugestao(loja_b, 3, "a" * 64, None, StatusSugestao.ERRO, em=T0)
+        await repo.gravar_sugestao(loja_b, 3, "a" * 64, None, StatusSugestao.ERRO, em=ontem)
         await repo.gravar_sugestao(loja_b, 4, "a" * 64, None, StatusSugestao.TETO, em=T0)
         await repo.gravar_sugestao(loja_b, 5, "a" * 64, None, StatusSugestao.INVALIDA, em=T0)
-        resultado = await repo.pendentes_para_sugerir(10)
+        resultado = await repo.pendentes_para_sugerir(10, hoje=HOJE, teto=TETO)
         assert [(loja, g.pendente.item.erp_produto_id) for loja, g in resultado] == [
             (loja_b, 3),
             (loja_b, 4),
             (loja_a, 6),  # criado T0+1h
             (loja_a, 1),  # criado T0+3h (a segunda leitura manteve o criado_em do 1)
         ]
-        assert len(await repo.pendentes_para_sugerir(2)) == 2
-        assert await repo.pendentes_para_sugerir(0) == []
+        assert len(await repo.pendentes_para_sugerir(2, hoje=HOJE, teto=TETO)) == 2
+        assert await repo.pendentes_para_sugerir(0, hoje=HOJE, teto=TETO) == []
+
+    async def test_erro_de_hoje_nao_volta_e_o_de_ontem_volta(
+        self, repo: RepositorioCadastroErp, loja_a: UUID
+    ) -> None:
+        """EQ-426: em producao, cada item com `erro` era tentado de novo a cada 5 minutos."""
+        await repo.registrar_leitura(loja_a, [pendente(1), pendente(2)], vistos(), em=T0)
+        # 02h UTC de 16/12 = 23h de 15/12 em Brasilia: ainda e "hoje" (15/12)
+        tarde = datetime(2026, 12, 16, 2, 0, tzinfo=UTC)
+        await repo.gravar_sugestao(loja_a, 1, "a" * 64, None, StatusSugestao.ERRO, em=tarde)
+        await repo.gravar_sugestao(loja_a, 2, "a" * 64, None, StatusSugestao.ERRO, em=tarde)
+        assert await repo.pendentes_para_sugerir(10, hoje=HOJE, teto=TETO) == []
+        # no dia seguinte (Brasilia) os dois voltam
+        amanha = HOJE + timedelta(days=1)
+        volta = await repo.pendentes_para_sugerir(10, hoje=amanha, teto=TETO)
+        assert [g.pendente.item.erp_produto_id for _, g in volta] == [1, 2]
+
+    async def test_loja_no_teto_nao_ocupa_a_rodada_das_outras(
+        self, repo: RepositorioCadastroErp, loja_a: UUID, loja_b: UUID
+    ) -> None:
+        """EQ-318: a loja A no teto, com mais pendentes que o limite, ocupava a rodada de 50."""
+        await repo.registrar_leitura(
+            loja_a, [pendente(i) for i in range(1, 6)], vistos(), em=T0 - timedelta(days=2)
+        )
+        await repo.registrar_leitura(loja_b, [pendente(9)], vistos(), em=T0)
+        # a loja A gastou 2 sugestoes hoje (no dia de Brasilia)
+        await repo.gravar_sugestao(loja_a, 1, "a" * 64, sugestao(), StatusSugestao.SUGERIDA, em=T0)
+        await repo.gravar_sugestao(loja_a, 2, "a" * 64, sugestao(), StatusSugestao.INVALIDA, em=T0)
+        # A tem 3 pendentes (mais antigos), limite 3: no teto = 2, so a B entra
+        no_teto = await repo.pendentes_para_sugerir(3, hoje=HOJE, teto=2)
+        assert [(loja, g.pendente.item.erp_produto_id) for loja, g in no_teto] == [(loja_b, 9)]
+        # abaixo do teto, a A volta a entrar (e vem antes: criado antes)
+        abaixo = await repo.pendentes_para_sugerir(3, hoje=HOJE, teto=3)
+        assert [(loja, g.pendente.item.erp_produto_id) for loja, g in abaixo] == [
+            (loja_a, 3),
+            (loja_a, 4),
+            (loja_a, 5),
+        ]
+        # no dia seguinte o contador de hoje nao vale mais
+        amanha = HOJE + timedelta(days=1)
+        assert len(await repo.pendentes_para_sugerir(10, hoje=amanha, teto=2)) == 4
 
     async def test_gravar_sugestao_guarda_status_e_data(
         self, repo: RepositorioCadastroErp, loja_a: UUID

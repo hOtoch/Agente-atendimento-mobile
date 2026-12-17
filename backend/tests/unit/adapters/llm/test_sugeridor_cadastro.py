@@ -270,8 +270,8 @@ async def test_erro_do_llm_sobe() -> None:
         await _sugerir(llm)
 
 
-def test_modelo_padrao_do_cadastro_tem_preco() -> None:
+def test_modelo_padrao_do_cadastro_e_o_da_conversa_e_tem_preco() -> None:
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
 
-    assert settings.cadastro_erp_modelo == "claude-haiku-5-5"
-    assert settings.cadastro_erp_modelo in PRECOS
+    assert settings.cadastro_erp_modelo == ""  # vazio = o modelo da conversa (EQ-426)
+    assert settings.llm_model in PRECOS

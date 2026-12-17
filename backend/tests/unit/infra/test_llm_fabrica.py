@@ -92,9 +92,9 @@ def test_simulado_ligado_avisa_no_log(caplog: pytest.LogCaptureFixture) -> None:
     assert "LLM_FAKE_LATENCIA_MS" in caplog.text
 
 
-def test_cadastro_do_erp_tem_modelo_e_teto_padrao() -> None:
+def test_cadastro_do_erp_tem_modelo_vazio_e_teto_padrao() -> None:
     settings = _settings()
-    assert settings.cadastro_erp_modelo == "claude-haiku-5-5"
+    assert settings.cadastro_erp_modelo == ""
     assert settings.cadastro_erp_teto_diario == 200
 
 
@@ -123,6 +123,34 @@ def test_llm_do_cadastro_na_openai_usa_o_modelo_do_cadastro() -> None:
     assert isinstance(llm, OpenAIAdapter)
     assert llm.modelo == "gpt-4.1-mini"
     assert llm.modelo_reserva is None  # reserva igual ao principal e ignorada
+
+
+def test_llm_do_cadastro_sem_a_variavel_usa_o_modelo_da_conversa() -> None:
+    """EQ-426: em producao o padrao `claude-haiku-5-5` ia para a OpenAI e toda chamada falhava."""
+    llm = criar_llm_cadastro(
+        _settings(
+            llm_provider="openai",
+            openai_api_key="sk-teste",
+            llm_model="gpt-6-luna",
+            llm_fallback_model="gpt-4.1-mini",
+        )
+    )
+    assert isinstance(llm, OpenAIAdapter)
+    assert llm.modelo == "gpt-6-luna"
+
+
+def test_llm_do_cadastro_com_a_variavel_usa_o_modelo_dela() -> None:
+    llm = criar_llm_cadastro(
+        _settings(
+            llm_provider="openai",
+            openai_api_key="sk-teste",
+            llm_model="gpt-6-luna",
+            llm_fallback_model="gpt-4.1-mini",
+            cadastro_erp_modelo="gpt-4.1-mini",
+        )
+    )
+    assert isinstance(llm, OpenAIAdapter)
+    assert llm.modelo == "gpt-4.1-mini"
 
 
 def test_llm_do_cadastro_sem_chave_nao_quebra_ao_criar() -> None:

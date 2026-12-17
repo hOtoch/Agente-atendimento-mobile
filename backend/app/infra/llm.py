@@ -87,5 +87,7 @@ def criar_llm(settings: Settings) -> LLMPort:
 
 
 def criar_llm_cadastro(settings: Settings) -> LLMPort:
-    """LLM do cadastro do ERP: mesmo provedor da conversa, com o modelo `CADASTRO_ERP_MODELO`."""
-    return criar_llm(settings.model_copy(update={"llm_model": settings.cadastro_erp_modelo}))
+    """LLM do cadastro do ERP: mesmo provedor da conversa; o modelo e `CADASTRO_ERP_MODELO`, ou o
+    da conversa (`LLM_MODEL`) quando a variavel esta vazia."""
+    modelo = settings.cadastro_erp_modelo or settings.llm_model
+    return criar_llm(settings.model_copy(update={"llm_model": modelo}))
