@@ -87,6 +87,16 @@ Caminhos de `turno/` e `templates/` relativos a `backend/app/application/agente/
   - **Riscos:** a IA dizer de outro jeito e a conferência não reconhecer, o que gera uma reescrita a mais (custo).
 - **Eval.** O orquestrador roda o eval real na `main` (já com a 052) antes da onda 1 e de novo na branch depois da onda 2.
 
+### Desvios aceitos na execução (2026-12-17)
+- **T1:** com pergunta da IA, a frase acrescentada é o `texto_pronto` sem a pergunta dele; preço e estimativa entram juntos numa chamada só. O gancho não remove mais um valor em R$ escrito pela IA nem a frase que cita o aparelho.
+- **T2:** o estado de handoff vem só de `handoff_solicitado` e `motivo_handoff`; o campo `negociacao` deixa de ser preenchido nesse caminho.
+- **T3:** `repeticao.falta` junta as duas faltas numa nota só; o `processar` da troca presumida saiu na T6.
+- **T6:**
+  - `retorno.antes` entra antes do `repeticao.antes`;
+  - os ids do evento `conferencia_nao_cumprida` são os nomes dos módulos dos verificadores (`troca_presumida`, `repeticao`, `retorno`, `desconto_pedido`);
+  - o evento ignora `objetivo`/`uma_pergunta`, que já gravam `objetivo_nao_cumprido`, e os verificadores cujo texto o código reparou (`preco_pedido`, `cor_mais_barata`, `ameaca`).
+- **Depois do eval real:** com `opcoes` no detalhe, a pergunta-modelo do `HORARIO_RETIRADA` passa a ser "Qual dessas opções fica melhor para você?".
+
 ## Fora do escopo técnico
 - `validacao_saida`, `invariante`, `midia_nao_suportada`, a resposta direta do cartão e `falha_consulta` (o aviso fixo da consulta que falhou duas vezes).
 - EQ-398, EQ-399, EQ-400 e EQ-407.
@@ -95,3 +105,4 @@ Caminhos de `turno/` e `templates/` relativos a `backend/app/application/agente/
 | Data | Mudança |
 |---|---|
 | 2026-12-17 | Rascunho inicial |
+| 2026-12-17 | Implementada (EQ-409 a EQ-414); desvios aceitos registrados; PR aberto |
