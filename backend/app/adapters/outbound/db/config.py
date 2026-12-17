@@ -7,7 +7,7 @@ SEM (tabela de troca): coluna `desconto_<x>` NULL + `desconto_<x>_sem` = true.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -69,6 +69,31 @@ class RepositorioLojasSql:
 
     async def existe(self, loja_id: uuid.UUID) -> bool:
         return (await self._s.get(Loja, loja_id)) is not None
+
+
+class RepositorioHorarioLojaSql:
+    """So o horario do `perfil_loja` (spec 053): a grade canonica e a observacao."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._s = session
+
+    async def obter(self, loja_id: uuid.UUID) -> tuple[Mapping[str, str], str]:
+        r = await self._s.get(PerfilLojaRow, loja_id, populate_existing=True)
+        if r is None:
+            return {}, ""
+        return {str(k): str(v) for k, v in r.horarios.items()}, r.horario_observacao
+
+    async def salvar(
+        self, loja_id: uuid.UUID, horarios: Mapping[str, str], observacao: str
+    ) -> None:
+        r = await self._s.get(PerfilLojaRow, loja_id)
+        if r is None:
+            loja = await self._s.get(Loja, loja_id)
+            r = PerfilLojaRow(loja_id=loja_id, nome_exibicao=loja.nome if loja else "")
+            self._s.add(r)
+        r.horarios = dict(horarios)
+        r.horario_observacao = observacao
+        await self._s.flush()
 
 
 # --- config (perfil, preco, taxas, troca) -----------------------------------------------------
@@ -173,6 +198,7 @@ class RepositorioConfigLojaSql:
             garantia_novo=r.garantia_novo,
             garantia_seminovo=r.garantia_seminovo,
             outras_informacoes=r.outras_informacoes,
+            horario_observacao=r.horario_observacao,
         )
 
     async def salvar_perfil(self, loja_id: uuid.UUID, perfil: PerfilLoja) -> None:
@@ -198,6 +224,7 @@ class RepositorioConfigLojaSql:
         r.garantia_novo = perfil.garantia_novo
         r.garantia_seminovo = perfil.garantia_seminovo
         r.outras_informacoes = perfil.outras_informacoes
+        r.horario_observacao = perfil.horario_observacao
         await self._s.flush()
 
     async def obter_config_preco(self, loja_id: uuid.UUID) -> ConfigPreco | None:

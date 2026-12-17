@@ -1,5 +1,6 @@
 """Casos de uso da configuracao da loja, com repositorios em memoria."""
 
+from dataclasses import replace
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -127,7 +128,26 @@ async def test_perfil_ida_e_volta(casos: CasosDeUsoConfig) -> None:
     loja = await nova_loja(casos)
     assert await casos.obter_perfil(loja) is None
     await casos.atualizar_perfil(loja, perfil_valido())
-    assert await casos.obter_perfil(loja) == perfil_valido()
+    # o horario nao e do perfil (spec 053): o que vem no perfil e ignorado
+    assert await casos.obter_perfil(loja) == replace(perfil_valido(), horarios={})
+
+
+async def test_atualizar_perfil_preserva_o_horario_ja_salvo(casos: CasosDeUsoConfig) -> None:
+    loja = await nova_loja(casos)
+    await casos.atualizar_perfil(loja, perfil_valido())
+    salvo = replace(
+        perfil_valido(), horarios={"seg": "09:00-18:00"}, horario_observacao="Feriados: fechado"
+    )
+    await casos.config.salvar_perfil(loja, salvo)
+
+    devolvido = await casos.atualizar_perfil(
+        loja, replace(perfil_valido(), nome_exibicao="Outra", horarios={"dom": "10:00-12:00"})
+    )
+
+    assert devolvido.horarios == {"seg": "09:00-18:00"}
+    assert devolvido.horario_observacao == "Feriados: fechado"
+    assert await casos.obter_perfil(loja) == devolvido
+    assert devolvido.nome_exibicao == "Outra"
 
 
 async def test_perfil_invalido(casos: CasosDeUsoConfig) -> None:

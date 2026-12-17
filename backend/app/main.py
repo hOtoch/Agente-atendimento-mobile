@@ -17,6 +17,7 @@ from app.adapters.inbound.http.eval_admin import router as eval_admin_router
 from app.adapters.inbound.http.followup import router as followup_router
 from app.adapters.inbound.http.fotos import router as fotos_router
 from app.adapters.inbound.http.horario_ia import router as horario_ia_router
+from app.adapters.inbound.http.horario_loja import router as horario_loja_router
 from app.adapters.inbound.http.ia_loja import router as ia_loja_router
 from app.adapters.inbound.http.importacao import router as importacao_router
 from app.adapters.inbound.http.importacao import router_loja as importacao_loja_router
@@ -59,6 +60,7 @@ app.include_router(onboarding_router)
 app.include_router(simulador_router)
 app.include_router(followup_router)
 app.include_router(horario_ia_router)
+app.include_router(horario_loja_router)
 app.include_router(ia_loja_router)
 app.include_router(fotos_router)
 app.include_router(conexao_erp_router)

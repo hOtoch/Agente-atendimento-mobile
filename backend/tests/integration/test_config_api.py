@@ -106,11 +106,10 @@ async def test_perfil_put_e_get(client: httpx.AsyncClient) -> None:
     }
     r = await client.put(f"/lojas/{loja}/config/perfil", json=corpo)
     assert r.status_code == 200
-    assert r.json() == {**CAMPOS_011_VAZIOS, **corpo}
-    assert (await client.get(f"/lojas/{loja}/config/perfil")).json() == {
-        **CAMPOS_011_VAZIOS,
-        **corpo,
-    }
+    # o horario nao e do perfil (spec 053): o `horarios` enviado e ignorado
+    esperado = {**CAMPOS_011_VAZIOS, **corpo, "horarios": {}}
+    assert r.json() == esperado
+    assert (await client.get(f"/lojas/{loja}/config/perfil")).json() == esperado
 
 
 async def test_perfil_sem_campos_novos_assume_os_padroes(client: httpx.AsyncClient) -> None:

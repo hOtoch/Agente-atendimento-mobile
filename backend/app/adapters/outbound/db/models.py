@@ -273,6 +273,7 @@ class PerfilLojaRow(Base):
     garantia_novo: Mapped[str | None] = mapped_column(String(300))
     garantia_seminovo: Mapped[str | None] = mapped_column(String(300))
     outras_informacoes: Mapped[str | None] = mapped_column(String(1000))
+    horario_observacao: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
 
 
 class RegrasPrecoRow(Base):

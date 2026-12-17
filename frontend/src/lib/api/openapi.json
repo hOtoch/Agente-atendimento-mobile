@@ -2304,6 +2304,78 @@
         "title": "DiaHorarioIaSchema",
         "type": "object"
       },
+      "DiaHorarioLojaSchema-Input": {
+        "properties": {
+          "aberto": {
+            "title": "Aberto",
+            "type": "boolean"
+          },
+          "fim": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fim"
+          },
+          "inicio": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inicio"
+          }
+        },
+        "required": [
+          "aberto"
+        ],
+        "title": "DiaHorarioLojaSchema",
+        "type": "object"
+      },
+      "DiaHorarioLojaSchema-Output": {
+        "properties": {
+          "aberto": {
+            "title": "Aberto",
+            "type": "boolean"
+          },
+          "fim": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fim"
+          },
+          "inicio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inicio"
+          }
+        },
+        "required": [
+          "aberto"
+        ],
+        "title": "DiaHorarioLojaSchema",
+        "type": "object"
+      },
       "Diferencial": {
         "enum": [
           "garantia_propria",
@@ -3744,6 +3816,60 @@
           "modo"
         ],
         "title": "HorarioIaSchema",
+        "type": "object"
+      },
+      "HorarioLojaEntradaSchema": {
+        "properties": {
+          "dias": {
+            "items": {
+              "$ref": "#/components/schemas/DiaHorarioLojaSchema-Input"
+            },
+            "title": "Dias",
+            "type": "array"
+          },
+          "observacao": {
+            "default": "",
+            "title": "Observacao",
+            "type": "string"
+          }
+        },
+        "title": "HorarioLojaEntradaSchema",
+        "type": "object"
+      },
+      "HorarioLojaSchema": {
+        "properties": {
+          "cadastrado": {
+            "title": "Cadastrado",
+            "type": "boolean"
+          },
+          "dias": {
+            "items": {
+              "$ref": "#/components/schemas/DiaHorarioLojaSchema-Output"
+            },
+            "title": "Dias",
+            "type": "array"
+          },
+          "observacao": {
+            "default": "",
+            "title": "Observacao",
+            "type": "string"
+          },
+          "texto_antigo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto Antigo"
+          }
+        },
+        "required": [
+          "cadastrado"
+        ],
+        "title": "HorarioLojaSchema",
         "type": "object"
       },
       "IaLojaSchema": {
@@ -13278,6 +13404,142 @@
           }
         ],
         "summary": "Atualizar Horario Ia",
+        "tags": [
+          "config"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/config/horario-loja": {
+      "get": {
+        "operationId": "obter_horario_loja_lojas__loja_id__config_horario_loja_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HorarioLojaSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Obter Horario Loja",
+        "tags": [
+          "config"
+        ]
+      },
+      "put": {
+        "operationId": "atualizar_horario_loja_lojas__loja_id__config_horario_loja_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HorarioLojaEntradaSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HorarioLojaSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Atualizar Horario Loja",
         "tags": [
           "config"
         ]

@@ -114,6 +114,13 @@ class CasosDeUsoConfig:
         await self._loja(loja_id)
         validacao.validar_perfil(perfil)
         perfil = validacao.normalizar_perfil(perfil)
+        # o horario so muda pelo `ConfigurarHorarioLoja` (spec 053): preserva o que esta salvo
+        atual = await self.config.obter_perfil(loja_id)
+        perfil = replace(
+            perfil,
+            horarios=atual.horarios if atual else {},
+            horario_observacao=atual.horario_observacao if atual else "",
+        )
         await self.config.salvar_perfil(loja_id, perfil)
         return perfil
 

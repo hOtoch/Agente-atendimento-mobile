@@ -73,6 +73,8 @@ class PerfilLoja:
     garantia_seminovo: str | None = None
     outras_informacoes: str | None = None
     """Texto livre (ate 1000 caracteres) que o agente consulta; sem preco nem prazo."""
+    horario_observacao: str = ""
+    """Observacao do horario (ex. `Feriados: fechado`). So o horario da loja a altera (spec 053)."""
 
 
 @dataclass(frozen=True, slots=True)
