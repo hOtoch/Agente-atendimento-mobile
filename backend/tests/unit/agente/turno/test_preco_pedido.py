@@ -69,12 +69,11 @@ async def _rodar(texto: str, resultados: list[dict[str, Any]], *textos: str) -> 
 
 
 async def test_formal_pediu_o_valor_e_a_ia_perguntou_da_troca() -> None:
-    """Spec 052: a pergunta da IA e a do objetivo do turno; o codigo cola o valor e a mantem (no
-    fim), sem a pergunta que vinha colada no `texto_pronto`."""
+    """Spec 054 (rede minima): o codigo so acrescenta a frase do valor, antes da pergunta da IA,
+    sem a pergunta que vinha no `texto_pronto`; nenhuma frase da IA sai nem muda de lugar."""
     saida = await _rodar(RESPOSTA_DA_IA, [_preco()])
-    assert saida.texto == (
-        f"{ABERTURA} A cor é muito elegante. {CORPO} Você vai dar um aparelho usado na troca?"
-    )
+    ate_a_pergunta, pergunta = RESPOSTA_DA_IA.rsplit(" Você vai", 1)
+    assert saida.texto == f"{ate_a_pergunta} {CORPO} Você vai{pergunta}"
     assert "*R$ 6.499,00*" in saida.texto
     assert "Para quando você pensa em comprar?" not in saida.texto
     assert saida.texto.count("?") == 1
@@ -91,12 +90,23 @@ async def test_cumprimento_com_pergunta_fica_na_abertura() -> None:
         "Você vai dar um usado na troca?",
         [_preco()],
     )
-    assert saida.texto == f"{abertura} {CORPO} Você vai dar um usado na troca?"
+    assert saida.texto == (
+        f"{abertura} O iPhone 15 Pro Max está entre as últimas unidades. "
+        f"{CORPO} Você vai dar um usado na troca?"
+    )
 
 
 async def test_resposta_sem_abertura_fica_so_com_o_texto_pronto() -> None:
     saida = await _rodar("O iPhone 15 Pro Max é top. Você vai dar um usado na troca?", [_preco()])
-    assert saida.texto == f"{CORPO} Você vai dar um usado na troca?"
+    assert saida.texto == f"O iPhone 15 Pro Max é top. {CORPO} Você vai dar um usado na troca?"
+
+
+async def test_todas_as_frases_da_ia_ficam_na_mesma_ordem_e_so_a_do_valor_entra() -> None:
+    """Spec 054: a rede minima nao tira frase que cita o aparelho nem reordena a abertura."""
+    saida = await _rodar(RESPOSTA_DA_IA, [_preco()])
+    sem_o_valor = saida.texto.replace(f" {CORPO}", "", 1)
+    assert sem_o_valor == RESPOSTA_DA_IA
+    assert "O *iPhone 15 Pro Max seminovo de 256 GB*" in saida.texto
 
 
 async def test_a_ia_perguntou_a_data_e_o_codigo_cola_o_preco_a_pergunta_continua() -> None:
@@ -200,10 +210,11 @@ async def test_mensagem_pronta_de_ferramenta_nao_mexe() -> None:
     assert await _rodar(ficha, [_preco(), pronta]) == SaidaProcessada(texto=ficha)
 
 
-async def test_frase_com_outro_valor_sai() -> None:
-    """Valor inventado pela IA nao fica ao lado do valor da ferramenta."""
+async def test_frase_com_outro_valor_nao_e_cortada() -> None:
+    """Spec 054: o codigo nao corta mais nada do texto da IA; a conferencia do valor e da
+    `validacao_saida`, fora deste gancho."""
     saida = await _rodar("Sai por R$ 5.000,00 hoje. Vai dar um usado?", [_preco()])
-    assert saida.texto == f"{CORPO} Vai dar um usado?"
+    assert saida.texto == f"Sai por R$ 5.000,00 hoje. {CORPO} Vai dar um usado?"
 
 
 # --- estimativa da troca (spec 010, T4; spec 015, T3) ---
@@ -248,7 +259,10 @@ async def test_garante_a_estimativa_final_da_troca_e_marca_como_dita() -> None:
     """Fim da avaliacao: a IA respondeu sem o valor da troca, entra o texto da ferramenta."""
     resposta = f"{ABERTURA} Anotei a bateria. Quando você pretende fazer a compra?"
     saida = await _rodar(resposta, [_usado()], "bateria em 90%")
-    assert saida.texto == f"{ABERTURA} Anotei a bateria. {PRONTO_ESTIMATIVA}"
+    corpo = PRONTO_ESTIMATIVA.removesuffix(" Quando você pretende fazer a compra?")
+    assert saida.texto == (
+        f"{ABERTURA} Anotei a bateria. {corpo} Quando você pretende fazer a compra?"
+    )
     assert saida.eventos[0][0] == "estimativa_troca_acrescentada"
     assert saida.estado is not None and saida.estado.estimativa_troca_dita is True
 
@@ -279,6 +293,7 @@ async def test_preco_e_estimativa_no_mesmo_turno_saem_juntos_com_uma_pergunta() 
     assert saida.texto.count("?") == 1
     assert saida.texto.endswith("Qual a saúde da bateria?")  # a pergunta e a da IA (spec 052)
     assert saida.texto.index("R$ 6.499,00") < saida.texto.index("R$ 2.000,00")
+    assert saida.texto.startswith("Anotei o seu usado. ")
     assert "Para quando você pensa em comprar?" not in saida.texto
     assert "Quando você pretende fazer a compra?" not in saida.texto
 

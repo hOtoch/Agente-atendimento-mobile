@@ -13,8 +13,8 @@ condicao) saia por menos em outra cor. A regra e do codigo, nao do prompt (CLAUD
   `oferta_da_cor_barata` e, havendo oferta, devolve-a no lugar do degrau (e marca como feita). Nesse
   caso o gancho nao decide nada: so garante que o texto da ferramenta esta na resposta.
 - Mesmo desenho do `preco_pedido`: o verificador `falta` pede a IA que diga o valor com as palavras
-  dela; se ainda assim faltar, `processar` cola o `texto_pronto` (antes da
-  pergunta final, se houver).
+  dela; se ainda assim faltar, `processar` acrescenta so a frase do `texto_pronto` com
+  `inserir_antes_da_pergunta` (spec 054: antes da ultima pergunta da IA, sem mexer no resto).
   Mensagem pronta de ferramenta (ficha, fechamento) nunca e tocada.
 """
 
@@ -37,10 +37,10 @@ from app.application.estoque import EstoqueIndisponivel
 from app.domain.cores import cor_mais_barata, familia_da_cor, lista_de_cores
 from app.domain.desinteresse import mostra_desinteresse
 from app.domain.estoque import ItemEstoque
+from app.domain.perguntas_resposta import inserir_antes_da_pergunta
 
 EVENTO_OFERECIDA = "cor_mais_barata_oferecida"
 _VALOR = re.compile(r"R\$\s*[\d.,]+")
-_FRASE = re.compile(r"(?<=[.!?])\s+")
 _FERRAMENTA = "liberar_desconto"
 
 
@@ -154,14 +154,6 @@ async def _decidir(
     return (oferta, False) if oferta is not None else None
 
 
-def _colar(texto: str, pronto: str) -> str:
-    """O `texto_pronto` antes da pergunta final da IA; sem pergunta, no fim."""
-    frases = _FRASE.split(texto.strip())
-    if len(frases) > 1 and frases[-1].endswith("?"):
-        return " ".join([*frases[:-1], pronto, frases[-1]])
-    return f"{texto.strip()} {pronto}"
-
-
 async def falta(
     ctx: ContextoTurno,
     estado: EstadoAtendimento,
@@ -198,5 +190,7 @@ async def processar(
     if _ja_traz_o_valor(texto, oferta.texto_pronto):
         return SaidaProcessada(texto=texto, eventos=(evento,), estado=novo_estado)
     return SaidaProcessada(
-        texto=_colar(texto, oferta.texto_pronto), eventos=(evento,), estado=novo_estado
+        texto=inserir_antes_da_pergunta(texto, oferta.texto_pronto),
+        eventos=(evento,),
+        estado=novo_estado,
     )
