@@ -170,8 +170,10 @@ async def test_fluxo_completo_pelo_processar_conversa_sem_travar(
 
     from app.adapters.outbound.barramento.memoria import BarramentoEmMemoria
     from app.adapters.outbound.canal.webchat import WebChatAdapter
+    from app.adapters.outbound.db.atendimento import RepositorioAtendimentoSql
     from app.adapters.outbound.db.conversas import RepositorioConversasSql
     from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
+    from app.application.agente.estado import EstadoAtendimento
     from app.application.canal import Canal, MensagemEntrada, TipoMensagem
     from app.application.llm import ChamadaFerramenta
     from app.infra.composicao import montar_processar_conversa
@@ -180,6 +182,10 @@ async def test_fluxo_completo_pelo_processar_conversa_sem_travar(
     await semear(db_url)
     lead_id, conversa = await RepositorioConversasSql(session).obter_ou_criar(
         LOJA_DEMO_ID, Canal.WEBCHAT, "s1"
+    )
+    # spec 056: a 1a resposta sem nome e a abertura fixa (sem LLM); aqui a IA ja respondeu antes
+    await RepositorioAtendimentoSql(session).salvar(
+        LOJA_DEMO_ID, lead_id, EstadoAtendimento(ultima_resposta_ia="Oi! Qual iPhone?")
     )
     await RepositorioConversasSql(session).registrar_entrada(
         conversa,

@@ -13,11 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.adapters.outbound.audio.stt_fake import STTFake
 from app.adapters.outbound.barramento.memoria import BarramentoEmMemoria
 from app.adapters.outbound.canal.webchat import WebChatAdapter, topico_webchat
+from app.adapters.outbound.db.atendimento import RepositorioAtendimentoSql
 from app.adapters.outbound.db.conversas import RepositorioConversasSql
 from app.adapters.outbound.db.models import Evento, Lead, Mensagem
 from app.adapters.outbound.db.transcricao import RepositorioTranscricaoSql
 from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
 from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
+from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.processar_conversa import PREFIXO_AUDIO_TRANSCRITO
 from app.application.agente.transcricao import CursorEntrada
 from app.application.audio_entrada import TranscreverAudio
@@ -43,6 +45,14 @@ BRUTO = [
 
 async def _conversa(session: AsyncSession, loja_id: UUID, contato: str = "s1") -> tuple[UUID, UUID]:
     return await RepositorioConversasSql(session).obter_ou_criar(loja_id, Canal.WEBCHAT, contato)
+
+
+async def _ja_respondeu(session: AsyncSession, loja_id: UUID, lead_id: UUID) -> None:
+    """Spec 056: a 1a resposta sem nome e a abertura fixa (sem LLM). Estes testes miram o resto
+    do turno, entao o estado ja diz que a IA respondeu antes."""
+    await RepositorioAtendimentoSql(session).salvar(
+        loja_id, lead_id, EstadoAtendimento(ultima_resposta_ia="Oi! Qual iPhone você procura?")
+    )
 
 
 async def _entrada(
@@ -94,6 +104,7 @@ async def test_transcricao_sql_ordem_cursor_e_ida_e_volta(session: AsyncSession)
 async def test_fluxo_com_banco_real_e_fake_llm(db_url: str, session: AsyncSession) -> None:
     await semear(db_url)
     lead_id, conversa = await _conversa(session, LOJA_DEMO_ID)
+    await _ja_respondeu(session, LOJA_DEMO_ID, lead_id)
     await _entrada(session, LOJA_DEMO_ID, conversa, "oi, quero um iphone 16 128")
     await _entrada(session, LOJA_DEMO_ID, conversa, "de preferencia preto")
     interesse = {"modelo": "iPhone 16", "capacidade": "128GB", "cor": None}
@@ -159,9 +170,40 @@ async def test_fluxo_com_banco_real_e_fake_llm(db_url: str, session: AsyncSessio
     assert len([m for m in ultimo if m.papel == "system"]) == 2
 
 
+async def test_primeira_mensagem_sem_nome_sai_a_abertura_sem_llm_com_banco_real(
+    db_url: str, session: AsyncSession
+) -> None:
+    """Spec 056: a 1a resposta e o texto fixo do codigo; o LLM nao e chamado e o estado grava o
+    nome perguntado, a abertura vira a ultima resposta e a mensagem sai no canal e no banco."""
+    await semear(db_url)
+    lead_id, conversa = await _conversa(session, LOJA_DEMO_ID)
+    await _entrada(session, LOJA_DEMO_ID, conversa, "boa tarde, quanto ta o iphone 17?")
+    llm = FakeLLM([])
+    barramento = BarramentoEmMemoria()
+    publicadas = barramento.assinar(topico_webchat(LOJA_DEMO_ID, "s1"))
+    caso = montar_processar_conversa(
+        session, llm=llm, canais={Canal.WEBCHAT: WebChatAdapter(barramento)}, hoje=lambda: HOJE
+    )
+    await caso(conversa)
+
+    msg = await anext(publicadas)
+    assert msg["texto"].endswith("Como posso te chamar?")
+    assert llm.chamadas == []
+    estado = await RepositorioAtendimentoSql(session).obter(LOJA_DEMO_ID, lead_id)
+    assert estado.nome_perguntado is True
+    assert estado.ultima_resposta_ia == msg["texto"]
+    saidas = (
+        (await session.execute(select(Mensagem).where(Mensagem.direcao == "saida"))).scalars().all()
+    )
+    assert [s.conteudo for s in saidas] == [msg["texto"]]
+    tipos = (await session.execute(select(Evento.tipo))).scalars().all()
+    assert "abertura_enviada" in tipos
+
+
 async def test_falha_do_llm_com_banco_real_faz_handoff(db_url: str, session: AsyncSession) -> None:
     await semear(db_url)
     lead_id, conversa = await _conversa(session, LOJA_DEMO_ID)
+    await _ja_respondeu(session, LOJA_DEMO_ID, lead_id)
     await _entrada(session, LOJA_DEMO_ID, conversa, "oi")
     barramento = BarramentoEmMemoria()
     publicadas = barramento.assinar(topico_webchat(LOJA_DEMO_ID, "s1"))
@@ -195,6 +237,7 @@ async def test_chamar_vendedor_com_banco_real_passa_o_dono_e_avisa_o_gancho(
 ) -> None:
     await semear(db_url)
     lead_id, conversa = await _conversa(session, LOJA_DEMO_ID)
+    await _ja_respondeu(session, LOJA_DEMO_ID, lead_id)
     await _entrada(session, LOJA_DEMO_ID, conversa, "o iphone que comprei aí parou de carregar")
     llm = FakeLLM(
         [
@@ -241,7 +284,8 @@ async def test_audio_do_cliente_e_transcrito_e_salvo_na_mensagem(
     db_url: str, session: AsyncSession, tmp_path: Path
 ) -> None:
     await semear(db_url)
-    _, conversa = await _conversa(session, LOJA_DEMO_ID)
+    lead_id, conversa = await _conversa(session, LOJA_DEMO_ID)
+    await _ja_respondeu(session, LOJA_DEMO_ID, lead_id)
     nome = await ArmazenamentoMidiaDisco(tmp_path).salvar(b"audio", "audio/ogg")
     await RepositorioConversasSql(session).registrar_entrada(
         conversa,

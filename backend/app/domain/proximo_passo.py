@@ -101,9 +101,11 @@ class Candidato:
 
 
 class ModoResposta(StrEnum):
+    """Spec 056: a 1a resposta sem nome e a abertura fixa do codigo (`domain/abertura`), entao os
+    modos "fatos e nome" e "so cumprimento" (spec 052) sairam. Fica so o normal; o campo
+    `Objetivo.modo` continua para o rastro e para quem o le."""
+
     NORMAL = "normal"
-    FATOS_E_NOME = "fatos_e_nome"  # ritmo direto, 1a resposta sem nome: fatos + so o nome
-    SO_CUMPRIMENTO = "so_cumprimento"  # ritmo consultivo, 1a resposta sem nome: so o nome
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,7 +113,6 @@ class SituacaoTurno:
     ficha: Ficha
     nome_conhecido: bool  # estado.nome_cliente ou primeiro_nome_do_perfil(...)
     nome_perguntado: bool
-    primeira_resposta: bool  # a IA ainda nao respondeu nesta conversa
     ritmo: Ritmo  # da voz da loja; sem perfil = DIRETO
     uso_perguntado: bool
     pular: frozenset[Pendencia]  # assuntos ignorados (repeticao)
@@ -264,7 +265,6 @@ def _objetivo(
     passo: Passo,
     *,
     detalhe: Mapping[str, str] | None = None,
-    modo: ModoResposta = ModoResposta.NORMAL,
     motivo: MotivoSemPergunta | None = None,
     adiado: Candidato | None = None,
     da_ficha: bool = False,
@@ -272,7 +272,7 @@ def _objetivo(
     d = dict(detalhe or {})
     return Objetivo(
         passo=passo,
-        modo=modo,
+        modo=ModoResposta.NORMAL,
         pergunta_modelo=_pergunta_modelo(passo, d, s),
         detalhe=d,
         motivo=motivo,
@@ -371,8 +371,7 @@ def decidir(s: SituacaoTurno) -> Objetivo:
 
     1. um candidato `NENHUM` (ameaca, handoff, acordo, despedida, contraproposta, documento);
     2. o valor do concorrente (o nome espera);
-    3. nome desconhecido e ainda nao perguntado na primeira resposta (o modo vem do ritmo);
-    4. o ultimo candidato das ferramentas e ganchos deste turno;
+    3. o ultimo candidato das ferramentas e ganchos deste turno;
     5. o uso, no ritmo consultivo;
     6. o passo adiado de um turno anterior, ou a primeira pendencia da ficha (sem `pular` nem
        `NUNCA_PERGUNTADAS`);
@@ -403,13 +402,6 @@ def decidir(s: SituacaoTurno) -> Objetivo:
         if c.passo is Passo.VALOR_CONCORRENTE:
             return _objetivo(s, c.passo, detalhe=c.detalhe, adiado=vencido)
     pede_nome = not s.nome_conhecido and not s.nome_perguntado
-    if pede_nome and s.primeira_resposta:
-        modo = (
-            ModoResposta.SO_CUMPRIMENTO
-            if s.ritmo is Ritmo.CONSULTIVO
-            else ModoResposta.FATOS_E_NOME
-        )
-        return _objetivo(s, Passo.NOME, modo=modo, adiado=vencido)
     if s.candidatos:
         ultimo = s.candidatos[-1]
         return _objetivo(s, ultimo.passo, detalhe=ultimo.detalhe)
@@ -519,35 +511,11 @@ def _linhas_do_nenhum(o: Objetivo) -> Sequence[str]:
     return (f"OBJETIVO DO TURNO: {quando}não há pergunta obrigatória.",)
 
 
-def _fato_do_adiado(c: Candidato | None) -> str:
-    """O fato do passo que perdeu para o nome, para a IA dizer sem perguntar sobre ele."""
-    if c is None:
-        return ""
-    if c.passo is Passo.OFERECER_EQUIVALENTE and c.detalhe.get("modelo"):
-        return (
-            " A loja não tem o que ele pediu; diga que o mais próximo que a loja tem é o "
-            f"{c.detalhe['modelo']}, sem perguntar sobre ele agora."
-        )
-    if c.passo is Passo.ACEITA_COR and c.detalhe.get("cor"):
-        return (
-            f" A cor que a loja tem é {c.detalhe['cor']}; diga isso, sem perguntar sobre ela agora."
-        )
-    return ""
-
-
 def texto_do_objetivo(o: Objetivo) -> str:
     """O bloco que o LLM le (mensagem de estado e resultado de ferramenta)."""
     if o.passo is Passo.NENHUM:
         return "\n".join(_linhas_do_nenhum(o))
-    if o.modo is ModoResposta.FATOS_E_NOME:
-        cabeca = (
-            "OBJETIVO DO TURNO: responda com fatos ao que o cliente perguntou, sem pergunta "
-            "sobre isso, e a única pergunta é o nome." + _fato_do_adiado(o.adiado)
-        )
-    elif o.modo is ModoResposta.SO_CUMPRIMENTO:
-        cabeca = "OBJETIVO DO TURNO: só cumprimente e pergunte o nome; não trate do aparelho ainda."
-    else:
-        cabeca = f"OBJETIVO DO TURNO: {_DESCRICAO[o.passo]}{_detalhe_legivel(o.detalhe)}."
+    cabeca = f"OBJETIVO DO TURNO: {_DESCRICAO[o.passo]}{_detalhe_legivel(o.detalhe)}."
     if o.consultar_estoque_antes:
         cabeca += f"\n{_ANTES_DO_ESTOQUE}"
     if opcoes := o.detalhe.get("opcoes"):

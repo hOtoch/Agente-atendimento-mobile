@@ -17,9 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.outbound.barramento.memoria import BarramentoEmMemoria
 from app.adapters.outbound.canal.webchat import WebChatAdapter, topico_webchat
+from app.adapters.outbound.db.atendimento import RepositorioAtendimentoSql
 from app.adapters.outbound.db.conversas import RepositorioConversasSql
 from app.adapters.outbound.db.onboarding import SituacaoLojasSql
 from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
+from app.application.agente.estado import EstadoAtendimento
 from app.application.canal import Canal, MensagemEntrada, TipoMensagem
 from app.application.llm import ChamadaFerramenta, RespostaLLM
 from app.application.onboarding import GuardaLiberacao, SessoesSimuladorEmMemoria
@@ -48,8 +50,12 @@ async def test_turno_nao_segura_conexao_do_banco_durante_o_llm(
     db_url: str, session: AsyncSession
 ) -> None:
     await semear(db_url)
-    _, conversa = await RepositorioConversasSql(session).obter_ou_criar(
+    lead_id, conversa = await RepositorioConversasSql(session).obter_ou_criar(
         LOJA_DEMO_ID, Canal.WEBCHAT, "s1"
+    )
+    # spec 056: a 1a resposta sem nome e a abertura fixa (sem LLM); aqui a IA ja respondeu antes
+    await RepositorioAtendimentoSql(session).salvar(
+        LOJA_DEMO_ID, lead_id, EstadoAtendimento(ultima_resposta_ia="Oi! Qual iPhone?")
     )
     await RepositorioConversasSql(session).registrar_entrada(
         conversa,

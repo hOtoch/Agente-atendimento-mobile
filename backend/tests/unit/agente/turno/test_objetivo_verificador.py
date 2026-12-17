@@ -32,7 +32,7 @@ from app.domain.proximo_passo import (
 from app.domain.registro import Registro
 from app.domain.valores import Capacidade, ModeloAparelho
 
-NOME = Objetivo(Passo.NOME, ModoResposta.FATOS_E_NOME, "Como posso te chamar?", {}, None)
+NOME = Objetivo(Passo.NOME, ModoResposta.NORMAL, "Como posso te chamar?", {}, None)
 CAPACIDADE = Objetivo(Passo.CAPACIDADE, ModoResposta.NORMAL, "Qual capacidade prefere?", {}, None)
 SEM_OBRIGACAO = Objetivo(Passo.NENHUM, ModoResposta.NORMAL, None, {}, None)
 CONTRAPROPOSTA = Objetivo(
@@ -164,7 +164,6 @@ def test_situacao_do_primeiro_turno_sem_nome() -> None:
 
     assert s.nome_conhecido is False
     assert s.nome_perguntado is False
-    assert s.primeira_resposta is True
     assert s.ritmo is Ritmo.DIRETO  # sem perfil de atendimento
     assert s.candidatos == ()
     assert decidir(s).passo is Passo.NOME
@@ -179,12 +178,6 @@ def test_nome_do_perfil_do_whatsapp_conta_como_conhecido() -> None:
 
 def test_nome_do_estado_conta_como_conhecido() -> None:
     assert objetivo.montar_situacao(_ctx(), _estado(nome_cliente="Marina"), ()).nome_conhecido
-
-
-def test_primeira_resposta_some_depois_que_a_ia_respondeu() -> None:
-    s = objetivo.montar_situacao(_ctx(), _estado(ultima_resposta_ia="Oi, tudo bem?"), ())
-
-    assert s.primeira_resposta is False
 
 
 def test_handoff_acordo_e_despedida_viram_candidatos_sem_pergunta() -> None:

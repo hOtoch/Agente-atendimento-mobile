@@ -15,9 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.adapters.outbound.barramento.redis import BarramentoRedis
 from app.adapters.outbound.canal.webchat import topico_webchat
+from app.adapters.outbound.db.atendimento import RepositorioAtendimentoSql
 from app.adapters.outbound.db.models import Lead
 from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
 from app.application.agendamento import ProcessarQuandoQuieto
+from app.application.agente.estado import EstadoAtendimento
 from app.application.llm import ChamadaFerramenta
 from app.application.onboarding import SessoesSimuladorEmMemoria
 from app.infra.composicao import criar_processador
@@ -58,6 +60,16 @@ async def ambiente(
         yield c, factory, agendador, fila
     app.dependency_overrides.clear()
     await engine.dispose()
+
+
+async def _ja_respondeu(factory: async_sessionmaker[AsyncSession]) -> None:
+    """Spec 056: a 1a resposta sem nome e a abertura fixa (sem LLM); estes testes miram o resto
+    do turno, entao o estado ja diz que a IA respondeu antes."""
+    async with factory() as s:
+        lead_id = (await s.execute(select(Lead.id))).scalar_one()
+        await RepositorioAtendimentoSql(s).salvar(
+            LOJA_DEMO_ID, lead_id, EstadoAtendimento(ultima_resposta_ia="Oi! Qual iPhone?")
+        )
 
 
 def _worker(
@@ -130,6 +142,7 @@ async def test_post_no_webchat_vira_resposta_no_topico(
         assert r.status_code == 202
         await asyncio.sleep(0.05)
 
+    await _ja_respondeu(factory)
     worker = _worker(redis_pool, factory, agendador, fila, prefixo_redis, llm)
     await worker.main()
     try:
@@ -161,6 +174,7 @@ async def test_api_enfileira_e_worker_processa_separadamente(
     assert await redis_pool.zcard(fila) == 1  # job enfileirado pela API
     assert await agendador.pendente(conversa_id) is not None
 
+    await _ja_respondeu(factory)
     llm = FakeLLM([RespostaRoteirizada(texto="Oi! Qual iPhone você procura?")])
     await _worker(redis_pool, factory, agendador, fila, prefixo_redis, llm).main()
     assert len(llm.chamadas) == 1

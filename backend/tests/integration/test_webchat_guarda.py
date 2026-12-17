@@ -144,5 +144,6 @@ async def test_simulador_da_loja_nao_liberada_responde(amb: Ambiente) -> None:
 
     await amb.processar(conversa, llm)
 
-    assert len(llm.chamadas) == 1
+    # spec 056: a 1a resposta sem nome e a abertura fixa do codigo, sem chamar o LLM
+    assert llm.chamadas == []
     assert await amb.contar("saida") == 1

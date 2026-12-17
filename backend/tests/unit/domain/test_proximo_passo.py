@@ -49,7 +49,6 @@ def _situacao(**campos: object) -> SituacaoTurno:
         "ficha": Ficha(),
         "nome_conhecido": True,
         "nome_perguntado": False,
-        "primeira_resposta": False,
         "ritmo": Ritmo.DIRETO,
         "uso_perguntado": False,
         "pular": frozenset(),
@@ -85,32 +84,33 @@ def _estilo(tom: Registro, fonte: FonteEstilo = FonteEstilo.LOJA) -> EstiloTurno
 # --- o caso de 2026-12-17 --------------------------------------------------------------------
 
 
-def test_caso_2026_12_17_direto() -> None:
-    o = decidir(
-        _situacao(
-            nome_conhecido=False,
-            primeira_resposta=True,
-            ritmo=Ritmo.DIRETO,
-            candidatos=(EQUIVALENTE,),
+def test_caso_2026_12_17_nome_desconhecido_nao_ganha_do_candidato() -> None:
+    """Spec 056: a 1a resposta sem nome e a abertura fixa (gancho `abertura`), nao um objetivo.
+    O decisor nao tem mais o modo "fatos e nome" nem o "so cumprimento": com nome desconhecido
+    e ainda nao perguntado (caso raro: a rodada parou antes da abertura) o candidato do turno
+    vence, e o nome so volta no primeiro turno livre, como sempre."""
+    for ritmo in Ritmo:
+        o = decidir(
+            _situacao(
+                nome_conhecido=False,
+                nome_perguntado=False,
+                ritmo=ritmo,
+                candidatos=(EQUIVALENTE,),
+            )
         )
-    )
-    assert o.passo is Passo.NOME
-    assert o.modo is ModoResposta.FATOS_E_NOME
-    assert o.cobra_pergunta
-    assert o.pergunta_modelo == "Como posso te chamar?"
+        assert o.passo is Passo.OFERECER_EQUIVALENTE
+        assert o.modo is ModoResposta.NORMAL
 
 
-def test_caso_2026_12_17_consultivo() -> None:
-    o = decidir(
-        _situacao(
-            nome_conhecido=False,
-            primeira_resposta=True,
-            ritmo=Ritmo.CONSULTIVO,
-            candidatos=(EQUIVALENTE,),
-        )
-    )
-    assert o.passo is Passo.NOME
-    assert o.modo is ModoResposta.SO_CUMPRIMENTO
+def test_nome_nunca_perguntado_com_candidato_deixa_o_candidato() -> None:
+    o = decidir(_situacao(nome_conhecido=False, candidatos=(EQUIVALENTE,), ritmo=Ritmo.CONSULTIVO))
+    assert o.passo is Passo.OFERECER_EQUIVALENTE
+    assert o.adiado is None  # nada perde para o nome: ele nao e mais pedido na 1a resposta
+
+
+def test_nao_ha_mais_modos_da_primeira_resposta() -> None:
+    assert [m.value for m in ModoResposta] == ["normal"]
+    assert "primeira_resposta" not in SituacaoTurno.__slots__
 
 
 def test_nome_do_perfil_nao_pergunta() -> None:
@@ -118,23 +118,19 @@ def test_nome_do_perfil_nao_pergunta() -> None:
         o = decidir(
             _situacao(
                 nome_conhecido=True,
-                primeira_resposta=True,
                 ritmo=ritmo,
                 uso_perguntado=True,
                 candidatos=(EQUIVALENTE,),
             )
         )
         assert o.passo is not Passo.NOME
-    assert decidir(_situacao(primeira_resposta=True, candidatos=(EQUIVALENTE,))).passo is (
-        Passo.OFERECER_EQUIVALENTE
-    )
+    assert decidir(_situacao(candidatos=(EQUIVALENTE,))).passo is (Passo.OFERECER_EQUIVALENTE)
 
 
 def test_nome_ja_perguntado_nunca_mais_nome() -> None:
     sit = _situacao(
         nome_conhecido=False,
         nome_perguntado=True,
-        primeira_resposta=True,
         ficha=_ficha_so_falta_data(),
     )
     assert decidir(sit).passo is Passo.DATA
@@ -144,16 +140,14 @@ def test_nome_ja_perguntado_nunca_mais_nome() -> None:
 
 def test_nome_adiado_volta_no_primeiro_turno_livre() -> None:
     # depois do concorrente sem valor (regra 2), o nome vem no proximo turno sem candidato
-    sem_candidato = _situacao(
-        nome_conhecido=False, primeira_resposta=False, ficha=_ficha_so_falta_data()
-    )
+    sem_candidato = _situacao(nome_conhecido=False, ficha=_ficha_so_falta_data())
     o = decidir(sem_candidato)
     assert o.passo is Passo.NOME
     assert o.modo is ModoResposta.NORMAL
 
 
 def test_nome_adiado_perde_para_candidato_de_ferramenta() -> None:
-    sit = _situacao(nome_conhecido=False, primeira_resposta=False, candidatos=(EQUIVALENTE,))
+    sit = _situacao(nome_conhecido=False, candidatos=(EQUIVALENTE,))
     assert decidir(sit).passo is Passo.OFERECER_EQUIVALENTE
 
 
@@ -170,7 +164,6 @@ def test_valor_do_concorrente_na_primeira_resposta_sem_nome() -> None:
     concorrente = Candidato(Passo.VALOR_CONCORRENTE, "concorrente")
     sit = _situacao(
         nome_conhecido=False,
-        primeira_resposta=True,
         candidatos=(EQUIVALENTE, concorrente),
     )
     o = decidir(sit)
@@ -185,7 +178,6 @@ def test_ameaca_nao_pergunta_nada() -> None:
     ameaca = Candidato(Passo.NENHUM, "ameaca", motivo=MotivoSemPergunta.AMEACA)
     sit = _situacao(
         nome_conhecido=False,
-        primeira_resposta=True,
         ficha=_ficha_so_falta_data(),
         candidatos=(EQUIVALENTE, Candidato(Passo.VALOR_CONCORRENTE, "concorrente"), ameaca),
     )
@@ -345,21 +337,14 @@ def test_toda_pergunta_do_objetivo_tem_so_um_interrogativo() -> None:
 # --- o texto que o LLM le --------------------------------------------------------------------
 
 
-def test_texto_fatos_e_nome() -> None:
-    o = decidir(_situacao(nome_conhecido=False, primeira_resposta=True, candidatos=(EQUIVALENTE,)))
+def test_texto_do_nome_no_primeiro_turno_livre() -> None:
+    o = decidir(_situacao(nome_conhecido=False, ficha=_ficha_so_falta_data()))
     texto = texto_do_objetivo(o)
-    assert texto.startswith("OBJETIVO DO TURNO:")
-    assert "responda com fatos ao que o cliente perguntou" in texto
-    assert "a única pergunta é o nome" in texto
+    assert texto.startswith("OBJETIVO DO TURNO: saber como chamar o cliente")
     assert '"Como posso te chamar?"' in texto
     assert "adapte as palavras sem mudar o assunto e não faça outra pergunta" in texto
-
-
-def test_texto_so_cumprimento() -> None:
-    o = decidir(_situacao(nome_conhecido=False, primeira_resposta=True, ritmo=Ritmo.CONSULTIVO))
-    texto = texto_do_objetivo(o)
-    assert "só cumprimente e pergunte o nome" in texto
-    assert "não trate do aparelho ainda" in texto
+    # spec 056: os modos "fatos e nome" e "so cumprimento" nao existem mais
+    assert "responda com fatos" not in texto and "só cumprimente" not in texto
 
 
 def test_texto_nenhum_que_proibe() -> None:
@@ -403,8 +388,9 @@ def test_candidato_da_ficha_e_a_primeira_pendencia_que_vale_perguntar() -> None:
 
 
 def test_candidato_que_perdeu_para_o_nome_vira_adiado() -> None:
-    """Caso 2026-12-17: o equivalente perdeu para o nome (regra 3) e o objetivo o guarda."""
-    o = decidir(_situacao(nome_conhecido=False, primeira_resposta=True, candidatos=(EQUIVALENTE,)))
+    """Caso 2026-12-17: o equivalente adiado de um turno anterior cede ao nome, que nunca foi
+    perguntado (primeiro turno livre), e o objetivo o guarda."""
+    o = decidir(_situacao(nome_conhecido=False, adiado=EQUIVALENTE, ficha=_ficha_so_falta_data()))
     assert o.passo is Passo.NOME
     assert o.adiado == EQUIVALENTE
 
@@ -447,28 +433,6 @@ def test_adiado_segue_guardado_enquanto_o_nome_ou_o_uso_vem_antes() -> None:
     o2 = decidir(_situacao(adiado=EQUIVALENTE, candidatos=(concorrente,)))
     assert o2.passo is Passo.VALOR_CONCORRENTE
     assert o2.adiado == EQUIVALENTE
-
-
-def test_texto_fatos_e_nome_diz_o_mais_proximo_sem_perguntar_sobre_ele() -> None:
-    o = decidir(_situacao(nome_conhecido=False, primeira_resposta=True, candidatos=(EQUIVALENTE,)))
-    texto = texto_do_objetivo(o)
-    assert "a única pergunta é o nome" in texto
-    assert "o mais próximo que a loja tem é o iPhone 17 Pro" in texto
-    assert "sem perguntar sobre ele agora" in texto
-    assert '"Como posso te chamar?"' in texto
-    assert "Quer conferir" not in texto
-
-
-def test_texto_so_cumprimento_nao_cita_o_aparelho() -> None:
-    o = decidir(
-        _situacao(
-            nome_conhecido=False,
-            primeira_resposta=True,
-            ritmo=Ritmo.CONSULTIVO,
-            candidatos=(EQUIVALENTE,),
-        )
-    )
-    assert "iPhone 17 Pro" not in texto_do_objetivo(o)
 
 
 def test_ficha_completa_sem_proposta_manda_chamar_a_proposta() -> None:
@@ -651,7 +615,7 @@ def test_adiado_resolvido_pela_ficha_cai_e_o_decisor_segue() -> None:
 
 def test_adiado_resolvido_nao_fica_guardado_atras_do_nome() -> None:
     ficha = _ficha_so_falta_data()
-    o = decidir(_situacao(adiado=_COR, ficha=ficha, nome_conhecido=False, primeira_resposta=True))
+    o = decidir(_situacao(adiado=_COR, ficha=ficha, nome_conhecido=False))
     assert o.passo is Passo.NOME
     assert o.adiado is None
 
@@ -675,11 +639,7 @@ def test_regra_4_ignora_candidato_de_ferramenta_ja_resolvido_na_mesma_rodada() -
 
 def test_candidato_resolvido_nao_vira_adiado_do_nome() -> None:
     ficha = _ficha_com(capacidade=Capacidade(256))
-    o = decidir(
-        _situacao(
-            ficha=ficha, nome_conhecido=False, primeira_resposta=True, candidatos=(_CAPACIDADE,)
-        )
-    )
+    o = decidir(_situacao(ficha=ficha, nome_conhecido=False, candidatos=(_CAPACIDADE,)))
     assert o.passo is Passo.NOME
     assert o.adiado is None
 
@@ -712,11 +672,7 @@ def test_equivalente_nao_cai_com_o_modelo_pedido_na_ficha() -> None:
 
 def test_equivalente_com_o_modelo_pedido_fica_adiado_atras_do_nome() -> None:
     ficha = Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 17 Pro"))
-    o = decidir(
-        _situacao(
-            ficha=ficha, nome_conhecido=False, primeira_resposta=True, candidatos=(_PEDIDO_17,)
-        )
-    )
+    o = decidir(_situacao(ficha=ficha, nome_conhecido=False, adiado=_PEDIDO_17))
     assert o.passo is Passo.NOME
     assert o.adiado == _PEDIDO_17
 

@@ -58,6 +58,9 @@ class ResultadoEntrada:
     """Linhas extras na mensagem de estado do turno (o prefixo estavel nao muda)."""
     resposta_direta: str | None = None
     """O codigo responde sem chamar o LLM (ex.: cartao de contato)."""
+    mensagem_antes: str | None = None
+    """Spec 056: texto que o codigo envia antes da resposta do LLM, numa mensagem separada (a
+    abertura com o nome do cliente ja conhecido). O LLM ainda responde depois."""
     forcar_handoff: str | None = None
     """Motivo; o turno chama o vendedor e o texto da rodada avisa o cliente."""
     eventos: Eventos = ()

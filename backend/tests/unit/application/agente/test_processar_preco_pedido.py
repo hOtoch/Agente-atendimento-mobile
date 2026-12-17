@@ -12,10 +12,16 @@ import re
 from dataclasses import replace
 
 from app.adapters.outbound.llm.fake import RespostaRoteirizada
-from app.application.agente.turno import ganchos_padrao
 
 from .apoio_ferramentas import mostrar_valor_da_troca
-from .apoio_processar import Cenario, chamada, criar_cenario, resultados_json, texto
+from .apoio_processar import (
+    Cenario,
+    chamada,
+    criar_cenario,
+    ganchos_padrao_sem_abertura,
+    resultados_json,
+    texto,
+)
 
 PEDIDO = "Boa tarde. Gostaria de informações sobre o iPhone 13 128 GB seminovo, valor à vista."
 PRECO = {"modelo": "iPhone 13", "capacidade": "128GB", "condicao": "seminovo"}
@@ -32,7 +38,7 @@ async def _cenario(resposta: str) -> Cenario:
             RespostaRoteirizada(chamadas=[chamada("t1", "consultar_preco", PRECO)]),
             texto(resposta),
         ],
-        ganchos=ganchos_padrao(),
+        ganchos=ganchos_padrao_sem_abertura(),
     )
     await c.com_data_da_compra()
     perfil = await c.amb.casos.obter_perfil(c.loja_id)
@@ -110,7 +116,7 @@ async def test_turno_com_usado_completo_sai_com_a_estimativa_da_troca() -> None:
             ),
             texto("Boa tarde. Anotei o seu iPhone 13. Quando você pretende fazer a compra?"),
         ],
-        ganchos=ganchos_padrao(),
+        ganchos=ganchos_padrao_sem_abertura(),
     )
     await mostrar_valor_da_troca(c.amb)  # opcao da loja ligada (spec 028)
     await c.turno("Boa tarde, tenho um iPhone 13 de 128 GB, tudo perfeito, bateria em 90%.")
@@ -152,7 +158,7 @@ async def test_opcao_desmarcada_a_estimativa_sem_valor_nao_e_colada_nem_traz_o_v
             ),
             texto("Boa tarde. Anotei o seu iPhone 13. Quando você pretende fazer a compra?"),
         ],
-        ganchos=ganchos_padrao(),
+        ganchos=ganchos_padrao_sem_abertura(),
     )
     await c.turno("Boa tarde, tenho um iPhone 13 de 128 GB, tudo perfeito, bateria em 90%.")
 
@@ -184,7 +190,7 @@ async def test_turno_com_usado_aberto_nao_cola_valor_da_troca() -> None:
                 "Boa tarde. Anotei o seu iPhone 13. A tela dele está trincada ou com algum dano?"
             ),
         ],
-        ganchos=ganchos_padrao(),
+        ganchos=ganchos_padrao_sem_abertura(),
     )
     await c.turno("Boa tarde, tenho um iPhone 13 de 128 GB para dar na troca.")
 

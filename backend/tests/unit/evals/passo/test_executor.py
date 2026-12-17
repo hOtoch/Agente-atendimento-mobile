@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, time
 
 from app.adapters.outbound.llm.fake import FakeLLM
@@ -201,7 +202,11 @@ async def test_sessao_com_historico_semeado_so_conta_o_turno_novo() -> None:
     amb = await montar_ambiente(llm, coletor, caso.ambiente.hoje)
     historico = [desserializar_mensagem(dict(d)) for d in caso.historico]
     await amb.transcricao.acrescentar(amb.conversa_id, historico)
-    estado = EstadoAtendimento.de_dict(dict(caso.estado))
+    estado = replace(
+        EstadoAtendimento.de_dict(dict(caso.estado)),
+        ultima_resposta_ia="Tenho o iPhone 15 256GB. Você tem troca?",  # a IA ja falou (spec 056)
+    )
+    await amb.atendimento.salvar(amb.loja_id, amb.lead_id, estado)
     sessao = Sessao(amb, coletor, estado, vistas=len(historico))
     await sessao.falar("não tenho troca, pago no pix")
     ferramentas = [e for e in sessao.eventos if isinstance(e, ExecucaoFerramenta)]

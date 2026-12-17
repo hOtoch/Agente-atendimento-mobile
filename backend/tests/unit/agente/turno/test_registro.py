@@ -7,11 +7,16 @@ from datetime import date, datetime
 
 from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
 from app.application.agente.estado import EstadoAtendimento
-from app.application.agente.turno import ContextoTurno, GanchosTurno, ganchos_padrao
+from app.application.agente.turno import ContextoTurno, GanchosTurno
 from app.application.agente.turno import registro as gancho_registro
 from app.application.config.modelos import PerfilLoja
 from app.application.llm import BlocoTexto
-from tests.unit.application.agente.apoio_processar import chamada, criar_cenario, texto
+from tests.unit.application.agente.apoio_processar import (
+    chamada,
+    criar_cenario,
+    ganchos_padrao_sem_abertura,
+    texto,
+)
 
 _PERFIL = PerfilLoja("nossa loja", "simpático", "", {}, "")
 
@@ -129,7 +134,7 @@ async def test_registro_e_tratamento_chegam_na_mensagem_de_estado() -> None:
             ),
             texto("Salve! Qual iPhone?"),
         ],
-        ganchos=ganchos_padrao(),
+        ganchos=ganchos_padrao_sem_abertura(),
     )
     await c.turno("salve mano, tem iphone 15?")
     msg = _mensagem_de_estado(c.llm)
@@ -149,7 +154,7 @@ async def test_tratamento_o_senhor_mantido_em_varios_turnos() -> None:
         texto("Certo. O senhor prefere seminovo ou novo?"),
         texto("Ótimo. O senhor pretende comprar para quando?"),
     ]
-    c = await criar_cenario(roteiro, ganchos=ganchos_padrao())
+    c = await criar_cenario(roteiro, ganchos=ganchos_padrao_sem_abertura())
     await c.turno("Boa tarde. Gostaria de informações. Prefiro que me trate por senhor. Ricardo.")
     await c.turno("128")
     await c.turno("ok")
@@ -166,9 +171,9 @@ async def test_tratamento_o_senhor_mantido_em_varios_turnos() -> None:
 
 
 async def test_prefixo_identico_entre_registros_diferentes() -> None:
-    giria = await criar_cenario([texto("e ai")], ganchos=ganchos_padrao())
+    giria = await criar_cenario([texto("e ai")], ganchos=ganchos_padrao_sem_abertura())
     await giria.turno("salve mano, qnt ta o 16 😎")
-    formal = await criar_cenario([texto("Boa tarde")], ganchos=ganchos_padrao())
+    formal = await criar_cenario([texto("Boa tarde")], ganchos=ganchos_padrao_sem_abertura())
     await formal.turno("Boa tarde. Gostaria de informações, senhor.")
 
     assert "escreve em gíria" in _mensagem_de_estado(giria.llm)
@@ -373,7 +378,7 @@ async def test_cliente_diz_o_nome_e_o_estado_passa_a_usar_o_dele() -> None:
             RespostaRoteirizada(chamadas=[chamada("c1", "registrar_cliente", {"nome": "Ricardo"})]),
             texto("Prazer, Ricardo! Qual iPhone?"),
         ],
-        ganchos=ganchos_padrao(),
+        ganchos=ganchos_padrao_sem_abertura(),
         nome_contato="Murillo Pinna",
     )
     await c.turno("oi")
@@ -386,7 +391,7 @@ async def test_cliente_diz_o_nome_e_o_estado_passa_a_usar_o_dele() -> None:
 async def test_turno_inteiro_com_perfil_de_loja_nao_tem_ordem_de_nome_na_nota() -> None:
     c = await criar_cenario(
         [texto("Oi! Como posso te chamar?"), texto("Qual iPhone?")],
-        ganchos=ganchos_padrao(),
+        ganchos=ganchos_padrao_sem_abertura(),
         nome_contato="Assistência 24h",
     )
     await c.turno("oi")

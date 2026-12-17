@@ -147,7 +147,6 @@ async def _objetivo_com_nome(saida: _Saida) -> Passo:
         ficha=saida.estado.ficha,
         nome_conhecido=True,
         nome_perguntado=True,
-        primeira_resposta=False,
         ritmo=Ritmo.DIRETO,
         uso_perguntado=False,
         pular=frozenset(),
@@ -199,12 +198,12 @@ async def test_iphone_conhecido_sem_estoque_o_equivalente_vira_o_objetivo() -> N
         "estilo": None,
         "candidatos": (_passo(saida),),
     }
-    com_nome = decidir(SituacaoTurno(nome_conhecido=True, primeira_resposta=False, **base))
+    com_nome = decidir(SituacaoTurno(nome_conhecido=True, **base))
     assert com_nome.passo is Passo.OFERECER_EQUIVALENTE
-    sem_nome = decidir(SituacaoTurno(nome_conhecido=False, primeira_resposta=True, **base))
-    assert sem_nome.passo is Passo.NOME
-    assert sem_nome.adiado is not None
-    assert sem_nome.adiado.passo is Passo.OFERECER_EQUIVALENTE
+    sem_nome = decidir(SituacaoTurno(nome_conhecido=False, **base))
+    # spec 056: o nome e da abertura fixa; sem nome o equivalente continua sendo o objetivo
+    assert sem_nome.passo is Passo.OFERECER_EQUIVALENTE
+    assert sem_nome.adiado is None
 
 
 async def test_registrar_interesse_de_modelo_fora_do_estoque_tambem_oferece_equivalente() -> None:

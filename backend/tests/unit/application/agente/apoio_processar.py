@@ -59,6 +59,7 @@ __all__ = [
     "LLMComBruto",
     "chamada",
     "criar_cenario",
+    "ganchos_padrao_sem_abertura",
     "ganchos_sem_troca_presumida",
     "resultados_json",
     "texto",
@@ -191,14 +192,31 @@ class Cenario:
         return [e.tipo for e in self.eventos.registrados]
 
 
-def ganchos_sem_troca_presumida(*, reescrita: bool = False) -> GanchosTurno:
+def ganchos_padrao_sem_abertura() -> GanchosTurno:
+    """A cadeia padrao inteira (com os verificadores), so sem o gancho `abertura` (spec 056)."""
+    padrao = ganchos_padrao()
+    return replace(
+        padrao,
+        antes=tuple(g for g in padrao.antes if g.__module__.rsplit(".", 1)[-1] != "abertura"),
+    )
+
+
+def ganchos_sem_troca_presumida(*, reescrita: bool = False, abertura: bool = False) -> GanchosTurno:
     """A cadeia padrao e, por padrao, sem os verificadores da reescrita (spec 017): o FakeLLM
     roteirizado nao tem uma 2a versao para dar; quem testa a reescrita passa `reescrita=True`.
+    Spec 056: tambem sem o gancho `abertura` (a 1a resposta sem nome seria o texto fixo, sem
+    LLM, e nenhum roteiro destes testes conta com isso); quem testa a abertura passa
+    `abertura=True`.
     (O nome vem de antes da spec 054, quando a `troca_presumida` cortava a resposta no gancho de
     saida; hoje ela e so um verificador, desligado junto com os outros.)"""
     padrao = ganchos_padrao()
     verificadores = padrao.verificadores if reescrita else ()
-    return replace(padrao, verificadores=verificadores)
+    antes = (
+        padrao.antes
+        if abertura
+        else tuple(g for g in padrao.antes if g.__module__.rsplit(".", 1)[-1] != "abertura")
+    )
+    return replace(padrao, antes=antes, verificadores=verificadores)
 
 
 async def criar_cenario(

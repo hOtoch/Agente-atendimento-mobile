@@ -23,9 +23,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.adapters.outbound.barramento.redis import BarramentoRedis
 from app.adapters.outbound.canal.webchat import topico_webchat
+from app.adapters.outbound.db.atendimento import RepositorioAtendimentoSql
 from app.adapters.outbound.db.models import Lead
 from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
 from app.application.agendamento import ProcessarQuandoQuieto
+from app.application.agente.estado import EstadoAtendimento
 from app.application.llm import BlocoTexto, ChamadaFerramenta, MensagemLLM
 from app.application.onboarding import SessoesSimuladorEmMemoria
 from app.infra.composicao import criar_processador
@@ -117,6 +119,16 @@ def _textos_do_cliente(mensagens: list[MensagemLLM]) -> str:
     )
 
 
+async def _ja_respondeu(factory: async_sessionmaker[AsyncSession]) -> None:
+    """Spec 056: a 1a resposta sem nome e a abertura fixa (sem LLM); este teste mira a rodada
+    unica das tres mensagens, entao o estado ja diz que a IA respondeu antes."""
+    async with factory() as s:
+        lead_id = (await s.execute(select(Lead.id))).scalar_one()
+        await RepositorioAtendimentoSql(s).salvar(
+            LOJA_DEMO_ID, lead_id, EstadoAtendimento(ultima_resposta_ia="Oi! Qual iPhone?")
+        )
+
+
 async def test_tres_mensagens_seguidas_viram_uma_resposta_unica_e_completa(
     ambiente: tuple[httpx.AsyncClient, async_sessionmaker[AsyncSession], AgendadorArq, str],
     redis_pool: ArqRedis,
@@ -161,6 +173,8 @@ async def test_tres_mensagens_seguidas_viram_uma_resposta_unica_e_completa(
             json={"id_cliente": f"m{n}", "tipo": "texto", "texto": texto},
         )
         assert r.status_code == 202
+        if n == 0:
+            await _ja_respondeu(factory)
         await asyncio.sleep(INTERVALO)
 
     try:

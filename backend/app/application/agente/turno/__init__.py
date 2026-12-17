@@ -12,6 +12,7 @@
 | | 8 | `retorno.antes` (#222, spec 054) |
 | | 9 | `repeticao.antes` (spec 010) |
 | | 10 | `ameaca` (spec 024) |
+| | 11 | `abertura` (spec 056; so na 1a resposta da conversa) |
 | depois do texto | 1 | `falha_consulta` (spec 029) |
 | | 2 | `preco_pedido` (PRD 008; rede minima, spec 054) |
 | | 3 | `ameaca` (spec 024; aviso de handoff, spec 054) |
@@ -74,6 +75,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
     """Os ganchos na ordem fixa. `observador` troca o do rastro (a composicao injeta o de SQL)."""
     # import tardio: os modulos importam os tipos deste pacote
     from app.application.agente.turno import (
+        abertura,
         ameaca,
         cor_mais_barata,
         desconto_pedido,
@@ -107,6 +109,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
             retorno.antes,
             repeticao.antes,
             ameaca.antes,
+            abertura.processar,
         ),
         depois=(
             falha_consulta.processar,
