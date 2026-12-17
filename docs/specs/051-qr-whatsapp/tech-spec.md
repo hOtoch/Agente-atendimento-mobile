@@ -121,3 +121,4 @@ Nenhuma. A instância continua `loja-<uuid>` na Evolution; nada é gravado no no
 | Data | Mudança |
 |---|---|
 | 2026-12-16 | Rascunho inicial |
+| 2026-12-16 | Implementada (EQ-378 e EQ-379); PR em revisão |

@@ -283,7 +283,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | EQ-296 | Cadastro do ERP do jeito de cada loja: regras, pendentes e sugestão por IA (servidor e comando) | `task/042-cadastro-erp-por-loja` | 2026-12-15 | ✅ implementado (spec `docs/specs/042-cadastro-erp-por-loja/`, subtarefas EQ-297, EQ-299 a EQ-305; PR em revisão, merge depois da avaliação local; telas e API na spec das telas, mesmo PRD) |
 | EQ-324 | Perfil de atendimento vale na hora, sem teste | `task/045-perfil-sem-teste` | 2026-12-15 | ✅ implementado (spec `docs/specs/045-perfil-sem-teste/`, subtarefas EQ-325 a EQ-327; PR em revisão, merge depois da avaliação local) |
 | EQ-354 | Voz da loja nas perguntas prontas, seminovo só quando escolhido e bateria por cor | `task/050-voz-e-bateria` | 2026-12-16 | ✅ implementado (spec `docs/specs/050-voz-e-bateria/`, subtarefas EQ-355 a EQ-357; PR em revisão, merge depois da avaliação local) |
-| EQ-377 | QR do WhatsApp que aparece, se renova e desvincula | `task/051-qr-whatsapp` | — | 🟡 planejado (spec `docs/specs/051-qr-whatsapp/`, subtarefas EQ-378 e EQ-379) |
+| EQ-377 | QR do WhatsApp que aparece, se renova e desvincula | `task/051-qr-whatsapp` | 2026-12-16 | ✅ implementado (spec `docs/specs/051-qr-whatsapp/`, subtarefas EQ-378 e EQ-379; PR em revisão, merge depois da avaliação local) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -537,6 +537,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-16 | **Logins da equipe da loja com papéis** (spec 046, EQ-331): cada login de loja é **gerente** (tudo, mais a gestão de acessos em Ajustes) ou **vendedor** (só Hoje e Conversas: as dele, as da IA sem vendedor e as aguardando sem vendedor; conversa alheia = 404); o login de hoje vira gerente; "Atendendo como" saiu (quem atende vem do login); o gerente assume com o próprio nome por um vendedor de 0% criado na hora (fora do rodízio); rota de loja nasce só do gerente | Pedido do dono (2026-12-15): logins diferentes por loja com papéis de gerente e vendedor |
 | 2026-12-16 | **Voz da loja nas perguntas prontas** (spec 050, EQ-354): as perguntas da qualificação que o código escreve (capacidade, condição, cor, data, troca, pagamento e uso) ganham versões formal, neutra e descontraída pelo estilo do turno quando a fonte é a loja, com um emoji fixo por pergunta só em "bastante emoji"; sem perfil ou com o rapport seguindo o cliente, o texto de antes. Ritmo consultivo = pergunta do uso feita pelo código, uma vez, antes da capacidade. Pergunta sobre a condição não grava a escolha (`escolheu_condicao`, na dúvida não grava). Bateria do seminovo pedida sai por cor no texto pronto. As frases de exemplo, cumprimentos e despedidas seguem como inspiração | Conversa de teste do dono na Demo Celulares (2026-12-16): quase tudo era texto pronto do código, a pergunta sobre a bateria virou escolha do seminovo e a IA negou a bateria que depois citou |
 | 2026-12-16 | **Conversas do jeito do atendente** (spec 047, EQ-332): a Lista vai pela última mensagem. No topo fica o bloco "Precisa de você", com o selo Nova e o contador de não vistas, guardados no servidor por login (`leads_vistos`, `leads.vendedor_atribuido_em` por gatilho). Assumir e responder contam como visto. O gerente filtra por vendedor. O número aparece no menu e na aba, com som e notificação do navegador (o silêncio fica no navegador). No celular, a conversa abre em tela cheia. |
+| 2026-12-16 | **Admin geral conecta e desvincula o WhatsApp da loja** (spec 051, EQ-377): as rotas do WhatsApp da loja passam a `loja_autorizada_admin_altera`; Desvincular é logout na Evolution (a instância e o webhook ficam); o número só aparece com a conexão aberta; o QR se renova a cada 20 s e pausa em 2 min | O dono conecta o número do cliente na reunião de onboarding; a regra de só leitura (046) escondia o QR dele em produção (caso de 2026-12-16) |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -884,6 +885,10 @@ _Atualizado ao final de cada milestone._
   - Ferramentas: perguntas de `consultar_preco` e `consultar_estoque` pelo tom da loja; etapa `uso` no consultivo; `ver_bateria` só grava a condição se a fala escolhe; `baterias_por_cor` no lugar de `baterias_seminovos`. Regressão: `test_conversa_2026_12_16.py` e o caso `real_2026_12_16_t2` (49 casos de passo).
   - Ficou de fora: frases de exemplo, cumprimentos e despedidas (inspiração); a pergunta de capacidade sem perfil continua escrita pela IA.
   - Riscos: `escolheu_condicao` é heurística (na dúvida repete a pergunta); a etapa `uso` só entra na primeira lista e não volta se o cliente ignorar.
+- **2026-12-16 — EQ-377 QR do WhatsApp (spec 051) implementado.**
+  - Admin geral conecta e desvincula (regressão do caso de 2026-12-16); QR aparece sozinho em "Conectando", renova a cada 20 s e pausa em 2 min com "Gerar novo QR"; número conectado; Desvincular com confirmação; bloco WhatsApp em Ajustes.
+  - Ficou de fora: código de pareamento, apagar a instância, auditoria de quem conectou, webhook `CONNECTION_UPDATE`.
+  - Risco: se a Evolution de produção não gerar QR por outro motivo (versão do WhatsApp Web), é outra tarefa.
 
 ## 13. Retomar em outra máquina
 
