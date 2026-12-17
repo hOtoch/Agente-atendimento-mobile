@@ -429,7 +429,7 @@ def test_etapas_do_aparelho_uma_por_mensagem_na_ordem_nova() -> None:
     assert "capacidade, condição, cor e data da compra, nessa ordem" in prefixo
     assert "uma etapa por mensagem" in prefixo
     assert "opção mais cara" in prefixo
-    assert "meia frase" in prefixo
+    assert "diga qual na resposta" in prefixo
 
 
 def test_troca_depois_do_preco() -> None:
@@ -440,7 +440,9 @@ def test_troca_depois_do_preco() -> None:
     assert "a data" in confirmado and "não a troca" in confirmado
     passo5 = prefixo.split("5. Compromisso, preço e condições")[1].split("6. Fechamento")[0]
     preco = passo5.split("Preço do aparelho:")[1].split("Juros, débito")[0]
-    assert "pergunta da troca" in preco
+    # spec 054: o texto pronto traz so os valores; a troca entra depois do valor, pelo objetivo
+    assert "depois do valor, a troca" in preco
+    assert "pergunta da troca" not in preco
 
 
 def test_bateria_so_depois_da_escolha_do_seminovo() -> None:
