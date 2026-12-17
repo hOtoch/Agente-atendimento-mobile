@@ -10,7 +10,8 @@ Os blocos de configuração são:
 
 | Bloco | O que a loja informa | Para que serve |
 |---|---|---|
-| **Perfil** | Nome de exibição, tom de voz (legado: não é mais perguntado no painel), endereço, horários, WhatsApp de contato, se responde também em áudio, garantia (do novo e do seminovo), se emite nota fiscal (e a observação), entrega por motoboy, nome e papel do atendente, programa de indicação e "outras informações" (texto livre) | A IA se apresenta e informa endereço/horários; o tom entra no prompt, **exceto** quando está vazio/só espaços ou quando a loja tem um perfil de atendimento vigente (a linha `Tom de voz:` sai e o bloco "Voz da loja" a substitui; ver [perfil-atendimento.md](perfil-atendimento.md)) |
+| **Perfil** | Nome de exibição, tom de voz (legado: não é mais perguntado no painel), endereço, horários (desde a spec 053 só leitura aqui: quem muda é o bloco **Horário da loja**), WhatsApp de contato, se responde também em áudio, garantia (do novo e do seminovo), se emite nota fiscal (e a observação), entrega por motoboy, nome e papel do atendente, programa de indicação e "outras informações" (texto livre) | A IA se apresenta e informa endereço/horários; o tom entra no prompt, **exceto** quando está vazio/só espaços ou quando a loja tem um perfil de atendimento vigente (a linha `Tom de voz:` sai e o bloco "Voz da loja" a substitui; ver [perfil-atendimento.md](perfil-atendimento.md)) |
+| **Horário da loja** (spec 053) | Os 7 dias da semana (aberto ou fechado, hora de abrir e de fechar) e uma observação curta ("Feriados: fechado"). Tem painel próprio em Ajustes, não faz mais parte do formulário do perfil | A IA informa o horário certo, sabe se a loja está aberta, valida a retirada e o Desempenho mostra o que ela atendeu com a loja fechada |
 | **Regras de preço** | Máximo de parcelas, se repassa a taxa ao cliente, desconto no Pix, **regra do débito** (preço normal, com a taxa da maquininha ou com X% de desconto), entrada + cartão, teto (em reais ou, desde o M35, em % do preço) e degrau do desconto, "oportunidade única" | O código calcula propostas e libera descontos (a IA nunca inventa valor) |
 | **Pagamento** | Pix, débito e crédito ligados ou não; chave Pix (tipo, chave, favorecido); **moedas aceitas além do real** (dólar, guarani, peso) | A IA só oferece o que a loja aceita, entrega a chave Pix ao fechar e responde "aceita dólar?" sem converter valores |
 | **Taxas** | Taxa da maquininha por parcela (1x a 21x e débito) e por bandeira | Calcula o valor da parcela e do repasse |
@@ -39,11 +40,13 @@ Há ainda o **checklist de onboarding**: uma lista de 8 itens ("Perfil da loja",
 | `backend/app/application/config/entradas.py` | Comandos de entrada (dataclasses frozen, valores primitivos ainda não validados): `EntradaPreco`, `EntradaPagamento`, `EntradaTaxa`, `EntradaLinhaTroca`, `EntradaLinhaEstoque`, `EntradaLinhaMapeamento`, `EntradaVendedor` |
 | `backend/app/application/config/validacao.py` | Funções puras que **validam e montam** os objetos de domínio coletando todos os erros (`validar_perfil`, `montar_config_pagamento`, `montar_config_preco`, `montar_taxas`, `montar_tabela_troca`, `montar_estoque`, `montar_mapeamento`, `validar_vendedores`). Também usadas pela importação de planilhas |
 | `backend/app/application/config/casos_de_uso.py` | `CasosDeUsoConfig`: orquestra "loja existe? → valida → grava" para cada bloco e calcula o checklist |
+| `backend/app/application/horario_loja.py` | Spec 053: `ConfigurarHorarioLoja` (`obter` e `atualizar`), porta `RepositorioHorarioLoja` (`obter`, `salvar`), `HorarioDaLoja` e `EntradaHorarioLoja`; erros de domínio viram `ErrosDeValidacao` (422 por campo) |
+| `backend/app/adapters/inbound/http/{horario_loja,schemas_horario_loja}.py` | Spec 053: router `/lojas/{loja_id}/config/horario-loja` (guarda `loja_autorizada_admin_altera`) e os schemas `DiaHorarioLojaSchema`, `HorarioLojaEntradaSchema`, `HorarioLojaSchema` |
 | `backend/app/application/config/portas.py` | Portas (`Protocol`): `RepositorioLojas` (`criar`, `existe`; a leitura do nome, feita para o chat público, foi removida por falta de uso), `RepositorioConfigLoja`, `RepositorioEstoqueLocal`, `RepositorioMapeamentoSku`, `LeitorVendedores`/`RepositorioVendedores`, `RepositorioConexaoErp`, `IntegracaoEstoque` (+ `SemIntegracaoEstoque`) |
 | `backend/app/application/config/memoria.py` | Implementações em memória das portas para testes unitários, mais `MemoriaIntegracaoEstoque` e uma fábrica de `CasosDeUsoConfig` em memória |
 | `backend/app/adapters/inbound/http/config.py` | Router FastAPI (`/lojas/{loja_id}/config/*` e `/lojas/{loja_id}/onboarding/checklist`), conversões domínio -> schema |
 | `backend/app/adapters/inbound/http/schemas_config.py` | Schemas Pydantic de entrada/saída (tipagem frouxa de propósito; as regras ficam nos casos de uso) |
-| `backend/app/adapters/outbound/db/config.py` | Adaptadores SQL: `RepositorioLojasSql`, `RepositorioConfigLojaSql`, `RepositorioEstoqueLocalSql`, `RepositorioMapeamentoSkuSql`, `RepositorioVendedoresSql` |
+| `backend/app/adapters/outbound/db/config.py` | Adaptadores SQL: `RepositorioLojasSql`, `RepositorioConfigLojaSql`, `RepositorioHorarioLojaSql` (spec 053: só o horário do `perfil_loja`), `RepositorioEstoqueLocalSql`, `RepositorioMapeamentoSkuSql`, `RepositorioVendedoresSql` |
 | `backend/app/infra/composicao.py` (`montar_casos_config`, ~linha 102) | Liga os casos de uso aos repositórios SQL |
 | `backend/app/infra/dependencias.py` (`get_casos_config`) | Injeta `CasosDeUsoConfig` nas rotas |
 
@@ -92,7 +95,9 @@ Todas as rotas vivem em um único `APIRouter(tags=["config"], dependencies=[Depe
 | Método e rota | Handler | Caso de uso | O que faz |
 |---|---|---|---|
 | `GET /lojas/{loja_id}/config/perfil` | `obter_perfil` | `obter_perfil` | Perfil, ou `null` se ainda não preenchido |
-| `PUT /lojas/{loja_id}/config/perfil` | `atualizar_perfil` | `atualizar_perfil` | Valida e grava o perfil |
+| `PUT /lojas/{loja_id}/config/perfil` | `atualizar_perfil` | `atualizar_perfil_sem_horario` | Valida e grava o perfil **preservando** `horarios` e `horario_observacao` já salvos: o `horarios` do corpo é ignorado (spec 053) |
+| `GET /lojas/{loja_id}/config/horario-loja` | `obter_horario_loja` (`horario_loja.py`) | `ConfigurarHorarioLoja.obter` | A grade da loja: `cadastrado`, 7 `dias` (`aberto`, `inicio`, `fim` em `HH:MM`), `observacao` e `texto_antigo`. Ver a seção "Horário da loja em grade" |
+| `PUT /lojas/{loja_id}/config/horario-loja` | `atualizar_horario_loja` (`horario_loja.py`) | `ConfigurarHorarioLoja.atualizar` | Valida os 7 dias e grava `horarios` (canônico) e `horario_observacao`. 200 com o mesmo corpo do `GET`; 422 por campo (`dias[3].fim`, `dias`, `observacao`); 404 loja |
 | `GET /lojas/{loja_id}/config/preco` | `obter_preco` | `obter_preco` | Regras de preço, ou `null` |
 | `PUT /lojas/{loja_id}/config/preco` | `atualizar_preco` | `atualizar_preco` | Valida e grava regras, política de desconto e oportunidade única |
 | `POST /lojas/{loja_id}/config/preco/exemplo` | `exemplo_preco` | `exemplo_preco` | **Não grava nada** (spec 019, M31). Recebe o formulário de preço como está na tela + `preco_exemplo` e devolve o "Como o cliente vai ver" (ver abaixo). 422 com os erros de campo (inclusive `preco_exemplo`) |
@@ -119,6 +124,7 @@ Dinheiro e percentuais trafegam como `Decimal` (JSON: string `"3100.00"`; na ent
 | Schema | Campos |
 |---|---|
 | `PerfilSchema` | `nome_exibicao` (obrigatório), `tom_de_voz`, `endereco`, `horarios` (dict texto->texto), `whatsapp_contato`, `responder_em_audio` (padrão `true`), `garantia` (texto antigo), `entrega_motoboy`, `entrega_observacao`, `nome_atendente`, `papel_atendente`, `comandos_cliente_ativos` (padrão `true`), `programa_indicacao` e, desde o M23, `nota_fiscal` (`true`/`false`/`null`), `nota_fiscal_observacao`, `garantia_novo`, `garantia_seminovo`, `outras_informacoes` (todos opcionais) |
+| `HorarioLojaSchema` (spec 053) | `dias` (7 `DiaHorarioLojaSchema`: `aberto`, `inicio`, `fim`; hora sem segundos), `observacao` (até 200) e, só na saída, `cadastrado` e `texto_antigo`. A entrada é `HorarioLojaEntradaSchema` (os dois primeiros campos) |
 | `PrecoSchema` | `max_parcelas`, `repassa_taxa`, `desconto_pix_tipo` (`nenhum`/`percentual`/`valor`), `desconto_pix_valor`, `aceita_entrada_mais_cartao`, `desconto_teto`, `desconto_teto_pct` (M35, número ou `null`: teto em % do preço; `null` = vale `desconto_teto` em reais), `desconto_degrau`, `oportunidade_ativa`, `oportunidade_dias_minimos`, `oportunidade_valor`, `oportunidade_conta_no_teto` (padrão `false`), `regra_debito` (`normal`/`com_taxa`/`desconto`, padrão `com_taxa`) `desconto_debito_pct` (padrão 0; só com `desconto`) e `sem_juros_ate` (M27, inteiro, padrão 1: crédito sem taxa até N parcelas; 1 = sem parcelamento sem juros) |
 | `PagamentoIn` | `aceita_pix`, `aceita_debito`, `aceita_credito` (padrão `true`), `chave_pix_tipo` (`cpf`, `cnpj`, `email`, `telefone`, `aleatoria`), `chave_pix`, `chave_pix_favorecido`, `moedas` (lista de `dolar`/`guarani`/`peso`; padrão vazia = só real) |
 | `PagamentoSchema` (saída) | tudo de `PagamentoIn` + `aceita_entrada_mais_credito` (**somente leitura**, derivada das regras de preço) |
@@ -173,6 +179,41 @@ sequenceDiagram
     R->>DB: sessao.commit()
     R-->>P: 200 PrecoSchema (o que foi gravado)
 ```
+
+### Horário da loja em grade (spec 053)
+
+**Visão leiga:** o horário da loja deixou de ser um texto que cada dono escrevia do seu jeito e virou uma **agenda de 7 dias**. A loja marca, dia a dia, se abre e em que horas; escreve, se quiser, uma observação ("Feriados: fechado"). Com isso a IA informa o horário certo, a retirada e o retorno da IA respeitam o expediente, e o Desempenho mostra o que a IA atendeu enquanto a loja estava fechada. Quem já tinha um texto legível ("Segunda a sexta: 9h às 19h; Domingo e feriados: Fechado") **foi convertido sozinho** pela migration; quem tinha algo que o sistema não entende vê um aviso e refaz a grade.
+
+**Onde fica salvo:** na mesma tabela do perfil, `perfil_loja`. `horarios` (JSONB) continua `dia -> texto`, mas agora só no formato canônico `{"seg": "09:00-18:00", "sab": "09:00-13:00"}` (dia fechado fica de fora); a coluna nova `horario_observacao` (texto, padrão vazio) guarda a observação. Quem já lia o mapa (`HorarioFuncionamento.de_mapa` em `domain/retirada.py`: retirada, "loja aberta agora", retorno da IA) não mudou. Detalhes do banco em [../database.md](../database.md#38-perfil_loja).
+
+```mermaid
+sequenceDiagram
+    participant UI as Painel (Ajustes ou Onboarding)
+    participant R as http/horario_loja.py
+    participant C as ConfigurarHorarioLoja
+    participant D as domain/horario_loja.GradeLoja
+    participant DB as perfil_loja
+    UI->>R: PUT /config/horario-loja {dias x7, observacao}
+    R->>C: atualizar(loja_id, EntradaHorarioLoja)
+    C->>D: GradeLoja(faixas, observacao) valida
+    alt grade inválida
+        D-->>C: HorarioLojaInvalido(campo, mensagem)
+        C-->>UI: 422 {erros:[{caminho:"dias[3].fim"}]}
+    else válida
+        C->>DB: horarios = para_mapa(), horario_observacao
+        C-->>UI: 200 (mesma grade do GET)
+    end
+    UI->>R: PUT /config/perfil (sem mexer no horario)
+    R->>C: atualizar_perfil_sem_horario preserva horarios e observação
+```
+
+**`GET`:** com grade canônica devolve `cadastrado = true` e os dias salvos. Sem grade (loja nova, sem perfil, ou texto que não é canônico) devolve `cadastrado = false` e uma grade de **exemplo** para a tela editar (segunda a sexta 09:00 às 18:00, sábado 09:00 às 13:00, domingo fechado); se havia um texto livre salvo, ele vai em `texto_antigo` (formatado como `chave: valor; chave: valor`) para a loja refazer.
+
+**`PUT`:** corpo `{"dias": [7 itens], "observacao": ""}`. Dia fechado vai sem horário. Erros (422, uma entrada por campo): `dias` (não são 7 dias ou nenhum aberto), `dias[N].inicio` / `dias[N].fim` ("Informe a hora." quando falta; "deve ser depois do início"), `observacao` (mais de 200 caracteres). Loja inexistente: 404. Se a loja ainda não tem linha em `perfil_loja`, o `PUT` **cria** a linha com o nome da loja como `nome_exibicao` (o perfil completo é preenchido depois). Guarda: `loja_autorizada_admin_altera` (o admin geral pode alterar; a tela só esconde o botão), por isso a rota entra em `ESCRITAS_DO_ADMIN` de `test_rotas_protegidas.py`.
+
+**O `PUT /config/perfil` não mexe mais no horário.** O painel de dados da loja chama `atualizar_perfil_sem_horario`, que relê o perfil salvo e devolve o `horarios` e a `horario_observacao` dele por cima do que veio no corpo. O `atualizar_perfil` original continua gravando tudo (seed e eval dependem disso).
+
+**Conversão do texto antigo:** a migration `0033_horario_loja` chama `converter_texto_livre` ([dominio.md](dominio.md), seção 41) em cada `perfil_loja` com `horarios` não vazio e não canônico; se a conversão entender tudo, grava o canônico e a observação; se não, **não toca** na linha. O `downgrade` só remove a coluna (a conversão não é desfeita: o canônico funciona em todo lugar).
 
 ### Como o agente lê a configuração a cada turno
 
@@ -232,12 +273,17 @@ Como `PerfilSchema`/`PrecoSchema` etc. são tipados frouxamente de propósito, o
 graph LR
     Painel["Frontend<br/>(Configuracoes / Onboarding)"] -->|REST PUT/GET| Router["http/config.py"]
     Router --> Casos["CasosDeUsoConfig"]
+    Painel -->|"REST PUT/GET horario-loja (spec 053)"| RouterH["http/horario_loja.py"]
+    RouterH --> CasosH["ConfigurarHorarioLoja"]
+    CasosH --> DomH["domain/horario_loja<br/>GradeLoja"]
+    CasosH -->|RepositorioHorarioLojaSql| Repos
     Casos --> Val["validacao.py"]
     Val --> Dom["domain/<br/>pagamento, desconto, troca,<br/>chave_pix, estoque, valores"]
     Casos -->|portas| Repos["db/config.py<br/>(Postgres)"]
     Agente["agente (processar_conversa,<br/>ferramentas, proposta)"] -->|obter_* a cada turno| Casos
     Followup["followup.py"] -->|obter_perfil, obter_preco| Casos
     RetornoIA["retorno_ia.py (M21)"] -->|obter_perfil: horarios| Casos
+    Metricas["metricas.py (spec 053)"] -.->|"LeitorHorarioLojaSql: lê a grade"| Repos
     Import["application/importacao"] -->|validacao.montar_*| Val
     Seed["infra/seed.py"] --> Casos
     Scripts["scripts/criar_loja.py"] -->|criar_loja| Casos
@@ -276,6 +322,7 @@ Valores padrão quando a loja nunca salvou nada:
 | `backend/tests/integration/test_pagamento_loja.py` | Pagamento de ponta a ponta (migration 0008) |
 | `backend/tests/integration/test_vendedores_api.py` | Rotas de vendedores |
 | `backend/tests/unit/test_exemplo_preco.py` | `exemplo_preco` do domínio: Pix com desconto, parcela máxima sem repasse, repasse sem taxas (não levanta), repasse com taxas (maior taxa), `sem_juros_ate`, loja sem débito e loja que não parcela; `backend/tests/integration/test_config_api.py` cobre a rota (cálculo sem gravar, padrão 3.000, forma de pagamento da loja, 422 por campo) |
+| `backend/tests/unit/config/test_casos_de_uso.py` (`test_atualizar_perfil_sem_horario_*`), `backend/tests/integration/test_horario_loja_api.py`, `test_migration_0033.py` | Spec 053: o `PUT /config/perfil` preserva o horário (e em loja sem perfil nasce sem horário); rota do horário (salva e relê, loja sem perfil devolve exemplo, texto ilegível fica intacto e vira `texto_antigo`, `PUT` sobre o texto antigo, 422 por campo, observação longa, 404); migration (converte o legível, deixa o ilegível e o canônico, sobe e desce sem perder o perfil) |
 | `backend/tests/unit/test_rotas_protegidas.py` | Varredura: toda rota `/lojas/{loja_id}/...` (inclusive as de config) devolve 401 sem sessão e 403 com sessão de outra loja |
 | `backend/tests/integration/test_isolamento_lojas.py` | Uma loja não enxerga a configuração da outra |
 
@@ -304,6 +351,9 @@ Rodar: `cd backend && uv run pytest tests/unit/config` (rápido) ou `uv run pyte
 - **A opção "mostrar o valor do usado" não é uma linha da grade (spec 028).** Ela vive em `troca_loja` (uma linha por loja) e o `PUT /config/troca` troca só as linhas quando o campo vem vazio: a grade do painel só manda a caixa se o dono mexeu nela, e `CasosDeUsoConfig.atualizar_troca(mostrar_valor_troca=None)` lê o valor gravado e o regrava. **A importação da planilha de troca não lê nem zera a opção** (chama `atualizar_troca` sem o argumento). Lojas existentes nascem desmarcadas (sem linha): só passam a mostrar o valor do usado quando o dono marcar. O GET devolve `mostrar_valor_troca` sempre preenchido, mas o schema aceita `null` na leitura do cliente TS (`bool | null`).
 - **A garantia é obrigatória só no onboarding (spec 029).** A API `PUT /config/perfil` continua aceitando `garantia`, `garantia_novo` e `garantia_seminovo` vazios e o item `perfil` do checklist não a cobra: quem a exige é a aba `loja` do onboarding (`domain/garantia.garantia_cadastrada`: texto geral, ou novo **e** seminovo) e a `validacao_saida` da IA, que lê os três campos do perfil a cada turno. `CasosDeUsoConfig.obter_perfil` virou a fonte também do onboarding (`ChecklistLoja.obter_perfil`).
 - **A grade de taxas pode estar travada pelo ERP (spec 038).** `PUT /config/taxas` devolve 409 `taxas_do_erp` enquanto `conexao_erp.usar_taxas_erp and taxas_do_erp`; `estado_taxas` lê `conexao_erp` por `CasosDeUsoConfig.conexoes_erp`, que é **opcional** (`None` nos casos em memória sem ERP e na maioria dos testes: então a origem é sempre `planilha` e a trava nunca atua). A composição de produção (`montar_casos_config`) sempre o injeta. O checklist `taxas` continua exigindo a Mastercard de 1x a `max_parcelas`, mesmo com a tabela vinda do ERP (ver [estoque-erp.md](estoque-erp.md)).
+- **`GET /config/perfil` ainda devolve `horarios`, mas o `PUT` o ignora (spec 053).** O `PerfilSchema` manteve o campo (o cliente da API e os testes antigos continuam lendo), só que o caso de uso o substitui pelo salvo. Um cliente que dependia de gravar `horarios` pelo perfil agora precisa chamar `PUT /config/horario-loja`. A `horario_observacao` não está no `PerfilSchema`: só a rota nova a expõe.
+- **Texto antigo ilegível fica no banco até a loja refazer a grade (spec 053).** `ConfigurarHorarioLoja.obter` o devolve em `texto_antigo`; enquanto isso a IA e o FAQ falam o texto como foi escrito (`texto_do_horario` não canônico) e retirada, "aberta agora" e o ganho fora do horário o tratam como loja **sem horário cadastrado** quando nenhum dia está no formato `HH:MM-HH:MM` (aberta sempre; Desempenho mostra o convite); com um mapa misto só os dias legíveis valem.
+- **O horário da loja e o horário da IA são coisas diferentes (spec 053).** O da loja é o expediente do lojista (`perfil_loja.horarios`); o da IA (`horario_ia`, [horario-ia.md](horario-ia.md)) é quando a IA fala. A spec manteve os dois separados de propósito: ligar um ao outro ficou fora do escopo.
 
 ## Specs relacionadas
 
@@ -322,3 +372,4 @@ Rodar: `cd backend && uv run pytest tests/unit/config` (rápido) ou `uv run pyte
 - [034-horario-da-ia](../specs/034-horario-da-ia/prd.md) — a rota `/config/horario-ia` mora em [horario-ia.md](horario-ia.md) (não neste módulo), com a mesma tag e a autorização `loja_autorizada_admin_altera`.
 - [038-taxas-erp](../specs/038-taxas-erp/prd.md) — `TaxasSchema` ganha `origem`, `sincronizadas_em` e `avisos`; `CasosDeUsoConfig` ganha `estado_taxas`, `taxas_vem_do_erp`, `conexoes_erp` (opcional) e a exceção `TaxasVemDoErp` (409 `taxas_do_erp` em `PUT /config/taxas`); `EntradaConexaoErp.usar_taxas_erp`. O sincronizador e o restante estão em [estoque-erp.md](estoque-erp.md) ([tech-spec](../specs/038-taxas-erp/tech-spec.md)).
 - [046-logins-papeis](../specs/046-logins-papeis/prd.md) — gancho `ao_desativar_vendedores` em `CasosDeUsoConfig.atualizar_vendedores`: remover um vendedor desativa o login dele; `GET`/`PUT /config/vendedores` seguem só do gerente ([tech-spec](../specs/046-logins-papeis/tech-spec.md)).
+- [053-ganho-fora-do-horario](../specs/053-ganho-fora-do-horario/prd.md) — grade do horário da loja: coluna `perfil_loja.horario_observacao` e conversão do texto antigo (migration 0033), `ConfigurarHorarioLoja` e a rota `/config/horario-loja`, `atualizar_perfil_sem_horario` no `PUT /config/perfil` (seção "Horário da loja em grade") ([tech-spec](../specs/053-ganho-fora-do-horario/tech-spec.md)).

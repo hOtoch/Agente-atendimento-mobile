@@ -111,12 +111,12 @@ class ForaDoHorarioResultado:
 ## Critério de aceite → teste
 | Critério (PRD) | Teste | Tipo |
 |---|---|---|
-| Salvar a grade e reabrir mostra a mesma grade; resumo no bloco | `backend/tests/integration/test_horario_loja_api.py::test_salva_e_le`; `frontend/src/features/configuracoes/horario-loja.test.tsx` | integration / componente |
+| Salvar a grade e reabrir mostra a mesma grade; resumo no bloco | `backend/tests/integration/test_horario_loja_api.py::test_put_grava_a_grade_canonica_e_o_get_devolve`; `frontend/src/features/configuracoes/horario-loja.test.tsx` | integration / componente |
 | Todos fechados ou fecha ≤ abre não salva, erro no campo | `backend/tests/unit/domain/test_horario_loja.py::test_validacoes`; `test_horario_loja_api.py::test_422_por_campo`; `horario-loja.test.tsx` | unit / integration / componente |
 | IA responde sábado 09:00–13:00 e cita a observação | `backend/tests/unit/domain/test_intencoes.py` (FAQ com canônico + observação); `backend/tests/unit/application/agente/test_prompt.py` (linha Horários) | unit |
 | Onboarding usa a grade | `frontend/src/features/onboarding/passo-perfil.test.tsx` | componente |
 | Texto antigo legível é convertido (inclui "Domingo e feriados: Fechado" → observação) | `test_horario_loja.py::test_converter_*`; `backend/tests/integration/test_migration_0033.py` | unit / integration |
-| Texto ilegível fica intacto e o GET devolve `texto_antigo` | `test_migration_0033.py`; `test_horario_loja_api.py::test_texto_antigo`; `horario-loja.test.tsx` | integration / componente |
+| Texto ilegível fica intacto e o GET devolve `texto_antigo` | `test_migration_0033.py`; `test_horario_loja_api.py::test_texto_ilegivel_fica_intacto_e_o_get_mostra_o_texto_antigo`; `horario-loja.test.tsx` | integration / componente |
 | Terça 21h10 e sábado 15h contam, terça 17h59 não (= 2) | `backend/tests/unit/domain/test_fora_do_horario.py`; `backend/tests/integration/test_metricas_sql.py::test_atividade_ia` | unit / integration |
 | 40 fora, 6 acordos, 100 atendidas → 6 (15%) e 40% | `backend/tests/unit/application/test_metricas.py::test_fora_do_horario_taxas` | unit |
 | Espera média 27,5 h (terça 21h → 12 h; sábado 14h → 43 h) e tempo de resposta | `test_fora_do_horario.py::test_espera_*` | unit |

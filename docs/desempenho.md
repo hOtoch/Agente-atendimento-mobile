@@ -41,6 +41,26 @@ Sem mudar o schema:
 configuração reais da loja ficam intactos. Rodar de novo (sem `--remover`) apaga o que o script
 criou e recria, na mesma transação: não duplica e, com o mesmo `--seed`, gera os mesmos dados.
 
+## Ganho fora do horário (a faixa do topo)
+
+O topo da tela Desempenho mostra "**Enquanto sua loja estava fechada**": o que a IA atendeu fora do expediente da loja. É o número que o dono entende de primeira: "a IA trabalhou por mim de noite e no fim de semana". Aparece no bloco `fora_do_horario` de `GET /lojas/{id}/metricas` (`MetricasAgente`, [apps/painel-api.md](apps/painel-api.md#ganho-fora-do-horário-spec-053)); a conta é do domínio (`backend/app/domain/fora_do_horario.py`).
+
+**De onde vem o "fora do horário".** Da grade de 7 dias que a loja cadastra em Ajustes > Horário da loja (`perfil_loja.horarios`). Sem grade, o bloco vem `null` e a tela mostra um convite para cadastrar. A grade **de hoje** vale para todo o período (não há histórico de horários), os instantes são lidos no fuso de Brasília (UTC−3 fixo) e feriados não entram. Abrir às 9h conta como aberto; fechar às 18h já é fora.
+
+| Indicador (`fora_do_horario.*`) | Como é calculado |
+|---|---|
+| `conversas` | Conversas com **ao menos uma resposta da IA** (`mensagens` com `autor = 'ia'` e `direcao = 'saida'`) enviada com a loja fechada. Várias respostas na mesma conversa contam uma vez |
+| `acordos` | Dessas conversas, os **leads distintos** com acordo fechado no período (os mesmos critérios dos KPIs de acordo) |
+| `taxa_conversao` | `acordos / conversas` (0 a 1); `null` sem conversas |
+| `fatia` | `conversas / conversas ativas` do período (0 a 1) |
+| `espera_media_ms` | Média por conversa do tempo **da primeira resposta fora do horário até a próxima abertura** (o quanto o cliente teria esperado sem a IA) |
+| `tempo_resposta_media_ms` | Média por conversa do tempo **da última mensagem do cliente até a primeira resposta da IA fora do horário** (conversa sem mensagem do cliente antes não entra) |
+| `prontos_vendedor` | Leads distintos dessas conversas que a IA **passou ao vendedor** (evento `dono_mudou` com motivo) em instante fora do horário |
+
+Cada um traz `valor`, `anterior` (o mesmo cálculo no período anterior, com a grade de hoje) e `variacao_pct`, como os demais indicadores. Exemplo da spec: 40 conversas fora do horário, 6 com acordo, 100 ativas no total = 6 vendas (15%) e 40% das conversas.
+
+**Para a demonstração:** o script de dados de demonstração não mudou. A loja demo nasce com horário canônico (seg a sex 9h–18h e sáb 9h–14h no seed, domingo sem faixa) e o script gera picos de mensagens à noite, então a faixa deve aparecer com números plausíveis (confira na avaliação local); em outra loja é preciso cadastrar o horário antes. Rode `popular_metricas_demo.py` com `--dias 60` para ver também as setas de comparação.
+
 ## Segurança
 
 - `--loja` é obrigatório.
