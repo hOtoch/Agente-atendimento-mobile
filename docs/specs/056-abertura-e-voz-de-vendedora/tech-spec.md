@@ -154,6 +154,17 @@ Nenhuma. `valores_ditos` mora no JSON do estado do atendimento (como `ultima_res
 - **Sem artigo antes do nome da atendente** ("Meu nome é Bia", não "Sou a Bia"): o código não adivinha gênero a partir do nome. O papel ("consultora de vendas") é o que a loja cadastrou.
 - **Lista de expressões curta** para não acusar falso positivo; ela cresce com os casos que o dono achar.
 
+## Desvios aceitos na execução
+- **Emoji da abertura:** 👋 (`EMOJI_DE_CUMPRIMENTO`), só com perfil de atendimento que usa emoji ("poucos" ou "bastante"); sem perfil (padrão da Power) sai sem.
+- **Sem atendente:** o papel é ignorado e sai "Aqui é da equipe da <loja>." (usar o papel sem nome pediria gênero).
+- **`separar_abertura` removida** (sem chamador); `e_pergunta_de_cumprimento` ficou.
+- **`ModoResposta` ficou só com `NORMAL`** (o campo `Objetivo.modo` continua, o rastro grava "normal"); saíram `_fato_do_adiado` e `SituacaoTurno.primeira_resposta`.
+- **Com nome, a abertura também vai para `ultima_resposta_ia`**; no descarte da resposta do LLM o turno mantém a abertura e repõe `valores_ditos`.
+- **`_rodar_antes`:** um gancho depois de um handoff forçado que traga `resposta_direta` ou `mensagem_antes` é ignorado por inteiro.
+- **`prompt.py` (EQ-433, fora da posse):** a mensagem de estado deixou de mandar "explicar que faltam informações", origem direta do caso.
+- **Rótulo da checagem:** o painel mostra o nome cru das checagens; nada mudou no painel nem em `casos_de_uso.py`.
+- **Eval:** `evals/passo/executor.py` semeia `ultima_resposta_ia` com a última fala da IA do histórico (EQ-435). `roteiro_16_pos_venda_t1` não é parada de gancho (quem detecta é a IA): ganhou nome como os outros; só `roteiro_10_pedido_humano_t1` ficou sem nome. `abertura_sem_nome_t1` confere a abertura pela ausência de LLM e de ferramentas (o formato do caso não tem checagem positiva de texto).
+
 ## Fora do escopo técnico
 - Renomear chaves JSON das ferramentas.
 - Juiz por LLM na Qualidade da IA.
@@ -163,3 +174,4 @@ Nenhuma. `valores_ditos` mora no JSON do estado do atendimento (como `ultima_res
 | Data | Mudança |
 |---|---|
 | 2026-12-17 | Rascunho inicial |
+| 2026-12-17 | Implementada (EQ-431 a EQ-436); desvios aceitos registrados |
