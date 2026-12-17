@@ -9,25 +9,31 @@
 | | 5 | `pedidos_preco` (#105) |
 | | 6 | `perguntas.antes` (#107) |
 | | 7 | `desconto_pedido` (spec 028) |
-| | 8 | `repeticao.antes` (spec 010) |
-| | 9 | `ameaca` (spec 024) |
+| | 8 | `retorno.antes` (#222, spec 054) |
+| | 9 | `repeticao.antes` (spec 010) |
+| | 10 | `ameaca` (spec 024) |
 | depois do texto | 1 | `falha_consulta` (spec 029) |
-| | 2 | `preco_pedido` (PRD 008) |
-| | 3 | `ameaca` (spec 024) |
-| | 4 | `cor_mais_barata` (spec 023) |
-| | 5 | `troca_presumida` (caso real 2026-12-02) |
-| | 6 | `repeticao.depois` (spec 010) |
-| | 7 | `retorno` (#222) |
-| | 8 | `validacao_saida` (#102) |
+| | 2 | `preco_pedido` (PRD 008; rede minima, spec 054) |
+| | 3 | `ameaca` (spec 024; aviso de handoff, spec 054) |
+| | 4 | `cor_mais_barata` (spec 023; rede minima, spec 054) |
+| | 5 | `repeticao.depois` (spec 010; so grava `ultima_resposta_ia`) |
+| | 6 | `validacao_saida` (#102) |
 | fim da rodada (garantia) | - | `invariante` (#98) |
 | fim da rodada (observador) | - | `rastro` (#108) |
 
 Spec 017 (T3): antes dos ganchos `depois`, o laco roda os `verificadores` (`preco_pedido.falta`,
-`ameaca.falta`, `desconto_pedido.falta`, `cor_mais_barata.falta`, `objetivo.falta` (spec 052),
-`uma_pergunta.falta` (spec 037)); se o texto da IA falhar, ela reescreve uma vez, e so entao os
-ganchos colam a frase pronta (fallback). Spec 052: a pergunta nunca e colada nem cortada (a
-colagem do `pergunta_final` e o corte da 2a pergunta sairam); se a reescrita nao resolver, a
-resposta sai como a IA escreveu e o turno grava o evento `objetivo_nao_cumprido`.
+`ameaca.falta`, `desconto_pedido.falta`, `cor_mais_barata.falta`, `troca_presumida.falta`,
+`repeticao.falta`, `retorno.falta` (spec 054), `objetivo.falta` (spec 052), `uma_pergunta.falta`
+(spec 037)); se o texto da IA falhar, ela reescreve uma vez. Spec 052: a pergunta nunca e colada
+nem cortada; se a reescrita nao resolver, a resposta sai como a IA escreveu e o turno grava o
+evento `objetivo_nao_cumprido`.
+
+Spec 054: nenhum gancho `depois` corta ou cola texto da IA. Excecoes: a rede minima dos valores
+(`preco_pedido`, `cor_mais_barata`: so acrescentam a frase do valor, antes da pergunta), a
+`validacao_saida`, a `falha_consulta` e o aviso fixo de handoff da `ameaca`. Troca presumida,
+repeticao e retorno viram conferencia: o verificador pede a reescrita e, se ela nao resolver (ou
+nao houver volta), a resposta sai como esta e o turno grava `conferencia_nao_cumprida`. A
+`frase_retorno` e um fato (`retorno.antes`) consumido na entrega da resposta, nao no gancho.
 
 Spec 017: elogio da escolha, apresentacao, lista de opcoes e linha do FAQ sairam do codigo (os
 ganchos `aprovacao`, `apresentacao` e `perguntas.depois`): estilo e da IA, pelo prompt.
@@ -98,6 +104,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
             pedidos_preco.processar,
             perguntas.antes,
             desconto_pedido.antes,
+            retorno.antes,
             repeticao.antes,
             ameaca.antes,
         ),
@@ -106,9 +113,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
             preco_pedido.processar,
             ameaca.processar,
             cor_mais_barata.processar,
-            troca_presumida.processar,
             repeticao.depois,
-            retorno.processar,
             validacao_saida.processar,
         ),
         garantia=invariante.garantir,
@@ -118,6 +123,9 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
             ameaca.falta,
             desconto_pedido.falta,
             cor_mais_barata.falta,
+            troca_presumida.falta,
+            repeticao.falta,
+            retorno.falta,
             objetivo.falta,
             uma_pergunta.falta,
         ),

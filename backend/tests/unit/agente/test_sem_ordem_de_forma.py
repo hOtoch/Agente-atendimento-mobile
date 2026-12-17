@@ -132,6 +132,11 @@ def _estados_dos_ganchos() -> list[EstadoAtendimento]:
         replace(base, nome_cliente="Ricardo"),
         replace(base, preco_mostrado=mostrado),
         replace(base, ia_retornou=True),
+        replace(
+            base,
+            ia_retornou=True,
+            frase_retorno="O vendedor te responde amanhã às 9h; enquanto isso eu sigo com você.",
+        ),
         replace(com_aparelho, preco_mostrado=mostrado),
         com_aparelho,
     ]

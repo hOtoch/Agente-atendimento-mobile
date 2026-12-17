@@ -1,5 +1,9 @@
 """Turno inteiro da troca (spec 015): o valor sai uma vez, no fim da avaliacao, e nunca se repete.
 
+Spec 054: o codigo nao corta mais a frase repetida. Quem garante que o valor nao se repete e a
+conferencia (`repeticao.falta`): a IA reescreve uma vez; se repetir de novo, sai como escreveu e o
+turno grava `conferencia_nao_cumprida`.
+
 Caso real de 2026-12-07 (simulador, loja demo): cliente quer o iPhone 16 Pro Max 256GB e da um
 iPhone 11 256GB na troca. Da capacidade a carcaca, 5 respostas seguidas repetiram "Pela tabela,
 seu iPhone 11 256GB vale ate R$ 1.050,00 [...] Com a troca, o iPhone 16 Pro Max fica a partir de
@@ -9,16 +13,25 @@ resposta. Aqui, ferramentas reais, FakeLLM e os ganchos padrao; o estoque tem o 
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 
 from app.adapters.outbound.llm.fake import RespostaRoteirizada
 from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.turno import repeticao
 from app.application.config.entradas import EntradaLinhaTroca
 from app.domain.ficha import Ficha
 from app.domain.valores import Capacidade, ModeloAparelho
 
 from .apoio_ferramentas import mostrar_valor_da_troca
-from .apoio_processar import Cenario, chamada, criar_cenario, resultados_json, texto
+from .apoio_processar import (
+    Cenario,
+    chamada,
+    criar_cenario,
+    ganchos_sem_troca_presumida,
+    resultados_json,
+    texto,
+)
 
 VALOR_TROCA = "R$ 1.050,00"
 PRECO_COM_TROCA = "R$ 3.780,00"  # iPhone 16 128GB (R$ 4.830,00) menos a troca
@@ -29,7 +42,15 @@ def _usado(**campos: object) -> RespostaRoteirizada:
     return RespostaRoteirizada(chamadas=[chamada("u", "registrar_usado", {**USADO, **campos})])
 
 
-async def _cenario() -> Cenario:
+REESCRITA_SEM_O_VALOR = (
+    "Fechou, janeiro como referência. Com a troca, o iPhone 16 128GB fica R$ 3.780,00 no Pix. "
+    "Como você prefere pagar?"
+)
+
+
+async def _cenario(*, conferencia: bool = False, reescrita: str | None = None) -> Cenario:
+    """`conferencia`: so o verificador `repeticao.falta` ligado (os outros nao entram na conta do
+    roteiro); `reescrita`: a 2a versao da IA no turno 7."""
     roteiro = [
         # 1. "Um iphone 11" (so o modelo)
         RespostaRoteirizada(
@@ -56,7 +77,10 @@ async def _cenario() -> Cenario:
             "128GB fica R$ 3.780,00 no Pix. Como você prefere pagar?"
         ),
     ]
-    c = await criar_cenario(roteiro)
+    if reescrita is not None:
+        roteiro.append(texto(reescrita))
+    ganchos = replace(ganchos_sem_troca_presumida(), verificadores=(repeticao.falta,))
+    c = await criar_cenario(roteiro, ganchos=ganchos if conferencia else None)
     await mostrar_valor_da_troca(c.amb)  # opcao da loja ligada (spec 028): o valor do usado sai
     await c.amb.casos.atualizar_troca(
         c.loja_id,
@@ -89,10 +113,16 @@ async def _cenario() -> Cenario:
     return c
 
 
-async def test_valor_da_troca_so_na_resposta_da_bateria_e_nunca_repetido() -> None:
-    c = await _cenario()
+async def _falas(c: Cenario) -> None:
     for fala in ("Um iphone 11", "256gb", "Nao", "Nao", "Nao", "92%", "Mes que vem"):
         await c.turno(fala)
+
+
+async def test_valor_da_troca_so_na_resposta_da_bateria_e_a_repeticao_pede_reescrita() -> None:
+    """Caso real de 2026-12-07: a IA repetiu o valor da troca e o aviso na resposta da data. Agora a
+    conferencia pede a reescrita (nada e cortado pelo codigo); a 2a versao, sem o valor, sai."""
+    c = await _cenario(conferencia=True, reescrita=REESCRITA_SEM_O_VALOR)
+    await _falas(c)
 
     respostas = c.canal.textos
     assert len(respostas) == 7
@@ -105,15 +135,32 @@ async def test_valor_da_troca_so_na_resposta_da_bateria_e_nunca_repetido() -> No
     assert VALOR_TROCA in final and PRECO_COM_TROCA not in final
     assert "pré-análise" in final
     assert final.rstrip().endswith("?") and final.count("?") == 1
-    # a resposta seguinte (data) nao repete o valor nem o aviso, mesmo que a LLM os repita; o preco
-    # com a troca e informacao nova (so sai depois da data) e fica
-    seguinte = respostas[6]
-    assert VALOR_TROCA not in seguinte and PRECO_COM_TROCA in seguinte
-    assert "pré-análise" not in seguinte and "em mãos" not in seguinte
-    assert seguinte == (
-        "Fechou, janeiro como referência. Com a troca, o iPhone 16 128GB fica R$ 3.780,00 no Pix. "
-        "Como você prefere pagar?"
+    # a resposta da data repetiu o valor e o aviso: reescrita pedida, a 2a versao sai como a IA a
+    # escreveu (o preco com a troca e informacao nova e fica)
+    assert respostas[6] == REESCRITA_SEM_O_VALOR
+    assert ("reescrita_pedida", {"faltas": ["repeticao"]}) in [
+        (e.tipo, e.payload) for e in c.eventos.registrados
+    ]
+    assert "conferencia_nao_cumprida" not in c.tipos_de_evento()
+
+
+async def test_valor_repetido_depois_da_reescrita_sai_inteiro_e_o_evento_conta() -> None:
+    """Spec 054: a reescrita tambem repetiu o valor. O codigo nao corta: sai o texto da IA e o
+    turno grava `conferencia_nao_cumprida`."""
+    repetida = (
+        "Fechou, janeiro. Pela tabela, seu iPhone 11 256GB vale R$ 1.050,00, como pré-análise, e a "
+        "loja confirma com o aparelho em mãos. Com a troca, o iPhone 16 128GB fica R$ 3.780,00 no "
+        "Pix. Como você prefere pagar?"
     )
+    c = await _cenario(conferencia=True, reescrita=repetida)
+    await _falas(c)
+
+    assert VALOR_TROCA in c.canal.textos[6] and "pré-análise" in c.canal.textos[6]
+    assert c.canal.textos[6].startswith("Fechou, janeiro. Pela tabela")
+    assert c.tipos_de_evento().count("reescrita_pedida") == 1
+    eventos = [(e.tipo, e.payload) for e in c.eventos.registrados]
+    assert ("conferencia_nao_cumprida", {"faltas": ["repeticao"]}) in eventos
+    assert "saida_corrigida" not in c.tipos_de_evento()
 
 
 async def test_estimativa_marcada_como_dita_so_no_fim_e_ferramenta_para_de_colar() -> None:

@@ -9,8 +9,10 @@ texto que o codigo cola na resposta:
 - `falta` (verificador): confere se a resposta cumpriu. Cumpre se traz o horario da loja que esta na
   frase (ex.: "9h", "9h30", "9:00", "9 horas") OU uma mencao de que a IA segue o atendimento
   (sigo, continuo, seguimos, assumi, voltei, "por aqui"). Se nao, devolve a nota de reescrita;
-- `processar` (gancho de saida): nao cola nada. So consome a `frase_retorno` do estado, para ela nao
-  repetir no turno seguinte. O consumo passa para a entrega do texto na T6 (EQ-414).
+- nao ha gancho de saida: a `frase_retorno` so e consumida quando a resposta e entregue (depois da
+  checagem de descarte, em `ProcessarConversa._entregar`), para ela nao repetir no turno seguinte
+  e ficar para a proxima rodada se a resposta for descartada. Sem `processar` aqui desde a T6
+  (EQ-414).
 """
 
 from __future__ import annotations
@@ -18,11 +20,10 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Sequence
-from dataclasses import replace
 from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento
-from app.application.agente.turno.tipos import ContextoTurno, ResultadoEntrada, SaidaProcessada
+from app.application.agente.turno.tipos import ContextoTurno, ResultadoEntrada
 
 _HORARIO = re.compile(r"\b(\d{1,2})h(\d{2})?\b")
 _MENCAO = re.compile(
@@ -76,14 +77,3 @@ async def falta(
         "o atendimento voltou para você porque o vendedor não respondeu, e a resposta não diz isso "
         f"ao cliente. Diga com as suas palavras: {frase}"
     )
-
-
-async def processar(
-    ctx: ContextoTurno,
-    estado: EstadoAtendimento,
-    texto: str,
-    resultados: Sequence[dict[str, Any]],
-) -> SaidaProcessada:
-    if not estado.frase_retorno:
-        return SaidaProcessada(texto=texto)
-    return SaidaProcessada(texto=texto, estado=replace(estado, frase_retorno=None))

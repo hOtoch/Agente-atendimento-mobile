@@ -130,6 +130,12 @@ _ERRO_FERRAMENTA = (
 )
 _TRACEBACK_MAX = 1500
 _FERRAMENTAS_DA_FICHA = ("calcular_proposta", "liberar_desconto")
+EVENTO_CONFERENCIA_NAO_CUMPRIDA = "conferencia_nao_cumprida"
+"""Spec 054: o texto que sai ainda falha um verificador (a reescrita nao resolveu ou nao coube)."""
+_COM_EVENTO_PROPRIO = frozenset({"objetivo", "uma_pergunta"})
+"""Verificadores cuja falta ja vira `objetivo_nao_cumprido` (spec 052)."""
+_REPARADAS_PELO_CODIGO = frozenset({"preco_pedido", "cor_mais_barata", "ameaca"})
+"""Faltas que o gancho de saida repara (rede minima dos valores; aviso de handoff da ameaca)."""
 _PERFIL_PADRAO = PerfilLoja("nossa loja", "simpático e objetivo", "", {}, "")
 _PROVISORIOS = {
     TipoMensagem.AUDIO: "[cliente enviou um áudio]",
@@ -847,12 +853,12 @@ class _Turno:
         await self._registrar_correcoes(correcoes)
         await self._entregar(rascunho, mensagem, None, ate)
 
-    async def _pedir_reescrita(self, texto: str) -> str | None:
-        """Roda os verificadores sobre o texto final da IA. Se algum falhou, grava
-        `reescrita_pedida` e devolve a nota ([Sistema]) para a IA reescrever; None = esta certo.
-        Falha de verificador so vira log. Mensagem pronta de ferramenta nunca se reescreve."""
+    async def _conferir(self, texto: str) -> tuple[list[str], list[str]]:
+        """Roda os verificadores sobre o texto final da IA: as notas do que faltou e o id (nome do
+        modulo) de quem falhou, na ordem da cadeia. Falha de verificador so vira log. Mensagem
+        pronta de ferramenta nunca se confere."""
         if e_mensagem_pronta(texto, self._ferramentas):
-            return None
+            return [], []
         notas: list[str] = []
         faltas: list[str] = []
         for verificador in self._c._ganchos.verificadores:
@@ -866,6 +872,12 @@ class _Turno:
             if nota:
                 notas.append(nota)
                 faltas.append(getattr(verificador, "__module__", "").rsplit(".", 1)[-1])
+        return notas, faltas
+
+    async def _pedir_reescrita(self, texto: str) -> str | None:
+        """Confere o texto final da IA. Se algum verificador falhou, grava `reescrita_pedida` e
+        devolve a nota ([Sistema]) para a IA reescrever; None = esta certo."""
+        notas, faltas = await self._conferir(texto)
         if not notas:
             return None
         await self._evento("reescrita_pedida", {"faltas": faltas})
@@ -876,16 +888,31 @@ class _Turno:
             "Não mencione esta nota."
         )
 
+    @staticmethod
+    def _faltas_que_saem(faltas: list[str], *, reparado: bool) -> list[str]:
+        """Dos verificadores que falharam no texto da IA, os que o texto entregue ainda falha
+        (spec 054). Fica de fora quem tem o proprio evento (`objetivo`, `uma_pergunta`:
+        `objetivo_nao_cumprido`) e, se o codigo mexeu no texto, quem ele reparou (rede minima dos
+        valores e aviso de handoff: o texto que sai nao e o que falhou)."""
+        return [
+            f
+            for f in faltas
+            if f not in _COM_EVENTO_PROPRIO and not (reparado and f in _REPARADAS_PELO_CODIGO)
+        ]
+
     async def _entregar(
         self, final: str, mensagem: MensagemLLM, pronta: str | None, ate: CursorEntrada
     ) -> None:
         """Os ganchos de saida sobre o texto final e o envio (ou o descarte, se o cliente
         escreveu de novo)."""
+        # a conferencia (spec 054) roda sobre o texto da IA ANTES dos ganchos: a `repeticao.depois`
+        # grava a resposta como a ultima enviada e `retorno.falta` le a frase do estado
+        faltas = [] if pronta else (await self._conferir(final))[1]
         tratado = await self._processar_saida(final)
         if await self._descartar_se_chegou_mensagem(ate, tratado):
-            # o texto nao saiu: a frase de retorno da IA (consumida pelo gancho `retorno`)
-            # fica para a proxima rodada, e o que os ganchos de saida marcaram como dito
-            # (`ultima_resposta_ia`, `estimativa_troca_dita`; spec 015) volta ao de antes
+            # o texto nao saiu: o que os ganchos de saida marcaram como dito
+            # (`ultima_resposta_ia`, `estimativa_troca_dita`; spec 015) volta ao de antes, e a
+            # frase de retorno da IA (so consumida na entrega) fica para a proxima rodada
             antes = self._estado_antes
             if antes is not None:
                 restaurado = replace(
@@ -903,6 +930,12 @@ class _Turno:
                     await self._aplicar_estado(restaurado)
             await self._registrar_uso()
             return
+        faltas = self._faltas_que_saem(faltas, reparado=tratado != final)
+        if faltas:
+            await self._evento(EVENTO_CONFERENCIA_NAO_CUMPRIDA, {"faltas": faltas})
+        if self._estado.frase_retorno:
+            # a resposta vai sair: a frase de retorno cumpriu o papel (spec 054)
+            await self._aplicar_estado(replace(self._estado, frase_retorno=None))
         # mensagem pronta (fechamento do acordo) ou texto ajustado pelos ganchos de
         # saida: o que o cliente ve e o que fica na transcricao
         registro = (

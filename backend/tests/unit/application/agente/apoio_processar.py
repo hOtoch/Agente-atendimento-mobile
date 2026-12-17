@@ -23,11 +23,7 @@ from app.application.agente.processar_conversa import (
 from app.application.agente.regras_equipe import LeitorRegrasEquipe
 from app.application.agente.repositorio import RepositorioAtendimentoEmMemoria
 from app.application.agente.transcricao import RepositorioTranscricaoEmMemoria
-from app.application.agente.turno import (
-    GanchosTurno,
-    ganchos_padrao,
-    troca_presumida,
-)
+from app.application.agente.turno import GanchosTurno, ganchos_padrao
 from app.application.audio_entrada import TranscreverAudio
 from app.application.audio_saida import ResponderEmAudio
 from app.application.canal import Canal, CanalPort, MensagemSaida, TipoMensagem
@@ -196,14 +192,13 @@ class Cenario:
 
 
 def ganchos_sem_troca_presumida(*, reescrita: bool = False) -> GanchosTurno:
-    """A cadeia padrao sem a `troca_presumida` e, por padrao, sem os verificadores da reescrita
-    (spec 017): o FakeLLM roteirizado nao tem uma 2a versao para dar; quem testa a reescrita
-    passa `reescrita=True`."""
+    """A cadeia padrao e, por padrao, sem os verificadores da reescrita (spec 017): o FakeLLM
+    roteirizado nao tem uma 2a versao para dar; quem testa a reescrita passa `reescrita=True`.
+    (O nome vem de antes da spec 054, quando a `troca_presumida` cortava a resposta no gancho de
+    saida; hoje ela e so um verificador, desligado junto com os outros.)"""
     padrao = ganchos_padrao()
-    fora = (troca_presumida.processar,)
-    depois = tuple(g for g in padrao.depois if g not in fora)
     verificadores = padrao.verificadores if reescrita else ()
-    return replace(padrao, depois=depois, verificadores=verificadores)
+    return replace(padrao, verificadores=verificadores)
 
 
 async def criar_cenario(
@@ -228,9 +223,8 @@ async def criar_cenario(
     turno_timeout_s: float | None = None,
     regras: LeitorRegrasEquipe | None = None,
 ) -> Cenario:
-    """`ganchos` None: a cadeia padrao SEM a `troca_presumida` (mudaria o texto das respostas
-    roteirizadas de todo teste do orquestrador; ela tem os seus testes) e sem os verificadores da
-    reescrita (consumiriam respostas do roteiro; ver `ganchos_sem_troca_presumida`)."""
+    """`ganchos` None: a cadeia padrao sem os verificadores da reescrita (consumiriam respostas do
+    roteiro; ver `ganchos_sem_troca_presumida`)."""
     amb = await criar_ambiente()
     conversas = ConversasEmMemoria()
     conversa_id = conversas.criar_conversa(
