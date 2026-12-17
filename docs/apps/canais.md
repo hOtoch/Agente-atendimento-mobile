@@ -26,18 +26,18 @@ Analogia: o módulo é o balcão de uma portaria. Ele confere crachá (token/ass
 | Guardar/servir mídia (imagem/áudio) em disco | `application/midia.py`, `adapters/outbound/midia/disco.py`, `adapters/inbound/http/midias.py` |
 | Transcrever áudio de entrada (STT) e sintetizar áudio de saída (TTS) | `application/audio_{entrada,saida}.py`, `adapters/outbound/audio/` |
 | Normalizar webhook do Instagram e validar assinatura da Meta (funções puras, **sem rota**) | `adapters/inbound/instagram/` |
-| Onboarding do WhatsApp da loja (QR code) | `adapters/inbound/http/whatsapp.py` (`router_loja`), `application/whatsapp.py` (`ConectarWhatsApp`) |
+| Onboarding do WhatsApp da loja (QR code), número conectado e desvincular | `adapters/inbound/http/whatsapp.py` (`router_loja`), `application/whatsapp.py` (`ConectarWhatsApp`, `SituacaoWhatsApp`, `DesvincularWhatsApp`) |
 
 ## Arquivos (arquivo → papel)
 
 | Arquivo | Papel |
 |---|---|
 | `backend/app/application/canal.py` | Tipos centrais: `Canal` (`webchat`/`whatsapp`/`instagram`), `TipoMensagem` (`texto`/`audio`/`imagem`), `MensagemEntrada`, `MensagemSaida`; portas `CanalPort`, `CanalComDigitando` (opcional, M27), `BarramentoMensagens`, `RepositorioConversas`, `EntradaPendente` (spec 031); caso de uso `ReceberMensagem` (reagenda a mensagem repetida que ainda não foi atendida) |
-| `backend/app/application/whatsapp.py` | Portas do WhatsApp (`WhatsAppGateway`, `RegistroEnviadas`, `PausarIA`, `RepositorioMensagensDoCelular`, `NomesDeContatos`); `EventoMensagemWhatsApp`; `NaoSuportada` (vídeo, localização, contato, figurinha, reação; spec 031) e as portas `LeituraDaConversa`/`AvisarVendedor`; `ProcessarMensagemWhatsApp` (com `_nao_suportada`); `ConectarWhatsApp`; helpers `nome_instancia`/`loja_da_instancia`/`id_externo_whatsapp` |
+| `backend/app/application/whatsapp.py` | Portas do WhatsApp (`WhatsAppGateway`, `RegistroEnviadas`, `PausarIA`, `RepositorioMensagensDoCelular`, `NomesDeContatos`); `EventoMensagemWhatsApp`; `NaoSuportada` (vídeo, localização, contato, figurinha, reação; spec 031) e as portas `LeituraDaConversa`/`AvisarVendedor`; `ProcessarMensagemWhatsApp` (com `_nao_suportada`); `ConectarWhatsApp`; `SituacaoConexao` (`status` + `numero`), `SituacaoWhatsApp` e `DesvincularWhatsApp` (spec 051); helpers `nome_instancia`/`loja_da_instancia`/`id_externo_whatsapp` |
 | `backend/app/application/midia.py` | Porta `ArmazenamentoMidia`; `ReceberMidia` (valida tipo e tamanho); erros `TipoMidiaNaoSuportado`, `MidiaGrandeDemais`, `MidiaNaoEncontrada` |
 | `backend/app/application/audio_entrada.py` | Porta `STTPort`; `TranscreverAudio` (lê a mídia do armazenamento e transcreve); `FalhaTranscricao` |
 | `backend/app/application/audio_saida.py` | Porta `TTSPort`; regra `deve_responder_em_audio`; `texto_para_fala` (limpeza e limite de 1200 caracteres); `ResponderEmAudio` |
-| `backend/app/adapters/inbound/http/whatsapp.py` | `POST /webhooks/evolution` (token) e, na sessão da loja, `GET .../whatsapp/status` e `POST .../whatsapp/conectar` |
+| `backend/app/adapters/inbound/http/whatsapp.py` | `POST /webhooks/evolution` (token) e, na sessão da loja (gerente **ou admin geral**, spec 051), `GET .../whatsapp/status`, `POST .../whatsapp/conectar` e `POST .../whatsapp/desvincular` |
 | `backend/app/adapters/inbound/http/webchat.py` | Rotas do chat web do Simulador sob `/lojas/{loja_id}/simulador` (mídia, mensagem, stream SSE), todas com `loja_autorizada`; recusa (404) sessão não registrada no Redis (`_exigir_sessao`). O arquivo manteve o nome `webchat.py`, o router tem tag `simulador` |
 | `backend/app/adapters/inbound/http/midias.py` | `GET /midias/{nome}`: serve a mídia guardada |
 | `backend/app/adapters/inbound/evolution/normalizar.py` | Função pura: payload `messages.upsert` da Evolution v2 -> `EventoMensagemWhatsApp`, `NaoSuportada(tipo)` (mídia que a IA não abre, de quem não é a própria loja) ou `Ignorado(motivo)` |
@@ -106,8 +106,9 @@ No WhatsApp existe um passo intermediário, `EventoMensagemWhatsApp` (`applicati
 | Método e rota | Handler | Auth | O que faz |
 |---|---|---|---|
 | `POST /webhooks/evolution` | `webhook_evolution` (`http/whatsapp.py`) | Token do webhook (`X-Webhook-Token` ou `?token=`), comparação em tempo constante; token vazio no ambiente **nunca** autoriza | Normaliza o payload; responde **200 a tudo** exceto 401. Corpo: `{"resultado": "processada"/"duplicada"/"eco"/"ignorada"}`. Fora do OpenAPI (`include_in_schema=False`) |
-| `GET /lojas/{loja_id}/whatsapp/status` | `status_whatsapp` | Sessão da loja (`loja_autorizada`) | Estado da conexão: `conectado`, `conectando`, `desconectado`, `inexistente`. 404 loja; 502 Evolution fora |
-| `POST /lojas/{loja_id}/whatsapp/conectar` | `conectar_whatsapp` | Sessão da loja | Cria a instância (se preciso, idempotente, reaplicando o webhook) e devolve o QR (`data:image/png;base64,...`) |
+| `GET /lojas/{loja_id}/whatsapp/status` | `status_whatsapp` | `loja_autorizada_admin_altera` (gerente e admin geral; vendedor 403) | `{status, numero}`. `status`: `conectado`, `conectando`, `desconectado`, `inexistente`. `numero` (só dígitos, DDI+DDD+número) vem **só com `conectado`**, via `SituacaoWhatsApp`; nos outros estados é `null` e a Evolution nem é consultada pelo número. 404 loja; 502 Evolution fora |
+| `POST /lojas/{loja_id}/whatsapp/conectar` | `conectar_whatsapp` | `loja_autorizada_admin_altera` | Cria a instância (se preciso, idempotente, reaplicando o webhook) e devolve o QR (`data:image/png;base64,...`) |
+| `POST /lojas/{loja_id}/whatsapp/desvincular` | `desvincular_whatsapp` | `loja_autorizada_admin_altera` | Logout do número (`DesvincularWhatsApp`); idempotente; 200 `{"status": "desconectado", "numero": null}` (mesmo schema do status). 404 loja; 502 Evolution fora |
 | `POST /lojas/{loja_id}/simulador/midias` | `enviar_midia` | Sessão da loja (`loja_autorizada`) | Upload multipart (`arquivo`); 201 `{midia_url}`; 413 acima do limite; 415 tipo não suportado. Lê no máximo limite+1 bytes para não carregar arquivos gigantes na memória. Não exige sessão do simulador, só o login da loja |
 | `POST /lojas/{loja_id}/simulador/sessoes/{sessao}/mensagens` | `enviar_mensagem` | Sessão da loja | **202** `{conversa_id, nova}`. Corpo: `id_cliente`, `tipo`, `texto`, `midia_url` (texto exige `texto`; áudio/imagem exigem `midia_url`). **404** se a sessão não está registrada no Redis (nada é gravado nem enfileirado) |
 | `GET /lojas/{loja_id}/simulador/sessoes/{sessao}/stream` | `stream` | Sessão da loja | SSE com as respostas do agente/vendedor para a sessão (assina o tópico `webchat:{loja_id}:{sessao}`). 404 se a sessão não está registrada |
@@ -142,6 +143,8 @@ Rotas que **enviam** mensagem (resposta do vendedor, reset de conversa etc.) viv
 | `criar_instancia` | `POST /instance/create` (instância `loja-<loja_id>`, `WHATSAPP-BAILEYS`); em 403 (já existe) `POST /webhook/set/<nome>` | Webhook configurado: só o evento `MESSAGES_UPSERT`, token no cabeçalho **e** na query |
 | `status_conexao` | `GET /instance/connectionState/<nome>` | `open`->`conectado`, `connecting`->`conectando`, `close`->`desconectado`, 404->`inexistente` |
 | `obter_qr` | `GET /instance/connect/<nome>` | |
+| `desconectar` (spec 051) | `DELETE /instance/logout/<nome>` | Idempotente: 400 (já desconectada) e 404 (sem instância) contam como sucesso (conferido na Evolution v2.3.7). A instância e o webhook **ficam**, então o próximo Conectar gera QR na hora. Outra falha: `ErroGateway` |
+| `numero_conectado` (spec 051) | `GET /instance/fetchInstances?instanceName=<nome>` | Lê `ownerJid` do primeiro item, tira o sufixo `@...` e fica só com dígitos; sem `ownerJid` ou resposta fora do formato: `None` |
 | `enviar_texto` | `POST /message/sendText/<nome>` | Devolve o id da mensagem (`key.id`) |
 | `enviar_audio` | `POST /message/sendWhatsAppAudio/<nome>` | URL ou base64; chega como nota de voz |
 | `enviar_imagem` | `POST /message/sendMedia/<nome>` | Legenda no campo `caption` |
@@ -422,12 +425,14 @@ Configuração da loja: `responder_em_audio` (perfil da loja, padrão `True`; ve
 | Arquivo | Cobre |
 |---|---|
 | `backend/tests/unit/adapters/test_evolution_normalizar.py` | Payloads da Evolution: texto, imagem, áudio, documento, envelopes, grupos, status, LID, `fromMe`, ignorados e, na spec 031, vídeo, localização, contato, figurinha e reação como `NaoSuportada` (fixtures `video.json`, `localizacao.json`, `contato.json`) |
-| `backend/tests/unit/adapters/test_evolution_gateway.py` | Cliente HTTP da Evolution com transporte simulado (instância, QR, envios, base64, erros) |
+| `backend/tests/unit/adapters/test_evolution_gateway.py` | Cliente HTTP da Evolution com transporte simulado (instância, QR, envios, base64, erros, `desconectar` e `numero_conectado`) |
+| `backend/tests/unit/adapters/test_whatsapp_loja_api.py` | Rotas da loja (`status` com `numero`, `conectar`, `desvincular`; 404, 502; admin geral conecta, com `autenticacao_real`) |
 | `backend/tests/unit/adapters/test_evolution_adapter.py` | `EvolutionAdapter`: texto/áudio/imagem, base64 para mídia nossa, registro do id enviado |
 | `backend/tests/unit/adapters/test_webchat_adapter.py` | Publicação no tópico do webchat |
 | `backend/tests/unit/adapters/test_canal_digitando.py` | `EvolutionAdapter.digitando` (segundos → ms), no-op do webchat e do Instagram e o teste de conformidade com `CanalComDigitando` (M27) |
 | `backend/tests/unit/adapters/test_instagram_{normalizar,webhook,adapter}.py` | Normalização, HMAC/desafio e envio ao Instagram (fixtures e `httpx.MockTransport`) |
 | `backend/tests/unit/adapters/test_midia_disco.py`, `test_stt_openai.py`, `test_tts_openai.py` | Disco (nomes, traversal), STT e TTS com HTTP simulado |
+| `backend/tests/unit/application/test_whatsapp_conexao.py` | `SituacaoWhatsApp` (número só quando conectado) e `DesvincularWhatsApp` |
 | `backend/tests/unit/application/test_canal.py`, `test_whatsapp.py`, `test_midia.py`, `test_audio_entrada.py`, `test_audio_saida.py` | Casos de uso com fakes: idempotência, eco, vendedor pelo celular, mídia que falha, regra de áudio, `texto_para_fala` |
 | `backend/tests/integration/test_evolution_webhook_api.py` | Webhook ponta a ponta (token, Postgres) |
 | `backend/tests/integration/test_chat_simulador_api.py`, `test_webchat_midia_api.py` | Rotas do chat do Simulador (401 sem login, 404 em sessão não registrada sem enfileirar, rotas `/webchat` antigas removidas), SSE e upload |
@@ -452,6 +457,10 @@ Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes s
 - **Webhook responde 200 a tudo** (exceto token errado) para evitar reenvio; a exceção é só a autenticação (401) e o payload ignorado. Um erro interno não tratado ao processar (ex.: Postgres fora) sobe como 500 e a política de reenvio fica por conta da Evolution (não verificado no código; confira o comportamento dela antes de depender disso). O token pode vir na query (`?token=`), que tende a aparecer em logs de proxy.
 - **Padrões de segredo versionados:** `EVOLUTION_API_KEY=troque-esta-chave` e `EVOLUTION_WEBHOOK_TOKEN=troque-este-token` são os defaults em `settings.py` e `.env.example`; produção precisa sobrescrevê-los (o token vazio é recusado, mas o padrão "troque-este-token" é aceito).
 - **Preços e versão da Graph API** (`VERSAO_GRAPH_PADRAO = "v21.0"`, `TTSOpenAI`/`STTOpenAI` com preços de referência no docstring) são de memória do projeto e precisam ser conferidos antes de ir para produção, conforme os próprios comentários.
+- **A Evolution guarda o último número mesmo desconectada (spec 051).** `ownerJid` continua preenchido com a instância em `close`; por isso `SituacaoWhatsApp` só chama `numero_conectado` com o status `conectado` e devolve `numero = None` nos outros. Quem usar `numero_conectado` direto precisa da mesma cautela.
+- **Todo fake de `WhatsAppGateway` precisa de `desconectar` e `numero_conectado` (spec 051).** A porta ganhou os dois métodos; fakes de teste que a implementam (ex.: o de `test_evolution_webhook_api.py`) foram ajustados, e um fake novo sem eles quebra o mypy.
+- **Desvincular é logout, não apagar.** A instância `loja-<uuid>` e o webhook continuam na Evolution (`DELETE /instance/delete` fica fora do escopo); nada é gravado no nosso banco e nada audita quem desvinculou ou conectou (o admin geral agora pode).
+- **A tela segue por polling, sem webhook `CONNECTION_UPDATE`.** O painel consulta o status a cada 3 s e renova o QR a cada 20 s por até 2 min (ver [frontend.md](frontend.md#featureswhatsapp-conexão-do-whatsapp)); se a Evolution de produção não gerar QR por outro motivo (versão do WhatsApp Web, por exemplo), é outra investigação (questão em aberto do PRD da spec 051).
 - **Loja não liberada fica muda no WhatsApp**: a mensagem entra (lead, conversa e Kanban), mas a IA não responde e o vigia não manda "Recebi sua mensagem"; o vendedor pode assumir pelo painel. Ver [onboarding.md](onboarding.md).
 - **WhatsApp oficial:** o canal usa a Evolution (não oficial, via QR/Baileys). A migração para a Cloud API da Meta é só estudo de custo/plano: [../whatsapp-oficial.md](../whatsapp-oficial.md).
 - **Rota SSE nunca usa dependência de banco com escopo de requisição** (`get_lojas`, `get_session`): o stream do chat do Simulador não usa banco (só Redis) e o do painel usa `get_lojas_antes_do_stream` (escopo `function`); uma rota de stream nova com `get_lojas` volta a esgotar o pool com ~12 abas. Detalhes em [nucleo-backend.md](nucleo-backend.md).
@@ -466,3 +475,4 @@ Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes s
 - [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — chat web autenticado sob `/lojas/{id}/simulador` e fim das rotas públicas `/webchat/...` (#159) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).
 - [015-troca-sem-repeticao](../specs/015-troca-sem-repeticao/prd.md) — resposta em até 3 mensagens com `CanalComDigitando.digitando` e pausa entre as partes (#301, M27) ([tech-spec](../specs/015-troca-sem-repeticao/tech-spec.md)).
 - [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md) — `NaoSuportada` no normalizador e em `ProcessarMensagemWhatsApp`, mensagem repetida pendente reagenda (`EntradaPendente`), conversa única por lead ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).
+- [051-qr-whatsapp](../specs/051-qr-whatsapp/prd.md) — `desconectar` e `numero_conectado` na porta `WhatsAppGateway`/`EvolutionGateway`, `SituacaoWhatsApp`, `DesvincularWhatsApp`, `numero` no status, rota `desvincular` e o admin geral conectando (EQ-378) ([tech-spec](../specs/051-qr-whatsapp/tech-spec.md)).
