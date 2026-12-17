@@ -8,6 +8,7 @@ from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.ferramentas.preco import _a_vista
+from app.domain.proximo_passo import Passo
 from app.domain.valores import Dinheiro
 from tests.unit.application.agente.apoio_ferramentas import (
     COMPRA_HOJE_12X,
@@ -347,7 +348,8 @@ async def _ficha_pix(amb: Ambiente) -> EstadoAtendimento:
 
 async def test_desconto_com_a_ficha_no_ar_nao_refaz_a_ficha() -> None:
     """Caso de 2026-12-11: a cliente pediu um valor com a ficha no ar e a IA reenviou a ficha
-    inteira com R$ 100 de desconto. Agora sai uma frase (o valor novo e a pergunta), sem ficha."""
+    inteira com R$ 100 de desconto. Agora sai uma frase com o valor novo, sem ficha; o "fechamos
+    assim?" e o passo `ACEITA_OFERTA` (spec 052)."""
     amb = await criar_ambiente()
     estado = await _ficha_pix(amb)
     r = await na_rodada(amb, "r2").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
@@ -357,9 +359,9 @@ async def test_desconto_com_a_ficha_no_ar_nao_refaz_a_ficha() -> None:
     assert r.estado.ficha_desatualizada is True
     assert not r.estado.pedido_confirmado and not r.estado.handoff_solicitado
     assert r.conteudo["texto_pronto"] == (
-        f"Consegui {Dinheiro.de(50)} de desconto: fica *{Dinheiro.de(4780)}* no Pix. "
-        "Fechamos assim?"
+        f"Consegui {Dinheiro.de(50)} de desconto: fica *{Dinheiro.de(4780)}* no Pix."
     )
+    assert r.passo is not None and r.passo.passo is Passo.ACEITA_OFERTA
     assert r.conteudo["desconto_liberado_agora"] == str(Dinheiro.de(50))
     # o aceite da ficha antiga cai: ela nao vale para o valor novo
     assert r.estado.confirmacao is None
@@ -372,8 +374,7 @@ async def test_segundo_desconto_com_a_ficha_no_ar_diz_o_total() -> None:
     dois = await na_rodada(amb, "r3").rodar("liberar_desconto", PEDIR_DESCONTO, um.estado)
     assert dois.estado.ficha_desatualizada is True
     assert dois.conteudo["texto_pronto"] == (
-        f"Consegui {Dinheiro.de(100)} de desconto: fica *{Dinheiro.de(4730)}* no Pix. "
-        "Fechamos assim?"
+        f"Consegui {Dinheiro.de(100)} de desconto: fica *{Dinheiro.de(4730)}* no Pix."
     )
 
 
@@ -385,7 +386,7 @@ async def test_desconto_com_a_ficha_no_ar_no_cartao_diz_a_parcela() -> None:
     forma = novo.conteudo["forma_escolhida"]
     assert f"{forma['parcelas']}x de" in r.conteudo["texto_pronto"]
     assert forma["valor_parcela"] in r.conteudo["texto_pronto"]
-    assert "Fechamos assim?" in r.conteudo["texto_pronto"]
+    assert "Fechamos assim?" not in r.conteudo["texto_pronto"]
     assert "mensagem_ao_cliente" not in r.conteudo
 
 

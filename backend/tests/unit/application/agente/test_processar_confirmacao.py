@@ -277,8 +277,8 @@ async def test_resposta_descartada_derruba_a_ficha_que_o_cliente_nao_viu() -> No
     assert len(c.canal.textos) == 1  # so a pergunta das parcelas
 
 
-async def test_apos_confirmar_devolve_a_pergunta_da_retirada() -> None:
-    """O `confirmar_pedido` entrega a pergunta pronta; a mensagem manda enviar so ela."""
+async def test_apos_confirmar_devolve_so_fatos_da_retirada() -> None:
+    """O `confirmar_pedido` devolve os fatos; quem escolhe a pergunta e o `decidir` (spec 052)."""
     c = await _relato_10x()
     c.llm._roteiro.extend([_chamadas(("c1", "confirmar_pedido", None)), texto("Combinado!")])
     await c.turno("sim, pode fechar")
@@ -289,6 +289,8 @@ async def test_apos_confirmar_devolve_a_pergunta_da_retirada() -> None:
     assert "proxima_pergunta" not in resultado
     assert resultado["objetivo"].startswith("OBJETIVO DO TURNO")
     assert "o dia e o horário" not in resultado["mensagem"]
+    assert "pergunte" not in resultado["mensagem"].lower()
+    assert "agendar_retirada" in resultado["mensagem"]
 
 
 async def test_apos_confirmar_com_motoboy() -> None:
@@ -301,3 +303,4 @@ async def test_apos_confirmar_com_motoboy() -> None:
     resultado = resultados_json(c.llm.chamadas[-1].mensagens[-1])[0]
     assert "proxima_pergunta" not in resultado
     assert resultado["objetivo"].startswith("OBJETIVO DO TURNO")
+    assert resultado["opcoes_entrega"] == ["retirada na loja", "entrega por motoboy"]

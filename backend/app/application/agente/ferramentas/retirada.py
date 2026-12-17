@@ -22,6 +22,7 @@ from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta,
 from app.application.agente.estado import EstadoAtendimento
 from app.application.config.modelos import PerfilLoja
 from app.application.llm import DefinicaoFerramenta
+from app.domain.proximo_passo import Candidato, Passo
 from app.domain.retirada import (
     ANTECEDENCIA_MIN_PADRAO,
     MAX_DIAS_PADRAO,
@@ -31,7 +32,6 @@ from app.domain.retirada import (
     Periodo,
     PeriodoInvalido,
     RetiradaInvalida,
-    pergunta_da_retirada,
     periodo_da_hora,
     validar_entrega,
     validar_periodo,
@@ -65,10 +65,7 @@ _MOTIVOS_RETIRADA: dict[MotivoRetirada, str] = {
     ),
 }
 _MOTIVOS_PERIODO: dict[MotivoPeriodo, str] = {
-    MotivoPeriodo.SEM_MOTOBOY: (
-        "A loja não faz entrega por motoboy: só retirada na loja. Avise o cliente e ofereça a "
-        "retirada."
-    ),
+    MotivoPeriodo.SEM_MOTOBOY: ("A loja não faz entrega por motoboy: só há retirada na loja."),
     MotivoPeriodo.PASSADO: "Esse dia ou período já passou (ou não dá mais tempo hoje).",
     MotivoPeriodo.LONGE_DEMAIS: (
         f"A data está longe demais: só dá para agendar até {MAX_DIAS_PADRAO} dias à frente."
@@ -84,15 +81,42 @@ def _agora_local(ctx: ContextoFerramentas) -> datetime:
     return datetime.combine(ctx.hoje, relogio.time().replace(second=0, microsecond=0))
 
 
-def pergunta_da_retirada_na_loja(
+def _hora_curta(hora: time) -> str:
+    """9h, 18h30."""
+    return f"{hora.hour}h" if hora.minute == 0 else f"{hora.hour}h{hora.minute:02d}"
+
+
+def _dia_da_retirada(data: date, hoje: date) -> str:
+    if data == hoje:
+        return "hoje"
+    if data == hoje + timedelta(days=1):
+        return "amanhã"
+    return f"no dia {data:%d/%m}"
+
+
+FALTA_DIA_E_HORARIO = {"falta": "dia e horário"}
+
+
+def passo_do_horario_da_retirada(
     ctx: ContextoFerramentas,
-    estado: EstadoAtendimento,
     perfil: PerfilLoja | None,
     data_prevista: date | None,
-) -> str:
-    """A pergunta pronta da retirada, com o relogio e os horarios da loja e o tratamento."""
+    origem: str,
+    **extra: str,
+) -> Candidato:
+    """O passo de combinar a retirada na loja, com os fatos que a pergunta precisa: o dia e o
+    funcionamento da loja quando a data prevista ainda vale; senao, falta o dia e o horario."""
     horarios = HorarioFuncionamento.de_mapa(perfil.horarios if perfil else {})
-    return pergunta_da_retirada(data_prevista, _agora_local(ctx), horarios, estado.tratamento)
+    agora = _agora_local(ctx)
+    detalhe = dict(FALTA_DIA_E_HORARIO)
+    if data_prevista is not None and data_prevista >= agora.date() and horarios.cadastrado:
+        faixa = horarios.faixa_do_dia(data_prevista)
+        if faixa is not None and (data_prevista > agora.date() or agora.time() < faixa.fecha):
+            detalhe = {
+                "dia": _dia_da_retirada(data_prevista, agora.date()),
+                "funcionamento": f"das {_hora_curta(faixa.abre)} às {_hora_curta(faixa.fecha)}",
+            }
+    return Candidato(Passo.HORARIO_RETIRADA, origem, {**detalhe, **extra})
 
 
 def _sem_acento(texto: str) -> str:
@@ -174,13 +198,11 @@ def _erro_de_validacao(
             for d, p in resultado.sugestoes
         ]
     if sugestoes:
-        opcoes = "; ".join(s["legivel"] for s in sugestoes)
-        orientacao = f"Ofereça ao cliente estas opções (uma pergunta só): {opcoes}."
-    elif resultado.motivo is MotivoPeriodo.SEM_MOTOBOY:
-        orientacao = ""
+        detalhe = {"opcoes": "; ".join(s["legivel"] for s in sugestoes)}
     else:
-        orientacao = "Peça ao cliente outro dia e horário."
-    return RecusaDeNegocio(f"{motivo} {orientacao}".strip(), sugestoes=sugestoes)
+        detalhe = dict(FALTA_DIA_E_HORARIO)
+    passo = Candidato(Passo.HORARIO_RETIRADA, "agendar_retirada", detalhe)
+    return RecusaDeNegocio(motivo, sugestoes=sugestoes, passo=passo)
 
 
 def _horarios_do_dia(horarios: HorarioFuncionamento, dia: date) -> str:
@@ -239,11 +261,14 @@ async def _agendar_retirada(
     motoboy = modo == "motoboy"
     if motoboy:
         if not aceita_motoboy:
-            raise ErroFerramenta(_MOTIVOS_PERIODO[MotivoPeriodo.SEM_MOTOBOY])
+            raise ErroFerramenta(
+                _MOTIVOS_PERIODO[MotivoPeriodo.SEM_MOTOBOY],
+                passo=Candidato(Passo.HORARIO_RETIRADA, "agendar_retirada", FALTA_DIA_E_HORARIO),
+            )
         if endereco is None:
             raise ErroFerramenta(
                 "A entrega por motoboy exige o endereço de entrega do cliente (rua, número, "
-                "bairro). Pergunte e chame de novo com 'endereco_entrega'."
+                "bairro): chame de novo com 'endereco_entrega' quando ele informar."
             )
     elif endereco is not None:
         endereco = None  # na retirada o cliente vai a loja
@@ -271,8 +296,8 @@ async def _agendar_retirada(
             if periodo is None:
                 if motoboy:
                     raise ErroFerramenta(
-                        "Falta o período da entrega: pergunte se prefere de manhã, à tarde ou à "
-                        "noite e chame de novo com 'periodo'."
+                        "Falta o período da entrega (manhã, tarde ou noite): chame de novo com "
+                        "'periodo' quando o cliente escolher."
                     )
                 # orientacao, nao falha: nada e gravado e o modelo pergunta a hora
                 faixa = _horarios_do_dia(horarios, data)
@@ -280,13 +305,13 @@ async def _agendar_retirada(
                     {
                         "status": "falta_horario",
                         "orientacao": (
-                            "Falta o horário da retirada: pergunte a que horas o cliente vem "
-                            f"(a loja funciona: {faixa}) e chame de novo com 'hora'."
+                            f"Falta o horário da retirada (a loja funciona: {faixa}): chame de "
+                            "novo com 'hora' quando o cliente disser."
                         ),
                         "horarios_do_dia": faixa,
-                        "proxima_pergunta": pergunta_da_retirada_na_loja(ctx, estado, perfil, data),
                     },
                     estado,
+                    passo_do_horario_da_retirada(ctx, perfil, data, "agendar_retirada"),
                 )
             valido = (
                 validar_entrega(data, periodo, horarios, agora, aceita_motoboy=True)

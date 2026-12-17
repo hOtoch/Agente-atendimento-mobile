@@ -11,6 +11,7 @@ import pytest
 
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.ferramentas import CatalogoFerramentas
+from app.domain.proximo_passo import Passo
 from tests.unit.application.agente.apoio_ferramentas import (
     COMPRA_HOJE_12X,
     INTERESSE_16,
@@ -225,7 +226,7 @@ async def test_motoboy_com_a_loja_sem_entrega_e_recusado(amb: Ambiente) -> None:
     estado = await _confirmado(amb)
     r = await amb.rodar("agendar_retirada", _moto(), estado)
     assert r.erro and r.estado.retirada is None
-    assert "só retirada" in r.conteudo["erro"].lower()
+    assert "só há retirada" in r.conteudo["erro"].lower()
 
 
 async def test_motoboy_exige_endereco(amb: Ambiente) -> None:
@@ -348,21 +349,20 @@ async def test_confirmar_pedido_oferece_motoboy_so_se_a_loja_entrega(amb: Ambien
     assert "motoboy" in r.conteudo["mensagem"].lower()
 
 
-async def test_fechar_acordo_sem_retirada_e_recusado_e_diz_o_que_perguntar(
-    amb: Ambiente,
-) -> None:
+async def test_fechar_acordo_sem_retirada_e_recusado_e_devolve_o_passo(amb: Ambiente) -> None:
     estado = await _confirmado(amb)
     r = await amb.rodar("fechar_acordo", {}, estado)
     assert r.erro and r.estado.acordo is None
     assert "agendar_retirada" in r.conteudo["erro"]
-    assert "motoboy" not in r.conteudo["proxima_pergunta"].lower()
-    assert "retirar" in r.conteudo["proxima_pergunta"].lower()
+    assert "proxima_pergunta" not in r.conteudo
+    assert r.passo is not None and r.passo.passo is Passo.HORARIO_RETIRADA
 
 
-async def test_pergunta_da_retirada_oferece_motoboy_quando_a_loja_entrega(amb: Ambiente) -> None:
+async def test_passo_da_retirada_oferece_motoboy_quando_a_loja_entrega(amb: Ambiente) -> None:
     estado = await _confirmado(amb, motoboy=True)
     r = await amb.rodar("fechar_acordo", {}, estado)
-    assert r.erro and "motoboy" in r.conteudo["proxima_pergunta"].lower()
+    assert r.erro and r.passo is not None and r.passo.passo is Passo.ENTREGA
+    assert "motoboy" in r.passo.detalhe["opcoes"]
 
 
 async def test_fechar_acordo_com_retirada_mostra_dia_e_horario(amb: Ambiente) -> None:
@@ -413,71 +413,61 @@ async def test_loja_que_parou_de_entregar_nao_fecha_com_motoboy(amb: Ambiente) -
     assert r.erro and "motoboy" in r.conteudo["erro"].lower()
 
 
-# --- a pergunta pronta da retirada (M20, #206) ------------------------------------------------
-
-HOJE_SEXTA = "Que horas fica melhor para você retirar hoje na loja? Ela abre das 9h às 18h."
-GENERICA = "Qual dia e horário fica bom para você retirar na loja?"
-MOTOBOY_OU_LOJA = "Você prefere retirar na loja ou receber por motoboy?"
+# --- os fatos da retirada e o passo (M20, #206; spec 052: o texto da pergunta e do `decidir`) ---
 
 
-async def test_falta_horario_devolve_a_pergunta_pronta(amb: Ambiente) -> None:
+async def test_falta_horario_devolve_os_fatos_e_o_passo(amb: Ambiente) -> None:
     estado = await _confirmado(amb)
     r = await amb.rodar("agendar_retirada", _loja(hora=None), estado)
     assert r.conteudo["status"] == "falta_horario"
-    assert r.conteudo["proxima_pergunta"] == (
-        "Que horas fica melhor para você retirar amanhã na loja? Ela abre das 9h às 14h."
-    )
+    assert "proxima_pergunta" not in r.conteudo
+    assert r.passo is not None and r.passo.passo is Passo.HORARIO_RETIRADA
+    assert r.passo.detalhe == {"dia": "amanhã", "funcionamento": "das 9h às 14h"}
 
 
-async def test_falta_horario_com_tratamento(amb: Ambiente) -> None:
-    estado = replace(await _confirmado(amb), tratamento="Sr.")
-    r = await amb.rodar("agendar_retirada", _loja(hora=None, data="2026-11-20"), estado)
-    assert r.conteudo["proxima_pergunta"] == HOJE_SEXTA.replace("você", "o senhor")
+async def test_falta_horario_com_data_distante_cita_o_dia(amb: Ambiente) -> None:
+    estado = await _confirmado(amb)
+    r = await amb.rodar("agendar_retirada", _loja(hora=None, data="2026-11-23"), estado)
+    assert r.passo is not None and r.passo.detalhe["dia"] == "no dia 23/11"
 
 
-async def test_confirmar_pedido_devolve_a_pergunta_da_retirada(amb: Ambiente) -> None:
+async def test_confirmar_pedido_devolve_o_passo_do_horario_de_hoje(amb: Ambiente) -> None:
     estado = await _confirmado(amb)  # compra hoje (sexta), loja das 9h as 18h
     r = await amb.rodar("confirmar_pedido", {}, estado)
-    assert r.conteudo["proxima_pergunta"] == HOJE_SEXTA
-    mensagem = r.conteudo["mensagem"]
-    assert "proxima_pergunta" in mensagem and "uma pergunta" in mensagem
-    assert "o dia e o horário" not in mensagem
+    assert "proxima_pergunta" not in r.conteudo
+    assert r.passo is not None and r.passo.passo is Passo.HORARIO_RETIRADA
+    assert r.passo.detalhe == {"dia": "hoje", "funcionamento": "das 9h às 18h"}
+    assert "o dia e o horário" not in r.conteudo["mensagem"]
 
 
-async def test_confirmar_pedido_com_tratamento_chama_de_senhor(amb: Ambiente) -> None:
-    estado = replace(await _confirmado(amb), tratamento="o senhor")
-    r = await amb.rodar("confirmar_pedido", {}, estado)
-    assert r.conteudo["proxima_pergunta"].startswith(
-        "Que horas fica melhor para o senhor retirar hoje"
-    )
-
-
-async def test_confirmar_pedido_com_data_passada_pergunta_dia_e_horario(amb: Ambiente) -> None:
+async def test_confirmar_pedido_com_data_passada_falta_dia_e_horario(amb: Ambiente) -> None:
     estado = await _confirmado(amb)
     ontem = replace(estado, ficha=estado.ficha.com(data_prevista_compra=date(2026, 11, 19)))
     r = await amb.rodar("confirmar_pedido", {}, ontem)
-    assert r.conteudo["proxima_pergunta"] == GENERICA
+    assert r.passo is not None and r.passo.detalhe == {"falta": "dia e horário"}
 
 
-async def test_confirmar_pedido_com_a_loja_ja_fechada_pergunta_dia_e_horario(
-    amb: Ambiente,
-) -> None:
+async def test_confirmar_pedido_com_a_loja_ja_fechada_falta_dia_e_horario(amb: Ambiente) -> None:
     estado = await _confirmado(amb)
     noite = datetime(2026, 11, 20, 22, 0, tzinfo=UTC)  # 19h em Sao Paulo, loja fechou as 18h
     tarde = replace(amb, ctx=replace(amb.ctx, agora=lambda: noite))
     r = await tarde.rodar("confirmar_pedido", {}, estado)
-    assert r.conteudo["proxima_pergunta"] == GENERICA
+    assert r.passo is not None and r.passo.detalhe == {"falta": "dia e horário"}
 
 
-async def test_confirmar_pedido_com_motoboy_pergunta_a_forma_de_entrega(amb: Ambiente) -> None:
+async def test_confirmar_pedido_com_motoboy_devolve_o_passo_da_entrega(amb: Ambiente) -> None:
     estado = await _confirmado(amb, motoboy=True)
     r = await amb.rodar("confirmar_pedido", {}, estado)
-    assert r.conteudo["proxima_pergunta"] == MOTOBOY_OU_LOJA
+    assert r.passo is not None and r.passo.passo is Passo.ENTREGA
     assert "motoboy" in r.conteudo["mensagem"].lower()
 
 
-async def test_fechar_acordo_sem_retirada_devolve_a_mesma_pergunta_pronta(amb: Ambiente) -> None:
+async def test_fechar_acordo_sem_retirada_devolve_o_mesmo_passo_do_confirmar(
+    amb: Ambiente,
+) -> None:
     estado = await _confirmado(amb)
-    r = await amb.rodar("fechar_acordo", {}, estado)
-    assert r.erro
-    assert r.conteudo["proxima_pergunta"] == HOJE_SEXTA
+    confirmar = await amb.rodar("confirmar_pedido", {}, estado)
+    fechar = await amb.rodar("fechar_acordo", {}, estado)
+    assert fechar.passo is not None and confirmar.passo is not None
+    assert fechar.passo.passo is confirmar.passo.passo
+    assert fechar.passo.detalhe == confirmar.passo.detalhe

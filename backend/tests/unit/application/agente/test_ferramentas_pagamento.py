@@ -7,6 +7,7 @@ from dataclasses import replace
 from app.application.agente.estado import EstadoAtendimento
 from app.application.config.entradas import EntradaPagamento
 from app.domain.ficha import Pendencia, TipoPagamento, pendencias
+from app.domain.proximo_passo import Passo
 from app.domain.valores import Bandeira
 
 from .apoio_ferramentas import (
@@ -93,33 +94,24 @@ async def test_mudar_so_a_data_nao_e_barrado_por_forma_ja_na_ficha() -> None:
     assert not r.erro
 
 
-async def test_proxima_pergunta_de_pagamento_lista_so_as_aceitas() -> None:
+async def test_registrar_compra_nao_traz_pergunta_de_pagamento() -> None:
+    """As formas aceitas entram na pergunta pelo `decidir` (spec 052); a ferramenta so da fatos."""
     amb = await criar_ambiente()
     await _formas(amb, aceita_debito=False, aceita_credito=False)
     estado = await _qualificado_sem_pagamento(amb)
     r = await amb.rodar("registrar_compra", _compra(), estado)
-    pergunta = r.conteudo["proxima_pergunta"]
-    assert "Pix" in pergunta
-    assert "débito" not in pergunta
-    assert "crédito" not in pergunta
+    assert "proxima_pergunta" not in r.conteudo
+    assert r.conteudo["faltam"] == ["forma de pagamento"]
 
 
-async def test_proxima_pergunta_com_todas_as_formas_mantem_o_texto() -> None:
-    amb = await criar_ambiente()
-    estado = await _qualificado_sem_pagamento(amb)
-    r = await amb.rodar("registrar_compra", _compra(), estado)
-    assert r.conteudo["proxima_pergunta"] == (
-        "Como você prefere pagar: Pix, débito, cartão de crédito ou entrada mais cartão?"
-    )
-
-
-async def test_calcular_proposta_bloqueada_tambem_usa_as_formas_aceitas() -> None:
+async def test_calcular_proposta_bloqueada_devolve_a_pendencia_do_pagamento() -> None:
     amb = await criar_ambiente()
     await _formas(amb, aceita_credito=False)
     estado = await _qualificado_sem_pagamento(amb)
     r = await amb.rodar("calcular_proposta", {}, estado)
     assert r.conteudo["bloqueado"] is True
-    assert "crédito" not in r.conteudo["proxima_pergunta"]
+    assert "proxima_pergunta" not in r.conteudo
+    assert r.passo is not None and r.passo.passo is Passo.PAGAMENTO_TIPO
 
 
 # --- spec 010: a bandeira nunca e perguntada ----------------------------------------------------

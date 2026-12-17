@@ -21,6 +21,7 @@ from app.application.config.modelos import PerfilLoja
 from app.application.llm import DefinicaoFerramenta
 from app.domain.ficha import pendencias
 from app.domain.pedido_atendente import pede_atendente
+from app.domain.proximo_passo import Candidato, MotivoSemPergunta, Passo
 from app.domain.transferencia import (
     MOTIVOS_DA_IA,
     MotivoTransferencia,
@@ -29,48 +30,52 @@ from app.domain.transferencia import (
 )
 
 from ._comum import _TEXTOS_PENDENCIA, Ferramenta, _objeto, _Saida, _texto_obrigatorio
-from .compra import _exigir_forma_aceita
-from .retirada import pergunta_da_retirada_na_loja
+from .compra import _exigir_forma_aceita, passo_da_ficha
+from .negociacao import candidato_handoff
+from .retirada import passo_do_horario_da_retirada
 
-_PERGUNTA_RETIRADA_OU_MOTOBOY = "Você prefere retirar na loja ou receber por motoboy?"
 
-
-async def _proxima_pergunta(
-    ctx: ContextoFerramentas, estado: EstadoAtendimento, perfil: PerfilLoja | None
-) -> str:
-    """A pergunta pronta para combinar a retirada ou a entrega (o codigo escreve, a IA envia)."""
+def _passo_da_entrega(
+    ctx: ContextoFerramentas, estado: EstadoAtendimento, perfil: PerfilLoja | None, origem: str
+) -> Candidato:
+    """O passo para combinar a retirada ou a entrega. Loja com motoboy: o cliente escolhe a forma
+    (`ENTREGA`); sem motoboy so ha retirada, entao falta o horario dela (`HORARIO_RETIRADA`)."""
     if perfil is not None and perfil.entrega_motoboy:
-        return _PERGUNTA_RETIRADA_OU_MOTOBOY
-    return pergunta_da_retirada_na_loja(ctx, estado, perfil, estado.ficha.data_prevista_compra)
+        return Candidato(
+            Passo.ENTREGA, origem, {"opcoes": "retirada na loja ou entrega por motoboy"}
+        )
+    return passo_do_horario_da_retirada(ctx, perfil, estado.ficha.data_prevista_compra, origem)
 
 
-async def _apos_confirmar(ctx: ContextoFerramentas, estado: EstadoAtendimento) -> dict[str, Any]:
+def _ficha_correta(origem: str) -> Candidato:
+    return Candidato(Passo.FICHA_CORRETA, origem)
+
+
+async def _apos_confirmar(ctx: ContextoFerramentas, estado: EstadoAtendimento) -> _Saida:
     """Pedido confirmado: o proximo passo e combinar a retirada ou a entrega da loja."""
     perfil = await ctx.config.obter_perfil(ctx.loja_id)
     motoboy = perfil is not None and perfil.entrega_motoboy
     opcoes = ["retirada na loja"] + (["entrega por motoboy"] if motoboy else [])
     depois = (
-        "Quando ele escolher entre a loja e o motoboy, combine o dia e o período (ou o horário) "
-        "numa pergunta seguinte. "
+        "Escolhida a forma (retirada na loja ou motoboy), falta combinar o dia e o período (ou o "
+        "horário). "
         if motoboy
-        else "Com a resposta dele, "
+        else "Só há retirada na loja. "
     )
     conteudo: dict[str, Any] = {
         "status": "ok",
         "pedido_confirmado": True,
         "opcoes_entrega": opcoes,
-        "proxima_pergunta": await _proxima_pergunta(ctx, estado, perfil),
         "mensagem": (
-            "Pedido confirmado pelo cliente. Agora combine como ele recebe o aparelho: envie a "
-            "proxima_pergunta, uma pergunta só (pode ajustar o tratamento e emendar a "
-            f"confirmação do pedido, sem acrescentar outra pergunta). {depois}registre com "
-            "agendar_retirada; só então chame fechar_acordo e depois chamar_vendedor com "
-            f"motivo '{MOTIVO_ACORDO_FECHADO}' (só avisa o vendedor: a conversa segue com você)."
+            f"Pedido confirmado pelo cliente. Falta combinar como ele recebe o aparelho. {depois}"
+            "Registre com agendar_retirada; só então chame fechar_acordo e depois "
+            f"chamar_vendedor com motivo '{MOTIVO_ACORDO_FECHADO}' (só avisa o vendedor: a "
+            "conversa segue com você)."
         ),
     }
     if motoboy and perfil is not None and perfil.entrega_observacao:
         conteudo["observacao_da_loja"] = perfil.entrega_observacao
-    return conteudo
+    return _Saida(conteudo, estado, _passo_da_entrega(ctx, estado, perfil, "confirmar_pedido"))
 
 
 async def _confirmar_pedido(
@@ -81,36 +86,38 @@ async def _confirmar_pedido(
     if estado.ficha_desatualizada:
         raise ErroFerramenta(
             "A ficha que o cliente viu está desatualizada: o desconto mudou o valor depois dela. "
-            "O 'sim' dele ao valor novo ainda não confirma o pedido. Chame calcular_proposta, "
-            "deixe o sistema enviar a ficha final e pergunte se está tudo certo; só confirme "
-            "depois do 'sim' dele a essa ficha, numa mensagem seguinte."
+            "O 'sim' dele ao valor novo ainda não confirma o pedido. Chame calcular_proposta: o "
+            "sistema envia a ficha final, e o pedido só se confirma depois do 'sim' dele a essa "
+            "ficha, numa mensagem seguinte."
         )
     conf = estado.confirmacao
     if conf is None or pendencias(estado.ficha):
         raise ErroFerramenta(
-            "A ficha de confirmação ainda não foi mostrada ao cliente. Chame calcular_proposta, "
-            "deixe o sistema enviar a ficha e pergunte se está tudo certo; só confirme depois "
-            "do 'sim' dele, numa mensagem seguinte."
+            "A ficha de confirmação ainda não foi mostrada ao cliente. Chame calcular_proposta: o "
+            "sistema envia a ficha, e o pedido só se confirma depois do 'sim' dele, numa mensagem "
+            "seguinte."
         )
     if estado.pedido_confirmado:
-        return _Saida(await _apos_confirmar(ctx, estado), estado)
+        return await _apos_confirmar(ctx, estado)
     if conf.get("rodada") == ctx.rodada:
         raise RecusaDeNegocio(
             "O cliente ainda não confirmou: a ficha foi mostrada agora, nesta mesma rodada. "
-            "Pergunte se a ficha está correta e aguarde a resposta dele."
+            "Aguarde a resposta dele.",
+            passo=_ficha_correta("confirmar_pedido"),
         )
     if not mesma_proposta(await montar_proposta(ctx, estado), conf.get("proposta")):
         raise ErroFerramenta(
-            "A ficha mudou desde a que o cliente viu. Chame calcular_proposta, deixe o sistema "
-            "enviar a ficha nova e pergunte se está tudo certo."
+            "A ficha mudou desde a que o cliente viu. Chame calcular_proposta: o sistema envia a "
+            "ficha nova."
         )
     if ctx.fala_do_cliente is not None and not parece_aceite(ctx.fala_do_cliente):
         raise RecusaDeNegocio(
             "O cliente ainda não confirmou: a fala dele não é um aceite (é pergunta, pedido de "
-            "desconto ou mudança). Responda o que ele disse e pergunte se a ficha está correta."
+            "desconto ou mudança). Responda o que ele disse.",
+            passo=_ficha_correta("confirmar_pedido"),
         )
     novo = replace(estado, pedido_confirmado=True)
-    return _Saida(await _apos_confirmar(ctx, novo), novo)
+    return await _apos_confirmar(ctx, novo)
 
 
 async def _fechar_acordo(
@@ -121,17 +128,17 @@ async def _fechar_acordo(
     e (no Pix) a chave da loja."""
     if not estado.proposta_apresentada or estado.ultima_proposta is None:
         raise ErroFerramenta(
-            "Ainda não há proposta apresentada ao cliente. Chame calcular_proposta, deixe o "
-            "sistema enviar a ficha e só feche o acordo depois que ele confirmar."
+            "Ainda não há proposta apresentada ao cliente. Chame calcular_proposta: o sistema "
+            "envia a ficha, e o acordo só fecha depois que ele confirmar."
         )
     faltas = pendencias(estado.ficha)
     if faltas:
         raise ErroFerramenta(
             "A ficha está incompleta, não dá para fechar o acordo. Falta: "
             + ", ".join(_TEXTOS_PENDENCIA[p][0] for p in faltas)
-            + ". Pergunte ao cliente, uma coisa por vez.",
+            + ".",
             faltam=[_TEXTOS_PENDENCIA[p][0] for p in faltas],
-            proxima_pergunta=_TEXTOS_PENDENCIA[faltas[0]][1],
+            passo=passo_da_ficha(estado.ficha, "fechar_acordo"),
         )
     tipo = estado.ficha.pagamento.tipo
     assert tipo is not None  # sem pendencias, a forma de pagamento esta na ficha
@@ -139,22 +146,22 @@ async def _fechar_acordo(
     if not mesma_proposta(await montar_proposta(ctx, estado), estado.ultima_proposta):
         raise ErroFerramenta(
             "A proposta mudou desde a última que o cliente viu (a ficha ou o estoque mudou). "
-            "Chame calcular_proposta, deixe o sistema enviar a ficha nova e só feche o acordo "
-            "depois que ele confirmar."
+            "Chame calcular_proposta: o sistema envia a ficha nova, e o acordo só fecha depois "
+            "que ele confirmar."
         )
     if not estado.pedido_confirmado:
         raise RecusaDeNegocio(
-            "O cliente ainda não confirmou a ficha do pedido. Mostre a ficha (calcular_proposta), "
-            "pergunte se está tudo certo e, só depois do 'sim' dele numa mensagem seguinte, "
-            "chame confirmar_pedido e então fechar_acordo."
+            "O cliente ainda não confirmou a ficha do pedido. Mostre a ficha (calcular_proposta) "
+            "e, só depois do 'sim' dele numa mensagem seguinte, chame confirmar_pedido e então "
+            "fechar_acordo.",
+            passo=_ficha_correta("fechar_acordo"),
         )
     perfil = await ctx.config.obter_perfil(ctx.loja_id)
     if estado.retirada is None:
         raise ErroFerramenta(
             "Falta combinar a retirada ou a entrega: chame agendar_retirada (com o dia e o "
-            "horário que o cliente escolher) antes de fechar o acordo. Pergunte uma coisa por "
-            "vez.",
-            proxima_pergunta=await _proxima_pergunta(ctx, estado, perfil),
+            "horário que o cliente escolher) antes de fechar o acordo.",
+            passo=_passo_da_entrega(ctx, estado, perfil, "fechar_acordo"),
         )
     if entrega_por_motoboy(estado.retirada) and not (perfil and perfil.entrega_motoboy):
         raise ErroFerramenta(
@@ -170,7 +177,11 @@ async def _fechar_acordo(
     )
     if estado.acordo is not None and mesmo_acordo(estado.acordo, acordo):
         acordo["fechado_em"] = estado.acordo["fechado_em"]  # idempotente: nada mudou
-    return _Saida(conteudo_para_ia(acordo, tipo, estado.tratamento), replace(estado, acordo=acordo))
+    return _Saida(
+        conteudo_para_ia(acordo, tipo, estado.tratamento),
+        replace(estado, acordo=acordo),
+        Candidato(Passo.NENHUM, "fechar_acordo", motivo=MotivoSemPergunta.DOCUMENTO),
+    )
 
 
 _ACORDO_AVISADO: dict[str, Any] = {
@@ -185,7 +196,7 @@ _VENDEDOR_JA_AVISADO: dict[str, Any] = {
     "status": "ok",
     "mensagem": (
         "O vendedor já foi avisado de que o cliente quer falar com uma pessoa. Diga isso ao "
-        "cliente em uma frase e siga ajudando com o que ele perguntar."
+        "cliente e siga ajudando com o que ele perguntar."
     ),
 }
 _MOTIVOS_TEXTO = ", ".join(m.value for m in MOTIVOS_DA_IA)
@@ -230,6 +241,7 @@ async def _chamar_vendedor(
         return _Saida(
             {"status": "ok", "mensagem": "O vendedor já foi acionado e vai continuar a conversa."},
             estado,
+            candidato_handoff("chamar_vendedor"),
         )
     motivo = motivo_valido(texto)
     if motivo is None:
@@ -241,10 +253,18 @@ async def _chamar_vendedor(
     _exigir_evidencia(motivo, estado, ctx)
     if motivo is MotivoTransferencia.ACORDO_FECHADO:
         # o aviso ao vendedor sai ao fim da rodada (`acordo_avisado`), sem tirar a conversa da IA
-        return _Saida(dict(_ACORDO_AVISADO), estado)
+        return _Saida(
+            dict(_ACORDO_AVISADO),
+            estado,
+            Candidato(Passo.NENHUM, "chamar_vendedor", motivo=MotivoSemPergunta.ACORDO),
+        )
     if motivo is MotivoTransferencia.PEDIDO_DO_CLIENTE and estado.ia_retornou:
         # a IA voltou sozinha depois de esperar: o pedido de novo so avisa o vendedor
-        return _Saida(dict(_VENDEDOR_JA_AVISADO), replace(estado, reavisar_vendedor=True))
+        return _Saida(
+            dict(_VENDEDOR_JA_AVISADO),
+            replace(estado, reavisar_vendedor=True),
+            candidato_handoff("chamar_vendedor"),
+        )
     novo = replace(
         estado, handoff_solicitado=True, motivo_handoff=motivo.value, devolvida_a_ia=False
     )
@@ -257,6 +277,7 @@ async def _chamar_vendedor(
             ),
         },
         novo,
+        candidato_handoff("chamar_vendedor"),
     )
 
 

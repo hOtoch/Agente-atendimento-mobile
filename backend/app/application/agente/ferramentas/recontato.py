@@ -17,6 +17,7 @@ from app.application.agente.estado import EstadoAtendimento
 from app.application.config.modelos import LojaNaoEncontrada
 from app.application.llm import DefinicaoFerramenta
 from app.domain.followup import Decisor, MotivoRetorno
+from app.domain.proximo_passo import Candidato, MotivoSemPergunta, Passo
 
 from ._comum import Ferramenta, _objeto, _Saida, _texto_obrigatorio, _texto_opcional, _txt
 
@@ -49,7 +50,7 @@ def _data_opcional(entrada: dict[str, Any], hoje: date) -> date | None:
         ) from None
     if data < hoje:
         raise ErroFerramenta(
-            "Essa data já passou. Pergunte ao cliente qual é a melhor data para falar de novo."
+            "Essa data já passou.", passo=Candidato(Passo.DATA_RETORNO, "registrar_retorno")
         )
     return data
 
@@ -62,19 +63,36 @@ async def _programa_da_loja(ctx: ContextoFerramentas) -> str | None:
     return None if perfil is None else perfil.programa_indicacao
 
 
-def _proximo_passo(decisor: str | None, tem_data: bool, programa: str | None) -> str:
+def _situacao_do_retorno(
+    decisor: str | None, tem_data: bool, programa: str | None
+) -> tuple[str | None, Candidato | None]:
+    """O fato que a IA precisa saber e o passo candidato (o `decidir` escolhe o que perguntar)."""
+    origem = "registrar_retorno"
     if decisor == Decisor.SIM and not tem_data:
-        return "Pergunte ao cliente qual é a melhor data para você falar com ele de novo."
+        return (
+            "Falta combinar a data para falar de novo com o cliente.",
+            Candidato(Passo.DATA_RETORNO, origem),
+        )
     if decisor == Decisor.NAO:
         if programa:
             return (
-                "Veja se ele é um cliente em potencial; se não for, apresente o programa de "
-                "indicação (o texto da loja) e pergunte se ele quer indicar alguém."
+                "O cliente não decide a compra. Se ele for um cliente em potencial, siga com "
+                "ele; se não for, o programa de indicação da loja (programa_indicacao) pode ser "
+                "apresentado.",
+                Candidato(Passo.INDICAR, origem),
             )
-        return "Agradeça e deixe a porta aberta para quando ele quiser voltar."
+        return (
+            "O cliente não decide a compra: agradeça e deixe a porta aberta para quando ele "
+            "quiser voltar.",
+            Candidato(Passo.NENHUM, origem, motivo=MotivoSemPergunta.DESPEDIDA),
+        )
     if tem_data:
-        return "Confirme com o cliente a data combinada e agradeça, sem falar de valores."
-    return "Siga a conversa normalmente."
+        return (
+            "Data de retorno combinada: confirme a data com o cliente e agradeça, sem falar de "
+            "valores.",
+            Candidato(Passo.NENHUM, origem, motivo=MotivoSemPergunta.DESPEDIDA),
+        )
+    return None, None
 
 
 async def _registrar_retorno(
@@ -97,15 +115,16 @@ async def _registrar_retorno(
         decisor=decisor.value if decisor is not None else estado.decisor,
     )
     programa = await _programa_da_loja(ctx)
+    situacao, passo = _situacao_do_retorno(novo.decisor, novo.data_retorno is not None, programa)
     conteudo = {
         "status": "ok",
         "data_retorno": None if novo.data_retorno is None else novo.data_retorno.isoformat(),
         "motivo_retorno": novo.motivo_retorno,
         "decisor": novo.decisor,
         "programa_indicacao": programa if novo.decisor == Decisor.NAO else None,
-        "proximo_passo": _proximo_passo(novo.decisor, novo.data_retorno is not None, programa),
+        **({"situacao": situacao} if situacao else {}),
     }
-    return _Saida(conteudo, novo)
+    return _Saida(conteudo, novo, passo)
 
 
 def _telefone(entrada: dict[str, Any]) -> str:

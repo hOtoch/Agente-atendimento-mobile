@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime
 from app.application.agente.estado import EstadoAtendimento
 from app.application.config.entradas import EntradaPagamento
 from app.application.config.modelos import PerfilLoja
+from app.domain.proximo_passo import Passo
 
 from .apoio_ferramentas import (
     COMPRA_HOJE_12X,
@@ -287,8 +288,8 @@ async def test_ferramentas_que_nao_mudam_nada_mantem_o_acordo() -> None:
     assert not v.estado.handoff_solicitado  # o acordo avisa o vendedor, sem transferir
 
 
-async def test_sem_retirada_devolve_a_pergunta_pronta() -> None:
-    """Sem retirada combinada, `fechar_acordo` devolve a mesma pergunta pronta do dominio."""
+async def test_sem_retirada_devolve_o_passo_do_horario() -> None:
+    """Sem retirada combinada, `fechar_acordo` devolve o passo do horario, com os fatos da loja."""
     amb = await criar_ambiente()
     estado, _ = await amb.seq(
         VAZIO,
@@ -305,10 +306,9 @@ async def test_sem_retirada_devolve_a_pergunta_pronta() -> None:
         "fechar_acordo", {}, estado
     )
     assert r.erro and r.estado.acordo is None
-    assert r.conteudo["proxima_pergunta"] == (
-        "Que horas fica melhor para você retirar hoje na loja? Ela abre das 9h às 18h."
-    )
-    assert r.conteudo["proxima_pergunta"].count("?") == 1
+    assert "proxima_pergunta" not in r.conteudo
+    assert r.passo is not None and r.passo.passo is Passo.HORARIO_RETIRADA
+    assert r.passo.detalhe == {"dia": "hoje", "funcionamento": "das 9h às 18h"}
 
 
 async def test_regressao_2026_12_11_mensagem_final_traz_a_linha_do_desconto_da_ficha() -> None:

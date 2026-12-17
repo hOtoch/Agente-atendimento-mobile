@@ -11,6 +11,7 @@ from dataclasses import replace
 
 from app.application.agente.estado import EstadoAtendimento
 from app.domain.ficha import TipoPagamento
+from app.domain.proximo_passo import Passo
 
 from .apoio_ferramentas import HOJE, Ambiente, criar_ambiente
 
@@ -59,7 +60,7 @@ async def test_checklist_do_usado_continua_depois_da_troca_registrada() -> None:
 # --- registrar_compra ---------------------------------------------------------------------------
 
 
-async def test_compra_sem_prova_nao_grava_e_devolve_a_pergunta() -> None:
+async def test_compra_sem_prova_nao_grava_e_devolve_o_passo() -> None:
     amb = _fala(await criar_ambiente(), "quero o cinza")
     entrada = {"data_prevista": HOJE.isoformat(), "tipo_pagamento": "pix"}
     r = await amb.rodar("registrar_compra", entrada, VAZIO)
@@ -68,7 +69,8 @@ async def test_compra_sem_prova_nao_grava_e_devolve_a_pergunta() -> None:
     assert ficha.data_prevista_compra is None and ficha.pagamento.tipo is None
     assert set(r.conteudo["nao_registrado"]) == {"data prevista da compra", "forma de pagamento"}
     assert "não presuma" in r.conteudo["instrucao"].lower()
-    assert r.conteudo["proxima_pergunta"]
+    assert "proxima_pergunta" not in r.conteudo
+    assert r.passo is not None and r.passo.passo is Passo.DATA
 
 
 async def test_compra_grava_so_o_que_o_cliente_disse() -> None:
