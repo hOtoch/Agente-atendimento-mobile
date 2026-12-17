@@ -32,7 +32,7 @@ from app.adapters.outbound.db.eval_curadoria import RepositorioEvalSql
 from app.adapters.outbound.db.followup import RepositorioConfigFollowupSql
 from app.adapters.outbound.db.horario_ia import RepositorioHorarioIaSql
 from app.adapters.outbound.db.mensagens_apontaveis import LeitorMensagensApontaveisSql
-from app.adapters.outbound.db.metricas import LeitorMetricasSql
+from app.adapters.outbound.db.metricas import LeitorHorarioLojaSql, LeitorMetricasSql
 from app.adapters.outbound.db.onboarding import SituacaoLojasSql
 from app.adapters.outbound.db.painel import RepositorioPainelSql
 from app.adapters.outbound.db.perfil_atendimento import RepositorioPerfisSql
@@ -171,7 +171,9 @@ def get_configurar_horario_ia(
 def get_metricas_agente(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> MetricasAgente:
-    return MetricasAgente(RepositorioLojasSql(session), LeitorMetricasSql(session))
+    return MetricasAgente(
+        RepositorioLojasSql(session), LeitorMetricasSql(session), LeitorHorarioLojaSql(session)
+    )
 
 
 def get_casos_apontamentos_loja(

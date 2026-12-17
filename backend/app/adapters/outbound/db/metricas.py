@@ -8,6 +8,7 @@ Percentil p95 via `percentile_cont` (interpolacao linear), arredondado a 1 casa 
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -17,6 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.metricas import (
+    AtividadeIa,
     CelulaHorario,
     ContagemPorTipo,
     DiaBruto,
@@ -26,6 +28,7 @@ from app.application.metricas import (
     UsoFerramenta,
     UsoModelo,
 )
+from app.domain.fora_do_horario import HandoffIa, RespostaIa
 from app.domain.metricas import (
     EVENTO_SEM_RESPOSTA,
     EVENTO_VIGIA_DISPAROU,
@@ -136,12 +139,34 @@ SELECT count(DISTINCT lead_id) FROM eventos
 WHERE {_PERIODO} AND tipo = 'dono_mudou' AND payload->>'motivo' IS NOT NULL
 """
 
-_SQL_ACORDOS = f"""
-SELECT count(DISTINCT lead_id) FROM eventos
-WHERE {_PERIODO} AND lead_id IS NOT NULL AND (
+_ACORDO_FECHADO = f"""{_PERIODO} AND lead_id IS NOT NULL AND (
   (tipo = 'handoff_resumo' AND jsonb_typeof(payload->'acordo') = 'object')
   OR (tipo = 'dono_mudou' AND payload->>'motivo' = 'acordo_fechado')
-)
+)"""
+
+_SQL_ACORDOS = f"SELECT count(DISTINCT lead_id) FROM eventos WHERE {_ACORDO_FECHADO}"
+_SQL_LEADS_COM_ACORDO = f"SELECT DISTINCT lead_id FROM eventos WHERE {_ACORDO_FECHADO}"
+
+# Respostas da IA do periodo, cada uma com a ultima mensagem do cliente antes dela (LATERAL
+# aproveita o indice conversa_id + criado_em). So busca linhas: a conta e do dominio.
+_SQL_RESPOSTAS_IA = """
+SELECT m.conversa_id, c.lead_id, m.criado_em, cliente.criado_em
+FROM mensagens m
+JOIN conversas c ON c.id = m.conversa_id
+LEFT JOIN LATERAL (
+  SELECT e.criado_em FROM mensagens e
+  WHERE e.conversa_id = m.conversa_id AND e.direcao = 'entrada' AND e.criado_em < m.criado_em
+  ORDER BY e.criado_em DESC LIMIT 1
+) cliente ON true
+WHERE m.loja_id = :loja AND m.criado_em >= :ini AND m.criado_em < :fim
+  AND m.direcao = 'saida' AND m.autor = 'ia'
+ORDER BY m.criado_em
+"""
+
+_SQL_HANDOFFS_DATADOS = f"""
+SELECT lead_id, criado_em FROM eventos
+WHERE {_PERIODO} AND tipo = 'dono_mudou' AND payload->>'motivo' IS NOT NULL
+ORDER BY criado_em
 """
 
 _SQL_ERROS_LLM = f"""
@@ -256,6 +281,22 @@ class LeitorMetricasSql:
             ),
         )
 
+    async def atividade_ia(self, loja_id: UUID, periodo: Periodo) -> AtividadeIa:
+        respostas = [
+            RespostaIa(conversa, lead, enviada, cliente)
+            for conversa, lead, enviada, cliente in await self._linhas(
+                _SQL_RESPOSTAS_IA, loja_id, periodo
+            )
+        ]
+        acordos = frozenset(
+            lead for (lead,) in await self._linhas(_SQL_LEADS_COM_ACORDO, loja_id, periodo)
+        )
+        handoffs = [
+            HandoffIa(lead, quando)
+            for lead, quando in await self._linhas(_SQL_HANDOFFS_DATADOS, loja_id, periodo)
+        ]
+        return AtividadeIa(respostas, acordos, handoffs)
+
     async def dias(self, loja_id: UUID, periodo: Periodo) -> list[DiaBruto]:
         async def q(sql: str) -> list[Any]:
             return await self._linhas(sql, loja_id, periodo)
@@ -285,3 +326,19 @@ class LeitorMetricasSql:
             )
             for dia in todos
         ]
+
+
+class LeitorHorarioLojaSql:
+    """Le so `perfil_loja.horarios` (a grade da loja) para o ganho fora do horario."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._s = session
+
+    async def horarios(self, loja_id: UUID) -> Mapping[str, str]:
+        resultado = await self._s.execute(
+            text("SELECT horarios FROM perfil_loja WHERE loja_id = :loja"), {"loja": loja_id}
+        )
+        linha = resultado.first()
+        if linha is None or not isinstance(linha[0], dict):
+            return {}
+        return {str(k): str(v) for k, v in linha[0].items()}

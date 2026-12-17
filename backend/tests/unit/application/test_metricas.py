@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from datetime import date
+from collections.abc import Mapping, Sequence
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -11,6 +11,7 @@ import pytest
 
 from app.application.config.modelos import ErrosDeValidacao, LojaNaoEncontrada
 from app.application.metricas import (
+    AtividadeIa,
     CelulaHorario,
     ContagemPorTipo,
     DiaBruto,
@@ -21,6 +22,7 @@ from app.application.metricas import (
     UsoFerramenta,
     UsoModelo,
 )
+from app.domain.fora_do_horario import HandoffIa, RespostaIa
 from app.domain.metricas import Periodo
 
 SONNET = "claude-sonnet-5-5"
@@ -43,9 +45,11 @@ class LeitorFalso:
         self,
         totais: dict[Periodo, TotaisPeriodo] | None = None,
         dias: dict[Periodo, list[DiaBruto]] | None = None,
+        atividade: dict[Periodo, AtividadeIa] | None = None,
     ) -> None:
         self._totais = totais or {}
         self._dias = dias or {}
+        self._atividade = atividade or {}
         self.consultas: list[Periodo] = []
 
     async def totais(self, loja_id: UUID, periodo: Periodo) -> TotaisPeriodo:
@@ -55,11 +59,36 @@ class LeitorFalso:
     async def dias(self, loja_id: UUID, periodo: Periodo) -> Sequence[DiaBruto]:
         return self._dias.get(periodo, [])
 
+    async def atividade_ia(self, loja_id: UUID, periodo: Periodo) -> AtividadeIa:
+        return self._atividade.get(periodo, AtividadeIa((), frozenset(), ()))
+
+
+class HorarioFalso:
+    def __init__(self, horarios: Mapping[str, str] | None = None) -> None:
+        self._horarios = horarios or {}
+
+    async def horarios(self, loja_id: UUID) -> Mapping[str, str]:
+        return self._horarios
+
+
+GRADE = {
+    "seg": "09:00-18:00",
+    "ter": "09:00-18:00",
+    "qua": "09:00-18:00",
+    "qui": "09:00-18:00",
+    "sex": "09:00-18:00",
+    "sab": "09:00-13:00",
+}
+
 
 def _caso(
-    leitor: LeitorFalso, *, existe: bool = True, hoje: date = date(2026, 11, 22)
+    leitor: LeitorFalso,
+    *,
+    existe: bool = True,
+    hoje: date = date(2026, 11, 22),
+    horarios: Mapping[str, str] | None = None,
 ) -> MetricasAgente:
-    return MetricasAgente(LojasFalso(existe), leitor, hoje=lambda: hoje)
+    return MetricasAgente(LojasFalso(existe), leitor, HorarioFalso(horarios), hoje=lambda: hoje)
 
 
 def _uso(modelo: str = SONNET, e: int = 0, s: int = 0, cl: int = 0, ce: int = 0) -> UsoModelo:
@@ -322,3 +351,106 @@ async def test_sem_resposta_e_vigia_contam_como_erro() -> None:
     assert r.erros.total == 1 + 2 + 3 + 4
     assert r.kpis.erros.valor == 10
     assert r.kpis.erros.anterior == 1
+
+
+# --- ganho fora do horario ----------------------------------------------------------------------
+
+
+def _fora(quando_local: datetime, lead: UUID | None = None) -> RespostaIa:
+    """Resposta da IA; `quando_local` e a hora de Sao Paulo (UTC-3), gravada em UTC."""
+    instante = quando_local.replace(tzinfo=UTC) + timedelta(hours=3)
+    return RespostaIa(uuid4(), lead or uuid4(), instante, None)
+
+
+NOITE = datetime(2026, 11, 10, 21, 0)  # terca 21h: fora (abre quarta 9h: espera de 12 h)
+SABADO_14 = datetime(2026, 11, 14, 14, 0)  # sabado 14h: fora (abre segunda 9h: 43 h)
+
+
+async def test_sem_grade_none() -> None:
+    leitor = LeitorFalso({ATUAL: TotaisPeriodo(conversas_ativas=10)})
+    r = await _caso(leitor, horarios={}).executar(LOJA, ATUAL.de, ATUAL.ate)
+    assert r.fora_do_horario is None
+
+
+async def test_grade_ilegivel_tambem_e_sem_grade() -> None:
+    r = await _caso(LeitorFalso(), horarios={"Segunda a sexta": "das nove as seis"}).executar(
+        LOJA, ATUAL.de, ATUAL.ate
+    )
+    assert r.fora_do_horario is None
+
+
+async def test_fora_do_horario_taxas() -> None:
+    leads = [uuid4() for _ in range(40)]
+    respostas = [_fora(NOITE, lead) for lead in leads]
+    atividade = AtividadeIa(respostas, frozenset(leads[:6]), ())
+    totais = TotaisPeriodo(conversas_ativas=100)
+    leitor = LeitorFalso({ATUAL: totais}, atividade={ATUAL: atividade})
+    r = await _caso(leitor, horarios=GRADE).executar(LOJA, ATUAL.de, ATUAL.ate)
+    f = r.fora_do_horario
+    assert f is not None
+    assert f.conversas.valor == 40
+    assert f.acordos.valor == 6
+    assert f.taxa_conversao.valor == Decimal("0.15")
+    assert f.fatia.valor == Decimal("0.4")
+
+
+async def test_fora_do_horario_espera_tempo_de_resposta_e_prontos() -> None:
+    lead = uuid4()
+    resposta = RespostaIa(uuid4(), lead, NOITE.replace(tzinfo=UTC) + timedelta(hours=3), None)
+    resposta_b = _fora(SABADO_14)
+    handoff = HandoffIa(lead, NOITE.replace(tzinfo=UTC) + timedelta(hours=5))  # 23h local
+    atividade = AtividadeIa([resposta, resposta_b], frozenset(), [handoff])
+    leitor = LeitorFalso(atividade={ATUAL: atividade})
+    r = await _caso(leitor, horarios=GRADE).executar(LOJA, ATUAL.de, ATUAL.ate)
+    f = r.fora_do_horario
+    assert f is not None
+    assert f.espera_media_ms.valor == Decimal(
+        int(timedelta(hours=27, minutes=30).total_seconds() * 1000)
+    )
+    assert f.tempo_resposta_media_ms.valor is None  # sem `cliente_em` em nenhuma resposta
+    assert f.prontos_vendedor.valor == 1
+
+
+async def test_fora_do_horario_sem_denominador_e_none_nao_zero() -> None:
+    r = await _caso(LeitorFalso(), horarios=GRADE).executar(LOJA, ATUAL.de, ATUAL.ate)
+    f = r.fora_do_horario
+    assert f is not None
+    assert f.conversas.valor == 0
+    assert f.taxa_conversao.valor is None  # 0 acordos / 0 conversas
+    assert f.fatia.valor is None  # sem conversas ativas
+    assert f.espera_media_ms.valor is None
+    assert f.tempo_resposta_media_ms.valor is None
+
+
+async def test_fora_do_horario_compara_anterior() -> None:
+    atual = AtividadeIa([_fora(NOITE) for _ in range(6)], frozenset(), ())
+    antes = AtividadeIa([_fora(NOITE) for _ in range(4)], frozenset(), ())
+    leitor = LeitorFalso(
+        {ATUAL: TotaisPeriodo(conversas_ativas=12), ANTERIOR: TotaisPeriodo(conversas_ativas=8)},
+        atividade={ATUAL: atual, ANTERIOR: antes},
+    )
+    r = await _caso(leitor, horarios=GRADE).executar(LOJA, ATUAL.de, ATUAL.ate)
+    f = r.fora_do_horario
+    assert f is not None
+    assert (f.conversas.valor, f.conversas.anterior) == (6, 4)
+    assert f.conversas.variacao_pct == Decimal("50.0")
+    assert f.fatia.valor == Decimal("0.5")
+    assert f.fatia.anterior == Decimal("0.5")
+    assert f.fatia.variacao_pct == Decimal("0.0")
+    assert f.espera_media_ms.anterior == Decimal(12 * 3600 * 1000)
+    for indicador in (
+        f.conversas, f.acordos, f.taxa_conversao, f.fatia,
+        f.espera_media_ms, f.tempo_resposta_media_ms, f.prontos_vendedor,
+    ):  # fmt: skip
+        assert hasattr(indicador, "anterior") and hasattr(indicador, "variacao_pct")
+
+
+async def test_fora_do_horario_usa_a_mesma_grade_nos_dois_periodos() -> None:
+    """Terca 17h59 local conta como dentro nos dois periodos (nada de grade por periodo)."""
+    dentro = _fora(datetime(2026, 11, 10, 17, 59))
+    leitor = LeitorFalso(
+        atividade={ATUAL: AtividadeIa([dentro], frozenset(), ())},
+    )
+    r = await _caso(leitor, horarios=GRADE).executar(LOJA, ATUAL.de, ATUAL.ate)
+    assert r.fora_do_horario is not None
+    assert r.fora_do_horario.conversas.valor == 0

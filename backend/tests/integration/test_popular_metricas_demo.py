@@ -13,7 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.adapters.outbound.db.config import RepositorioLojasSql
-from app.adapters.outbound.db.metricas import LeitorMetricasSql
+from app.adapters.outbound.db.metricas import LeitorHorarioLojaSql, LeitorMetricasSql
 from app.adapters.outbound.db.models import Conversa, Evento, Lead, Loja, Mensagem
 from app.application.metricas import MetricasAgente
 from app.domain.metricas import FUSO
@@ -93,7 +93,9 @@ async def _real(factory: async_sessionmaker[AsyncSession], loja_id: uuid.UUID) -
 
 async def _metricas(factory: async_sessionmaker[AsyncSession], loja_id: uuid.UUID) -> Any:
     async with factory() as s:
-        caso = MetricasAgente(RepositorioLojasSql(s), LeitorMetricasSql(s), hoje=lambda: HOJE)
+        caso = MetricasAgente(
+            RepositorioLojasSql(s), LeitorMetricasSql(s), LeitorHorarioLojaSql(s), hoje=lambda: HOJE
+        )
         return await caso.executar(loja_id)
 
 
