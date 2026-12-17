@@ -561,7 +561,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `estoque_consultado`, `proposta_apresentada`, `handoff_solicitado` | booleanos de marcos (alimentam o kanban via `fatos_do_lead`). |
 | `motivo_handoff` | texto ou null. |
 | `devolvida_a_ia` | bool (padrão `false`; `de_dict` tolera a chave ausente). `true` depois que a conversa volta à IA (devolução manual ou automática); `false` quando a transferência acontece. Desde o M21 nenhuma regra lê o campo (a antiga trava `nao_transferido` saiu). |
-| `ia_retornou`, `frase_retorno` | bool (padrão `false`) e texto ou null. M21: `ia_retornou` é `true` só na devolução **automática** (vendedor sem responder no prazo); a devolução manual grava `false`. `frase_retorno` é o que a IA diz ao voltar; o gancho de saída `retorno` a consome na 1ª resposta. |
+| `ia_retornou`, `frase_retorno` | bool (padrão `false`) e texto ou null. M21: `ia_retornou` é `true` só na devolução **automática** (vendedor sem responder no prazo); a devolução manual grava `false`. `frase_retorno` é o que a IA diz ao voltar; desde a spec 054 ela é um fato na nota do turno (`retorno.antes`) e é apagada quando a 1ª resposta é entregue (`_Turno._entregar`), não por um gancho que cola o texto. |
 | `reavisar_vendedor` | bool (padrão `false`). O cliente pediu uma pessoa depois do retorno: o vendedor é reavisado sem transferir; volta a `false` quando o aviso sai. |
 | `acordo_avisado` | bool (padrão `false`). O vendedor já foi avisado do acordo fechado (uma vez só). |
 | `brindes_pedidos` | lista de textos (até 5, 140 caracteres cada) com os brindes que o cliente pediu; vai ao resumo do vendedor. |
@@ -631,6 +631,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `limite_iteracoes` | orquestrador | `{"max_iteracoes"}`. |
 | `resposta_descartada` | orquestrador | `{"mensagens_novas", "descartes_seguidos", "max_descartes", "texto"}`. |
 | `objetivo_nao_cumprido` | `ProcessarConversa._Turno._fechar_objetivo` (spec 052) | `{"falta": "sem_pergunta" \| "duas_perguntas" \| "pergunta_proibida"}`: a resposta saiu sem cumprir o objetivo do turno mesmo depois da reescrita (o código não cola nem corta a pergunta). Gravado só na falha. O evento `objetivo_do_turno` (`{"passo", "origem", "modo", "motivo"}`) **não** vai para esta tabela: só para o rastro da rodada. O `pergunta_acrescentada` (M28) deixou de existir. |
+| `conferencia_nao_cumprida` | `ProcessarConversa._Turno._entregar` (spec 054) | `{"faltas": [<id>, ...]}`: o texto que saiu ainda falha algum verificador (a reescrita não resolveu, ou o limite de uma por rodada já tinha sido gasto). O id é o nome do módulo do verificador: `desconto_pedido`, `troca_presumida`, `repeticao`, `retorno` (e `preco_pedido`, `cor_mais_barata` ou `ameaca` só quando o código não os reparou). `objetivo` e `uma_pergunta` ficam de fora: já gravam `objetivo_nao_cumprido`. Gravado só na falha. Os avisos `pergunta_repetida` e `frase_repetida` deixaram de existir. |
 
 Marca de demonstração: eventos criados por `popular_metricas_demo.py` carregam `payload.demo = true` (seção 8).
 
