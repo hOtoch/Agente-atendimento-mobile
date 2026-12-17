@@ -13,7 +13,8 @@ vezes: o cliente nao respondeu e a IA perguntou de novo. O codigo decide e garan
   preco continua travado na capacidade); a marca cai quando a capacidade entra na ficha.
 - `falta` (verificador, spec 054): se o texto repete a pergunta de um assunto ignorado
   (`perguntas_anteriores` mais `ignoradas`) ou uma frase com valor em R$ ou o aviso de pre-analise
-  que ja estavam na ultima resposta da IA (`estado.ultima_resposta_ia`; criterio em
+  que ja estavam na ultima resposta da IA (`estado.ultima_resposta_ia`) ou em QUALQUER resposta
+  anterior da conversa (`estado.valores_ditos`, spec 056; criterio em
   `domain/repeticao.frases_repetidas`), devolve a nota para a IA reescrever. Caso real de
   2026-12-07: 5 respostas seguidas repetiram "Pela tabela, seu iPhone 11 256GB vale ate R$
   1.050,00 [...] Com a troca [...] R$ 3.950,00". Nao confere quando o cliente pediu preco ou o
@@ -21,13 +22,18 @@ vezes: o cliente nao respondeu e a IA perguntou de novo. O codigo decide e garan
   do pedido repete o aviso de proposito), nem a estimativa final da troca, que sai uma vez por
   construcao. A nota nao dita tamanho nem frase.
 - `depois` (saida, antes da `validacao_saida`): nao corta mais o texto (antes da spec 054 tirava a
-  frase-pergunta e as frases repetidas). So grava a resposta enviada em `ultima_resposta_ia`.
+  frase-pergunta e as frases repetidas). Grava a resposta enviada em `ultima_resposta_ia` e
+  acrescenta os valores em R$ dela (mensagens prontas inclusive) a `valores_ditos`. Caso real de
+  2026-12-17: o preco saiu na 3a resposta e voltou igual na 5a; a 4a (sem preco) escondia a
+  repeticao da comparacao so com a ultima.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import replace
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento
@@ -42,6 +48,7 @@ from app.domain.repeticao import (
     frases_repetidas,
     ignoradas,
     podem_ser_perguntados_de_novo,
+    valores_em_reais,
 )
 
 _ROTULO: dict[AssuntoPergunta, str] = {
@@ -160,12 +167,55 @@ def _estimativa_do_turno(resultados: Sequence[dict[str, Any]]) -> bool:
     return False
 
 
+_DECIMAL_EM_TEXTO = re.compile(r"^\d+\.\d{2}$")
 _FERRAMENTAS_DE_PRECO = frozenset({"consultar_preco", "calcular_proposta", "liberar_desconto"})
 
 
-def _consultou_preco(resultados: Sequence[dict[str, Any]]) -> bool:
-    """O turno consultou preco com sucesso: a resposta e a conta que o cliente pediu."""
-    return any(r.get("nome") in _FERRAMENTAS_DE_PRECO and not r.get("erro") for r in resultados)
+def _decimais(textos: Sequence[str]) -> set[Decimal]:
+    achados: set[Decimal] = set()
+    for texto in textos:
+        try:
+            achados.add(Decimal(texto))
+        except InvalidOperation:
+            continue
+    return achados
+
+
+def _valores_ditos(estado: EstadoAtendimento) -> set[Decimal]:
+    """Os valores ja ditos na conversa: os gravados e os da ultima resposta (estado antigo)."""
+    return _decimais(estado.valores_ditos) | valores_em_reais(estado.ultima_resposta_ia or "")
+
+
+def _valores_do_resultado(saida: object) -> set[Decimal]:
+    """Os valores em R$ ("R$ 5.984,05", o formato do dinheiro) ou decimais em texto ("5984.05") que
+    o resultado de uma ferramenta traz, em qualquer nivel."""
+    if isinstance(saida, str):
+        achados = valores_em_reais(saida)
+        if _DECIMAL_EM_TEXTO.match(saida):
+            achados.add(Decimal(saida))
+        return achados
+    achados = set()
+    if isinstance(saida, dict):
+        for valor in saida.values():
+            achados |= _valores_do_resultado(valor)
+    elif isinstance(saida, list | tuple):
+        for valor in saida:
+            achados |= _valores_do_resultado(valor)
+    return achados
+
+
+def _consultou_preco_com_valor_novo(
+    resultados: Sequence[dict[str, Any]], ditos: set[Decimal]
+) -> bool:
+    """O turno consultou preco com sucesso e o resultado traz algum valor que ainda nao foi dito:
+    a resposta e a conta nova que o cliente pediu. Consulta que so devolve o que ja saiu (caso de
+    2026-12-17) nao dispensa a conferencia."""
+    for r in resultados:
+        if r.get("nome") not in _FERRAMENTAS_DE_PRECO or r.get("erro"):
+            continue
+        if _valores_do_resultado(r.get("saida")) - ditos:
+            return True
+    return False
 
 
 def _frases_repetidas_do_turno(
@@ -174,15 +224,16 @@ def _frases_repetidas_do_turno(
     texto: str,
     resultados: Sequence[dict[str, Any]],
 ) -> tuple[str, ...]:
-    """As frases com valor ou aviso da resposta anterior que o texto repete sem motivo."""
+    """As frases com valor ou aviso ja ditos que o texto repete sem motivo."""
+    ditos = _valores_ditos(estado)
     if (
         _cliente_pediu_valor(ctx)
         or e_mensagem_pronta(texto, resultados)
         or _estimativa_do_turno(resultados)
-        or _consultou_preco(resultados)
+        or _consultou_preco_com_valor_novo(resultados, ditos)
     ):
         return ()
-    return frases_repetidas(texto, estado.ultima_resposta_ia)
+    return frases_repetidas(texto, estado.ultima_resposta_ia, ditos)
 
 
 def _pediu_a_cor(resultados: Sequence[dict[str, Any]]) -> bool:
@@ -246,5 +297,10 @@ async def depois(
     texto: str,
     resultados: Sequence[dict[str, Any]],
 ) -> SaidaProcessada:
-    """Nao corta mais o texto (spec 054): a conferencia e o `falta`. Grava a resposta enviada."""
-    return SaidaProcessada(texto=texto, estado=replace(estado, ultima_resposta_ia=texto))
+    """Nao corta mais o texto (spec 054): a conferencia e o `falta`. Grava a resposta enviada e os
+    valores em R$ dela (spec 056; roda tambem para a mensagem pronta)."""
+    novos = sorted(valores_em_reais(texto) - _decimais(estado.valores_ditos))
+    ditos = estado.valores_ditos + tuple(f"{v:.2f}" for v in novos)
+    return SaidaProcessada(
+        texto=texto, estado=replace(estado, ultima_resposta_ia=texto, valores_ditos=ditos)
+    )

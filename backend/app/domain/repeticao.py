@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 
@@ -279,9 +279,10 @@ def _frases(texto: str) -> list[str]:
     return frases
 
 
-def _valores_em_reais(normal: str) -> set[Decimal]:
+def valores_em_reais(texto: str) -> set[Decimal]:
+    """Os valores em R$ do texto ("R$ 5.984,05" -> Decimal("5984.05")): o criterio da repeticao."""
     achados: set[Decimal] = set()
-    for bruto in _VALOR_REAIS.findall(normal):
+    for bruto in _VALOR_REAIS.findall(_normalizar(texto)):
         try:
             achados.add(Decimal(bruto.replace(".", "").replace(",", ".")))
         except InvalidOperation:
@@ -289,24 +290,30 @@ def _valores_em_reais(normal: str) -> set[Decimal]:
     return achados
 
 
-def frases_repetidas(resposta: str, anterior: str | None) -> tuple[str, ...]:
-    """Frases da `resposta` (que nao sao perguntas) que ja estavam na `anterior`: citam um valor
-    em R$ e todos os valores dela foram ditos la (um valor novo mantem a frase), ou, sem valor,
-    trazem o aviso de pre-analise / "aparelho em maos" que la tambem estava.
+def frases_repetidas(
+    resposta: str,
+    anterior: str | None,
+    ditos: Collection[Decimal] = frozenset(),
+) -> tuple[str, ...]:
+    """Frases da `resposta` (que nao sao perguntas) que ja foram ditas: citam um valor em R$ e
+    todos os valores dela estao em `ditos` (os valores de qualquer resposta anterior da conversa,
+    spec 056) ou na `anterior` (um valor novo mantem a frase), ou, sem valor, trazem o aviso de
+    pre-analise / "aparelho em maos" que a `anterior` tambem tinha.
 
     A pergunta nunca entra aqui (as perguntas repetidas sao do gancho de `assuntos_da_resposta`).
     """
-    if not anterior or not anterior.strip():
+    tem_anterior = bool(anterior and anterior.strip())
+    if not tem_anterior and not ditos:
         return ()
-    normal_anterior = _normalizar(anterior)
-    valores_anteriores = _valores_em_reais(normal_anterior)
+    normal_anterior = _normalizar(anterior) if anterior and tem_anterior else ""
+    valores_anteriores = valores_em_reais(normal_anterior) | set(ditos)
     tinha_aviso = _AVISO.search(normal_anterior) is not None
     repetidas: list[str] = []
     for frase in _frases(resposta):
         if "?" in frase or frase in repetidas:
             continue
         normal = _normalizar(frase)
-        valores = _valores_em_reais(normal)
+        valores = valores_em_reais(normal)
         # com valor: so e repeticao se todos ja foram ditos (valor novo = informacao nova)
         if (valores and valores <= valores_anteriores) or (
             not valores and tinha_aviso and _AVISO.search(normal)
