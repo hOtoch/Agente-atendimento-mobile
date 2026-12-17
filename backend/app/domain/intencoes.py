@@ -22,7 +22,7 @@ from enum import StrEnum
 from typing import Protocol
 
 from app.domain.estoque import Condicao
-from app.domain.horario_loja import GradeLoja, _faixa_legivel, texto_do_horario
+from app.domain.horario_loja import GradeLoja, faixa_legivel, texto_do_horario
 
 
 class TipoPergunta(StrEnum):
@@ -361,7 +361,7 @@ def _responder_horario(pergunta: Pergunta, perfil: PerfilFaq, hoje: date | None)
     if situacao is _FECHADO:
         return f"{rotulo} a loja não abre."
     faixa = grade.dias[indice] if grade is not None else None
-    legivel = _faixa_legivel(faixa) if faixa is not None else situacao
+    legivel = faixa_legivel(faixa) if faixa is not None else situacao
     return f"{rotulo} nosso horário é {legivel}."
 
 
