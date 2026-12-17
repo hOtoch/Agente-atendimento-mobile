@@ -1,0 +1,410 @@
+"""Proximo passo do turno (spec 052, etapa 1): UM ponto do codigo escolhe o que a resposta persegue.
+
+Caso real de 2026-12-17: a busca no estoque mandou "terminar com uma pergunta" (oferecer o modelo
+parecido) e o gancho do nome mandou perguntar o nome; a IA juntou as duas ("Como posso te chamar e
+quer conferir esse modelo?"). Cada regra do turno dava a sua ordem de pergunta, sem prioridade.
+
+Agora ganchos e ferramentas devolvem `Candidato` (dado, nao texto) e so o `decidir` escolhe, numa
+ordem de prioridade fixa e testada. O codigo decide O QUE perguntar; o LLM decide COMO escrever:
+o `Objetivo` traz a pergunta-modelo no tom da loja (`perguntas.py`, spec 050) e das pendencias da
+ficha (`pergunta_pendente.py`), e o LLM adapta as palavras sem mudar o assunto.
+
+Dominio puro: sem IO e sem importar a camada de aplicacao.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Final
+
+from app.domain.estilo import EstiloTurno
+from app.domain.ficha import Ficha, Pendencia, pendencias
+from app.domain.perfil_atendimento import Ritmo
+from app.domain.pergunta_pendente import NUNCA_PERGUNTADAS, pergunta_da_pendencia
+from app.domain.perguntas import Pergunta, texto_da_pergunta
+from app.domain.preferencia import CampoPreferencia
+
+
+class Passo(StrEnum):
+    NOME = "nome"
+    USO = "uso"
+    ORCAMENTO = "orcamento"
+    MARCA = "marca"
+    OFERECER_EQUIVALENTE = "oferecer_equivalente"
+    ACEITA_COR = "aceita_cor"
+    MODELO = "modelo"
+    CAPACIDADE = "capacidade"
+    CONDICAO = "condicao"
+    COR = "cor"
+    ESCOLHER_OPCAO = "escolher_opcao"
+    SEGUIR_COM_RECOMENDACAO = "seguir_com_recomendacao"
+    DATA = "data"
+    TROCA = "troca"
+    USADO_MODELO = "usado_modelo"
+    USADO_CAPACIDADE = "usado_capacidade"
+    USADO_TELA = "usado_tela"
+    USADO_TRASEIRA = "usado_traseira"
+    USADO_CARCACA = "usado_carcaca"
+    USADO_BATERIA = "usado_bateria"
+    CONFIRMAR_LEITURA_IMAGEM = "confirmar_leitura_imagem"
+    FOTO_NITIDA = "foto_nitida"
+    PAGAMENTO_TIPO = "pagamento_tipo"
+    PAGAMENTO_PARCELAS = "pagamento_parcelas"
+    PAGAMENTO_ENTRADA = "pagamento_entrada"
+    VALOR_CONCORRENTE = "valor_concorrente"
+    ACEITA_OFERTA = "aceita_oferta"  # "Fechamos assim?", cor mais barata
+    VER_UPGRADE = "ver_upgrade"
+    FICHA_CORRETA = "ficha_correta"
+    ENTREGA = "entrega"
+    HORARIO_RETIRADA = "horario_retirada"
+    DATA_RETORNO = "data_retorno"
+    INDICAR = "indicar"
+    NENHUM = "nenhum"
+
+
+class MotivoSemPergunta(StrEnum):
+    AMEACA = "ameaca"
+    HANDOFF = "handoff"
+    ACORDO = "acordo"
+    DESPEDIDA = "despedida"
+    CONTRAPROPOSTA = "contraproposta"
+    DOCUMENTO = "documento"  # ficha/fechamento literal
+
+
+_PROIBEM_PERGUNTA: Final = frozenset(
+    {
+        MotivoSemPergunta.AMEACA,
+        MotivoSemPergunta.CONTRAPROPOSTA,
+        MotivoSemPergunta.HANDOFF,
+        MotivoSemPergunta.DOCUMENTO,
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Candidato:
+    """O que uma ferramenta ou gancho sabe sobre o proximo passo; so o `decidir` escolhe.
+
+    `detalhe` (chaves conhecidas): `modelo` (oferecer o equivalente), `cor` (aceitar a cor),
+    `cores` (lista "preto, azul, branco" da pergunta da cor), `opcoes`, `motivo="preco"` (a
+    pergunta leva a justificativa "Para te passar o valor certinho, ...") e `pagamento=
+    "vista_ou_simulacao"`. O resto vai so para o texto do objetivo.
+    """
+
+    passo: Passo
+    origem: str  # "estoque", "desconto_pedido"... (rastro e testes)
+    detalhe: Mapping[str, str] = field(default_factory=dict)
+    motivo: MotivoSemPergunta | None = None  # so com passo NENHUM
+
+
+class ModoResposta(StrEnum):
+    NORMAL = "normal"
+    FATOS_E_NOME = "fatos_e_nome"  # ritmo direto, 1a resposta sem nome: fatos + so o nome
+    SO_CUMPRIMENTO = "so_cumprimento"  # ritmo consultivo, 1a resposta sem nome: so o nome
+
+
+@dataclass(frozen=True, slots=True)
+class SituacaoTurno:
+    ficha: Ficha
+    nome_conhecido: bool  # estado.nome_cliente ou primeiro_nome_do_perfil(...)
+    nome_perguntado: bool
+    primeira_resposta: bool  # a IA ainda nao respondeu nesta conversa
+    ritmo: Ritmo  # da voz da loja; sem perfil = DIRETO
+    uso_perguntado: bool
+    pular: frozenset[Pendencia]  # assuntos ignorados (repeticao)
+    formas_aceitas: tuple[str, ...]
+    estilo: EstiloTurno | None  # tom/emoji da pergunta-modelo (spec 050)
+    candidatos: tuple[Candidato, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Objetivo:
+    passo: Passo
+    modo: ModoResposta
+    pergunta_modelo: str | None  # no tom do turno; None com NENHUM
+    detalhe: Mapping[str, str]
+    motivo: MotivoSemPergunta | None
+
+    @property
+    def cobra_pergunta(self) -> bool:
+        return self.passo is not Passo.NENHUM
+
+    @property
+    def proibe_pergunta(self) -> bool:
+        return self.passo is Passo.NENHUM and self.motivo in _PROIBEM_PERGUNTA
+
+
+# --- pergunta-modelo: uma tabela so -----------------------------------------------------------
+
+_DA_FICHA: Final[dict[Passo, Pendencia]] = {
+    Passo.MODELO: Pendencia.APARELHO_MODELO,
+    Passo.USADO_MODELO: Pendencia.USADO_MODELO,
+    Passo.USADO_CAPACIDADE: Pendencia.USADO_CAPACIDADE,
+    Passo.USADO_TELA: Pendencia.USADO_TELA,
+    Passo.USADO_TRASEIRA: Pendencia.USADO_TRASEIRA,
+    Passo.USADO_CARCACA: Pendencia.USADO_CARCACA,
+    Passo.USADO_BATERIA: Pendencia.USADO_BATERIA,
+    Passo.PAGAMENTO_PARCELAS: Pendencia.PAGAMENTO_PARCELAS,
+    Passo.PAGAMENTO_ENTRADA: Pendencia.PAGAMENTO_ENTRADA,
+}
+"""Passos cuja pergunta e a frase pronta da pendencia (`pergunta_pendente`, sem tom proprio)."""
+
+_COM_TOM: Final[dict[Passo, Pergunta]] = {
+    Passo.USO: Pergunta.USO,
+    Passo.CAPACIDADE: Pergunta.CAPACIDADE,
+    Passo.CONDICAO: Pergunta.CONDICAO,
+    Passo.COR: Pergunta.COR,
+    Passo.DATA: Pergunta.DATA,
+    Passo.TROCA: Pergunta.TROCA,
+}
+"""Passos cuja pergunta tem versao formal, neutra e descontraida (`perguntas.py`, spec 050)."""
+
+_ESCOLHA_DA_OPCAO: Final = "Qual dessas opções prefere?"  # a mesma de `pergunta_pendente`
+_FRASES_FIXAS: Final[dict[Passo, str]] = {
+    Passo.NOME: "Como posso te chamar?",
+    Passo.ORCAMENTO: "Qual valor você pretende investir?",
+    Passo.MARCA: "Você tem preferência de marca?",
+    Passo.SEGUIR_COM_RECOMENDACAO: "Posso seguir com essa recomendação?",
+    Passo.CONFIRMAR_LEITURA_IMAGEM: "Confere essa leitura da imagem?",
+    Passo.FOTO_NITIDA: "Consegue mandar outra foto, mais nítida?",
+    Passo.VALOR_CONCORRENTE: "Qual valor você viu na outra loja?",
+    Passo.ACEITA_OFERTA: "Fechamos assim?",
+    Passo.VER_UPGRADE: "Quer ver a opção de upgrade?",
+    Passo.FICHA_CORRETA: "Está tudo certo para eu confirmar seu pedido?",
+    Passo.ENTREGA: "Prefere retirar na loja ou receber em casa?",
+    Passo.HORARIO_RETIRADA: "Qual horário fica bom para você retirar?",
+    Passo.DATA_RETORNO: "Quando posso voltar a falar com você?",
+    Passo.INDICAR: "Você conhece alguém que também esteja procurando um aparelho?",
+}
+_NOME_FORMAL: Final = "Como posso lhe chamar?"
+
+
+def _cores_do_detalhe(detalhe: Mapping[str, str]) -> tuple[str, ...]:
+    return tuple(c.strip() for c in detalhe.get("cores", "").split(",") if c.strip())
+
+
+def _pergunta_modelo(passo: Passo, detalhe: Mapping[str, str], s: SituacaoTurno) -> str | None:
+    """A pergunta-modelo do passo no tom do turno; None so no `NENHUM`."""
+    if passo is Passo.NENHUM:
+        return None
+    estilo = s.estilo
+    fonte, tom, emoji = (
+        (estilo.fonte, estilo.tom, estilo.emoji) if estilo is not None else (None, None, None)
+    )
+    if passo in _COM_TOM:
+        return texto_da_pergunta(
+            _COM_TOM[passo],
+            fonte=fonte,
+            tom=tom,
+            emoji=emoji,
+            motivo=detalhe.get("motivo") == "preco",
+            cores=_cores_do_detalhe(detalhe) if passo is Passo.COR else (),
+        )
+    if passo is Passo.NOME:
+        formal = tom is not None and tom.value == "formal"
+        return _NOME_FORMAL if formal else _FRASES_FIXAS[Passo.NOME]
+    if passo is Passo.PAGAMENTO_TIPO:
+        if detalhe.get("pagamento") == "vista_ou_simulacao":
+            return texto_da_pergunta(Pergunta.PAGAMENTO, fonte=fonte, tom=tom, emoji=emoji)
+        return pergunta_da_pendencia(Pendencia.PAGAMENTO_TIPO, formas_aceitas=s.formas_aceitas)
+    if passo in _DA_FICHA:
+        return pergunta_da_pendencia(_DA_FICHA[passo], formas_aceitas=s.formas_aceitas)
+    if passo is Passo.ESCOLHER_OPCAO:
+        return _ESCOLHA_DA_OPCAO
+    if passo is Passo.OFERECER_EQUIVALENTE:
+        modelo = detalhe.get("modelo")
+        return f"Quer conferir o {modelo}?" if modelo else "Quer conferir esse modelo?"
+    if passo is Passo.ACEITA_COR:
+        cor = detalhe.get("cor")
+        return f"Aceita a cor {cor}?" if cor else "Aceita outra cor?"
+    return _FRASES_FIXAS[passo]
+
+
+# --- decisor ----------------------------------------------------------------------------------
+
+_PASSO_DA_PENDENCIA: Final[dict[Pendencia, Passo]] = {
+    Pendencia.APARELHO_MODELO: Passo.MODELO,
+    Pendencia.APARELHO_CAPACIDADE: Passo.CAPACIDADE,
+    Pendencia.ESTOQUE_CONFIRMADO: Passo.COR,
+    Pendencia.DATA_COMPRA: Passo.DATA,
+    Pendencia.TEM_TROCA: Passo.TROCA,
+    Pendencia.USADO_MODELO: Passo.USADO_MODELO,
+    Pendencia.USADO_CAPACIDADE: Passo.USADO_CAPACIDADE,
+    Pendencia.USADO_TELA: Passo.USADO_TELA,
+    Pendencia.USADO_TRASEIRA: Passo.USADO_TRASEIRA,
+    Pendencia.USADO_CARCACA: Passo.USADO_CARCACA,
+    Pendencia.USADO_BATERIA: Passo.USADO_BATERIA,
+    Pendencia.PAGAMENTO_TIPO: Passo.PAGAMENTO_TIPO,
+    Pendencia.PAGAMENTO_PARCELAS: Passo.PAGAMENTO_PARCELAS,
+    Pendencia.PAGAMENTO_ENTRADA: Passo.PAGAMENTO_ENTRADA,
+}
+
+
+def _objetivo(
+    s: SituacaoTurno,
+    passo: Passo,
+    *,
+    detalhe: Mapping[str, str] | None = None,
+    modo: ModoResposta = ModoResposta.NORMAL,
+    motivo: MotivoSemPergunta | None = None,
+) -> Objetivo:
+    d = dict(detalhe or {})
+    return Objetivo(
+        passo=passo,
+        modo=modo,
+        pergunta_modelo=_pergunta_modelo(passo, d, s),
+        detalhe=d,
+        motivo=motivo,
+    )
+
+
+def _passo_da_pendencia(p: Pendencia, ficha: Ficha) -> Passo:
+    """Com a cor ja dada (ou "tanto faz"), o que falta do estoque e escolher a opcao."""
+    if p is Pendencia.ESTOQUE_CONFIRMADO:
+        i = ficha.interesse
+        if i.cor is not None or CampoPreferencia.COR in i.sem_preferencia:
+            return Passo.ESCOLHER_OPCAO
+    return _PASSO_DA_PENDENCIA[p]
+
+
+def _primeira_pendencia(ficha: Ficha, pular: Collection[Pendencia]) -> Pendencia | None:
+    return next(
+        (p for p in pendencias(ficha) if p not in pular and p not in NUNCA_PERGUNTADAS), None
+    )
+
+
+def _quer_uso(s: SituacaoTurno) -> bool:
+    """Ritmo consultivo, uso ainda nao dito nem perguntado e aparelho ainda nao escolhido."""
+    return (
+        s.ritmo is Ritmo.CONSULTIVO
+        and not s.uso_perguntado
+        and not (s.ficha.uso or "").strip()
+        and s.ficha.interesse.sku_estoque_confirmado is None
+    )
+
+
+def decidir(s: SituacaoTurno) -> Objetivo:
+    """O passo do turno. A primeira regra que vale ganha:
+
+    1. um candidato `NENHUM` (ameaca, handoff, acordo, despedida, contraproposta, documento);
+    2. o valor do concorrente (o nome espera);
+    3. nome desconhecido e ainda nao perguntado na primeira resposta (o modo vem do ritmo);
+    4. o ultimo candidato das ferramentas e ganchos deste turno;
+    5. o uso, no ritmo consultivo;
+    6. a primeira pendencia da ficha (sem `pular` nem `NUNCA_PERGUNTADAS`);
+    7. `NENHUM`, sem motivo (a IA pode perguntar e nao e cobrada).
+
+    O nome que ficou para depois (pela regra 2) ou que nunca foi perguntado volta no primeiro
+    turno livre: sem candidato, quando haveria o uso ou uma pendencia a perguntar (regras 5 e 6).
+    Nome ja perguntado nunca mais vira objetivo.
+    """
+    for c in s.candidatos:
+        if c.passo is Passo.NENHUM:
+            return _objetivo(s, Passo.NENHUM, detalhe=c.detalhe, motivo=c.motivo)
+    for c in s.candidatos:
+        if c.passo is Passo.VALOR_CONCORRENTE:
+            return _objetivo(s, c.passo, detalhe=c.detalhe)
+    pede_nome = not s.nome_conhecido and not s.nome_perguntado
+    if pede_nome and s.primeira_resposta:
+        modo = (
+            ModoResposta.SO_CUMPRIMENTO
+            if s.ritmo is Ritmo.CONSULTIVO
+            else ModoResposta.FATOS_E_NOME
+        )
+        return _objetivo(s, Passo.NOME, modo=modo)
+    if s.candidatos:
+        ultimo = s.candidatos[-1]
+        return _objetivo(s, ultimo.passo, detalhe=ultimo.detalhe)
+    pendencia = _primeira_pendencia(s.ficha, s.pular)
+    uso = _quer_uso(s)
+    if pede_nome and (uso or pendencia is not None):
+        return _objetivo(s, Passo.NOME)
+    if uso:
+        return _objetivo(s, Passo.USO)
+    if pendencia is not None:
+        return _objetivo(s, _passo_da_pendencia(pendencia, s.ficha))
+    return _objetivo(s, Passo.NENHUM)
+
+
+# --- o texto que o LLM le ---------------------------------------------------------------------
+
+_DESCRICAO: Final[dict[Passo, str]] = {
+    Passo.NOME: "saber como chamar o cliente",
+    Passo.USO: "saber para que o cliente vai usar o aparelho",
+    Passo.ORCAMENTO: "saber quanto o cliente pretende investir",
+    Passo.MARCA: "saber se o cliente tem preferência de marca",
+    Passo.OFERECER_EQUIVALENTE: "oferecer o modelo equivalente que a loja tem",
+    Passo.ACEITA_COR: "saber se o cliente aceita a cor disponível",
+    Passo.MODELO: "saber qual aparelho o cliente procura",
+    Passo.CAPACIDADE: "saber a capacidade de armazenamento que o cliente quer",
+    Passo.CONDICAO: "saber se o cliente quer novo ou seminovo",
+    Passo.COR: "saber qual cor o cliente prefere",
+    Passo.ESCOLHER_OPCAO: "o cliente escolher entre as opções mostradas",
+    Passo.SEGUIR_COM_RECOMENDACAO: "saber se o cliente quer seguir com a recomendação",
+    Passo.DATA: "saber para quando o cliente pensa em comprar",
+    Passo.TROCA: "saber se o cliente tem aparelho para dar na troca",
+    Passo.USADO_MODELO: "saber o modelo do aparelho usado",
+    Passo.USADO_CAPACIDADE: "saber a capacidade do aparelho usado",
+    Passo.USADO_TELA: "saber o estado da tela do aparelho usado",
+    Passo.USADO_TRASEIRA: "saber o estado do vidro traseiro do aparelho usado",
+    Passo.USADO_CARCACA: "saber o estado da carcaça do aparelho usado",
+    Passo.USADO_BATERIA: "saber a saúde da bateria do aparelho usado",
+    Passo.CONFIRMAR_LEITURA_IMAGEM: "confirmar com o cliente o que foi lido na imagem",
+    Passo.FOTO_NITIDA: "pedir uma foto mais nítida",
+    Passo.PAGAMENTO_TIPO: "saber como o cliente prefere pagar",
+    Passo.PAGAMENTO_PARCELAS: "saber em quantas parcelas o cliente quer pagar",
+    Passo.PAGAMENTO_ENTRADA: "saber o valor da entrada",
+    Passo.VALOR_CONCORRENTE: "saber o valor que o concorrente cobra",
+    Passo.ACEITA_OFERTA: "saber se o cliente aceita a oferta",
+    Passo.VER_UPGRADE: "saber se o cliente quer ver a opção de upgrade",
+    Passo.FICHA_CORRETA: "o cliente confirmar que a ficha está correta",
+    Passo.ENTREGA: "saber se o cliente retira na loja ou recebe em casa",
+    Passo.HORARIO_RETIRADA: "combinar o horário da retirada",
+    Passo.DATA_RETORNO: "combinar quando voltar a falar com o cliente",
+    Passo.INDICAR: "pedir a indicação de alguém",
+}
+_DESCRICAO_SEM_PERGUNTA: Final[dict[MotivoSemPergunta, str]] = {
+    MotivoSemPergunta.AMEACA: "o cliente ameaçou ir embora: faça a contraproposta",
+    MotivoSemPergunta.CONTRAPROPOSTA: "faça a contraproposta",
+    MotivoSemPergunta.HANDOFF: "o vendedor foi chamado: avise o cliente",
+    MotivoSemPergunta.DOCUMENTO: "o documento do pedido sai como está",
+    MotivoSemPergunta.ACORDO: "o acordo está fechado",
+    MotivoSemPergunta.DESPEDIDA: "o cliente está se despedindo: despeça-se sem puxar assunto novo",
+}
+_COMO_PERGUNTAR: Final = (
+    "Pergunta (modelo; adapte as palavras sem mudar o assunto e não faça outra pergunta): "
+)
+
+
+def _detalhe_legivel(detalhe: Mapping[str, str]) -> str:
+    itens = [f"{k}: {v}" for k, v in detalhe.items() if k not in {"motivo", "pagamento"}]
+    return f" ({'; '.join(itens)})" if itens else ""
+
+
+def _linhas_do_nenhum(o: Objetivo) -> Sequence[str]:
+    if o.proibe_pergunta:
+        assert o.motivo is not None
+        return (
+            f"OBJETIVO DO TURNO: {_DESCRICAO_SEM_PERGUNTA[o.motivo]}; "
+            "não faça nenhuma pergunta nesta resposta.",
+        )
+    quando = f"{_DESCRICAO_SEM_PERGUNTA[o.motivo]}; " if o.motivo is not None else ""
+    return (f"OBJETIVO DO TURNO: {quando}não há pergunta obrigatória.",)
+
+
+def texto_do_objetivo(o: Objetivo) -> str:
+    """O bloco que o LLM le (mensagem de estado e resultado de ferramenta)."""
+    if o.passo is Passo.NENHUM:
+        return "\n".join(_linhas_do_nenhum(o))
+    if o.modo is ModoResposta.FATOS_E_NOME:
+        cabeca = (
+            "OBJETIVO DO TURNO: responda com fatos ao que o cliente perguntou, sem pergunta "
+            "sobre isso, e a única pergunta é o nome."
+        )
+    elif o.modo is ModoResposta.SO_CUMPRIMENTO:
+        cabeca = "OBJETIVO DO TURNO: só cumprimente e pergunte o nome; não trate do aparelho ainda."
+    else:
+        cabeca = f"OBJETIVO DO TURNO: {_DESCRICAO[o.passo]}{_detalhe_legivel(o.detalhe)}."
+    return f'{cabeca}\n{_COMO_PERGUNTAR}"{o.pergunta_modelo}"'
