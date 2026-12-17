@@ -15,7 +15,7 @@ Agora o sistema **aprende o jeito de cada loja**, com uma regra de ouro: **na d�
 
 Analogia: é um **funcionário novo no balcão** que recebe a lista de produtos da loja. O que ele reconhece, já põe na vitrine. O que parece celular mas está escrito de um jeito estranho, ele separa numa caixa de "dúvidas" com um post-it (a sugestão da IA). O dono olha a caixa, diz "isso é um Moto G6 Plus 64 GB seminovo" e o funcionário nunca mais pergunta por aquele modelo.
 
-**Quem resolve a fila.** Desde a spec 049 a loja resolve tudo pela tela **Estoque do ERP** do painel (menu "Estoque do ERP", três abas: **Pendentes**, **Regras** e **Importados**; ver [../painel.md](../painel.md)). O comando da equipe (`scripts/cadastro_erp.py`, na VPS) continua existindo para a equipe, lado a lado com a tela: os dois chamam os mesmos casos de uso.
+**Quem resolve a fila.** Desde a spec 049 a loja resolve tudo pela tela **Estoque** do painel (menu "Estoque", rota `/estoque-erp`, chamada "Estoque do ERP" até a spec 055; três abas: **Pendentes**, **Regras** e **Importados**; ver [../painel.md](../painel.md)). O comando da equipe (`scripts/cadastro_erp.py`, na VPS) continua existindo para a equipe, lado a lado com a tela: os dois chamam os mesmos casos de uso.
 
 Na tela o dono vê, em linguagem simples, o que fazer com cada aparelho que o sistema não entendeu (confirmar a sugestão da IA, editar ou dizer "não é celular"), ensina como a loja escreve os tipos e as disponibilidades, desfaz um "não é celular" e corrige um aparelho que já entrou no estoque. Uma **faixa no topo do painel** avisa quando algo está torto (os alertas) e a tela **Lojas** (admin) ganha o selo "ERP pede atenção".
 
@@ -46,11 +46,11 @@ Caminhos a partir de `backend/app/` (exceto o script e a migration).
 | Arquivo | Papel |
 |---|---|
 | `domain/cadastro_erp.py` | Só tipos e o padrão. `ItemCadastro` (item de ERP sem nome de campo do Mercado Phone), `RegrasCadastroErp` (`tipos_celular`, `tipos_fora`, `disponiveis`, `indisponiveis`, `estados`, `capacidades`, `modelos`, `correcoes`, `ignorados`, `nomes_ignorados`; textos sempre normalizados) com `padrao()`, `ModeloDaLoja`, `CorrecaoItem`, `AparelhoTraduzido`, `Pendente`, `Descartado`, `Traducao`, as decisões (`Confirmar`, `NaoECelular`, `VoltarParaFila`, `ClassificarTipo`, `ClassificarDisponibilidade`, `Corrigir`), `SugestaoCadastro`, `StatusSugestao`, `MotivoPendencia`, `AlertaErp`, `TextoVisto`, `ImportadoVisto`, `VistosErp` (agora com `importados`), `PendenteGuardado` |
-| `domain/cadastro_erp_traducao.py` | `traduzir(item, regras)`, `aplicar_decisao(regras, decisao, item)`, `assinatura(item)`, `chave_modelo`, `chave_modelo_do_item`, `descricao_sem_numeros`, `marca_do_nome`, `modelo_limpo`, `parece_celular`, `capacidade_da_descricao`, `estado_da_descricao`, `normalizar_texto`, `MARCAS_CELULAR` |
-| `domain/cadastro_erp_validacao.py` | `validar_sugestao(bruta, marcas)`, `pode_sugerir(feitas_hoje, teto)`, `sugestao_completa(sugestao)` (modelo, marca, capacidade e condição presentes; a cor é opcional), `caiu_mais_da_metade(importados, ultimo_bom)`, `avaliar_alertas(...)`, `CAPACIDADES_CONHECIDAS` |
+| `domain/cadastro_erp_traducao.py` | `traduzir(item, regras)`, `aplicar_decisao(regras, decisao, item)`, `assinatura(item)`, `chave_modelo`, `chave_modelo_do_item`, `tem_identificador`, `sem_marca_no_inicio` (spec 055), `descricao_sem_numeros`, `marca_do_nome`, `modelo_limpo`, `parece_celular`, `capacidade_da_descricao`, `estado_da_descricao`, `normalizar_texto`, `MARCAS_CELULAR` |
+| `domain/cadastro_erp_validacao.py` | `validar_sugestao(bruta, marcas)` (tira a marca do começo do modelo sugerido, spec 055), `pode_sugerir(feitas_hoje, teto)`, `sugestao_completa(sugestao)` (modelo, marca, capacidade e condição presentes; a cor é opcional), `caiu_mais_da_metade(importados, ultimo_bom)`, `avaliar_alertas(...)`, `CAPACIDADES_CONHECIDAS` |
 | `application/cadastro_erp_portas.py` | `RepositorioCadastroErp` e `SugeridorCadastro` (`Protocol`) |
 | `application/cadastro_erp.py` | `ClassificarCadastro`, `ResolverPendente`, `CorrigirItemImportado`, `ConsultarCadastro`, e, da spec 049, `VoltarParaFila`, `ConfirmarSugestoes`, `ListarImportados`, `AlertasCadastro`; `CasosCadastroErp` (pacote montado), `ResultadoCadastro`, `ResultadoLote`, `ImportadoView`, `AlertasView`, `ResumoCadastro`, erros `PendenteJaResolvido`, `ConfirmacaoIncompleta`, `ItemNaoImportado`, `NaoEstavaIgnorado`, `LojaSemConexaoErp`; `_retraduzir_fila` (traduz a fila guardada de novo com as regras novas) |
-| `application/sugerir_cadastro.py` | `SugerirPendentes.executar(limite=50)`; `LIMITE_POR_RODADA = 50` |
+| `application/sugerir_cadastro.py` | `SugerirPendentes.executar(limite=50)`; `LIMITE_POR_RODADA = 50`; loga a falha da IA e passa `hoje` e o teto para a fila (spec 055) |
 | `application/cadastro_erp_memoria.py` | `RepositorioCadastroErpMemoria`: mesma suíte de contrato do SQL |
 | `adapters/outbound/db/cadastro_erp.py` | `RepositorioCadastroErpSql`; serialização jsonb em funções puras (agora também `nomes_ignorados` nas regras e `importados` nos vistos, com leitura tolerante a jsonb antigo; `regras_para_json`/`regras_de_json`, `item_para_json`/`item_de_json`, `vistos_*`, `sugestao_*`, `correcao_*`) |
 | `adapters/outbound/llm/sugeridor_cadastro.py` | `SugeridorCadastroLLM`: ferramenta `registrar_sugestao`, cai no JSON do texto se não houver chamada, remove IMEI e números de 8+ dígitos do que envia, `max_tokens=200` |
@@ -58,7 +58,7 @@ Caminhos a partir de `backend/app/` (exceto o script e a migration).
 | `infra/cadastro_erp.py` | `montar_casos_cadastro_erp(session, relogio=None)`: casos de uso sobre uma sessão (usado pelo comando e, via `get_casos_cadastro_erp`, pelas rotas) |
 | `adapters/inbound/http/cadastro_erp.py` | `router` com as 9 rotas (seção "A API e as telas"); só traduz o resultado do caso de uso, sem decisão de negócio |
 | `adapters/inbound/http/schemas_cadastro_erp.py` | Schemas de entrada e saída; motivos, alertas e situações vão como **códigos** (o texto em português fica no painel); a correção de importado recusa campo extra |
-| `infra/llm.py` | `criar_llm_cadastro(settings)`: o mesmo provedor da conversa, com `CADASTRO_ERP_MODELO` no lugar do modelo |
+| `infra/llm.py` | `criar_llm_cadastro(settings)`: o mesmo provedor da conversa; o modelo é `CADASTRO_ERP_MODELO` ou, com a variável vazia (padrão), o `LLM_MODEL` da conversa |
 | `migrations/versions/0029_cadastro_erp.py` | Cria `cadastro_erp_regras` e `cadastro_erp_pendentes`; `conexao_erp` ganha `ultimo_bom_importados` e `ultimo_bom_em` |
 | `scripts/cadastro_erp.py` | Comando da equipe (seção "O comando da equipe") |
 
@@ -116,6 +116,8 @@ Detalhes (`domain/cadastro_erp_traducao.py`):
 
 - **"Parece celular"** (`parece_celular`): `tem_imei`, ou marca de celular conhecida no nome (`MARCAS_CELULAR`: motorola/moto, samsung/galaxy, xiaomi/redmi/poco, apple/iphone, lg, realme, asus, nokia, oppo, vivo, infinix, tecno, honor, huawei), ou iPhone conhecido; a palavra de acessório (lista `ACESSORIOS` do `parser_sku`) barra os sinais por nome, mas **IMEI basta**.
 - **Modelo e marca**: correção do item → `modelos[chave_modelo(texto)]` (já confirmado) → o que o ERP trouxe. O ERP é **certo** quando o iPhone é conhecido ou quando há marca e o texto é **limpo** (`modelo_limpo`: sem IMEI, número de 8+ dígitos, capacidade, palavra de estado, RAM/ROM). Senão `modelo_incerto`; sem marca nenhuma (nem `marca_do_nome`), `marca_incerta`.
+  - **IMEI no nome nunca é modelo certo** (spec 055). Se o texto do ERP `tem_identificador` (IMEI, "SN", serial/série ou número de 8+ dígitos), o modelo é incerto mesmo no caminho do cadastro estruturado e do iPhone conhecido, e o motivo `modelo_com_imei` entra **junto** com `modelo_incerto` (a tela e o "confirmar" tratam igual). Correção da loja e regra já aprendida continuam primeiro e não passam por essa trava. Caso real: aparelho 4331237 da Laviola (G6 Plus com IMEI no nome) entrava no estoque com o IMEI no modelo.
+  - **A marca sai do começo do nome** (spec 055): se o texto aceito do ERP começa com a marca resolvida, `sem_marca_no_inicio` a tira ("Samsung A17" com marca Samsung vira "A17"). Palavra inteira, sem caixa nem acento; nunca esvazia o nome; "Moto G9" com marca Motorola fica como está. Vale só para o texto do ERP: correção da loja e regra aprendida mantêm o que foi digitado.
 - **Capacidade**: correção → `gbDescricao` válido → `capacidades[gbId]` aprendido → `capacidade_da_descricao` → `capacidade_incerta`. Na descrição só vale quando há **um** armazenamento `\d+ ?(GB|TB)` sem ambiguidade (valor colado a "RAM" é ignorado; "ROM" confirma; zero ou dois valores distintos → incerto).
 - **Estado**: correção → `estadoProdutoDescricao` (lacrado/novo → novo; seminovo/"semi novo" → seminovo) → `estados[estadoId]` aprendido → `estado_da_descricao` ("Estado: X" ou uma única palavra de estado) → `estado_incerto`.
 - **Cor**: correção → `corDescricao` → cor da descrição → "não informada". **Nunca gera pendência.**
@@ -175,7 +177,7 @@ sequenceDiagram
     participant D as validar_sugestao
 
     W->>UC: executar(limite=50)
-    UC->>R: pendentes_para_sugerir(50)  (sem sugestao, ERRO ou TETO; mais antigos primeiro)
+    UC->>R: pendentes_para_sugerir(50, hoje, teto)  (sem sugestao, TETO ou ERRO de dia anterior; fora lojas no teto; mais antigos primeiro)
     loop cada pendente
         UC->>R: sugestoes_no_dia(loja, hoje em Brasilia)
         alt atingiu o teto
@@ -183,7 +185,8 @@ sequenceDiagram
         else
             UC->>L: sugerir(item, marcas)
             alt ErroLLM
-                UC->>R: gravar_sugestao(ERRO)  (tenta de novo na proxima rodada)
+                UC->>UC: logger.warning(loja, item, status, motivo)
+                UC->>R: gravar_sugestao(ERRO)  (so tenta de novo no dia seguinte)
             else
                 L-->>UC: sugestao crua ou None
                 UC->>D: validar_sugestao(bruta, marcas)
@@ -194,10 +197,11 @@ sequenceDiagram
     end
 ```
 
-- **Validação** (`validar_sugestao`): modelo vazio, com mais de 80 caracteres ou com número de 8+ dígitos → **inválida** (`None`, não repete); marca fora da lista (sem diferenciar caixa/acento) → `marca=None`; capacidade fora de 8, 16, 32, 64, 128, 256, 512, 1024, 2048 GB → `None` no campo; estado só `novo`/`seminovo`.
+- **Validação** (`validar_sugestao`): a marca no começo do modelo sugerido sai (spec 055: "Motorola G6 Plus" com marca Motorola vira "G6 Plus"); modelo vazio, com mais de 80 caracteres ou com número de 8+ dígitos → **inválida** (`None`, não repete); marca fora da lista (sem diferenciar caixa/acento) → `marca=None`; capacidade fora de 8, 16, 32, 64, 128, 256, 512, 1024, 2048 GB → `None` no campo; estado só `novo`/`seminovo`.
 - **Teto** (`CADASTRO_ERP_TETO_DIARIO`, padrão 200 por loja por dia, dia de Brasília): só `SUGERIDA` e `INVALIDA` gastam; passou do teto, o pendente fica `TETO` e **tenta de novo quando o dia virar**. Confirmar à mão continua valendo.
 - **Marcas enviadas à IA**: `NOMES_MARCAS_CELULAR` + a marca que o ERP trouxe no item.
-- **Custo**: ~700 tokens de entrada e ~120 de saída por item; no Haiku 5.5 (US$ 0,10 e 0,50 por milhão) ≈ **US$ 0,00013 por item**; a Laviola inteira (~45 pendentes) fica abaixo de US$ 0,01 e o teto de 200 itens por dia por loja custa ≈ US$ 0,03. Testes usam `FakeLLM`; a chamada real só acontece em produção, como recurso do produto.
+- **Modelo e falha** (spec 055): `CADASTRO_ERP_MODELO` vazio usa o `LLM_MODEL` da conversa (o padrão antigo `claude-haiku-5-5` não servia com `LLM_PROVIDER=openai`, e todo item ia para `ERRO` sem aviso). Cada `ErroLLM` vai para o log (`logger.warning("sugestao do cadastro falhou")` com `loja_id`, `erp_produto_id`, `status`, `modelo`, `motivo`; sem a chave nem o texto do item). Item em `ERRO` só volta à fila no **dia seguinte** (`sugerido_em` antes de hoje, fuso de Brasília), e a fila **pula as lojas que já gastaram o teto de hoje**.
+- **Custo**: ~700 tokens de entrada e ~120 de saída por item; no Haiku 5.5 (o padrão deixou de ser o Haiku: com a variável vazia vale o preço do modelo da conversa) (US$ 0,10 e 0,50 por milhão) ≈ **US$ 0,00013 por item**; a Laviola inteira (~45 pendentes) fica abaixo de US$ 0,01 e o teto de 200 itens por dia por loja custa ≈ US$ 0,03. Testes usam `FakeLLM`; a chamada real só acontece em produção, como recurso do produto.
 - **Texto do ERP indo para a IA**: a descrição pode ter texto estranho. Por isso a saída só vira **sugestão**, validada pelo código e confirmada por uma pessoa; IMEI e números longos não são enviados.
 
 ### 4. Resolver a fila (casos de uso)
@@ -248,7 +252,7 @@ Ordem de execução: classificações, `--nao-celular`, `--confirmar`, `--confir
 
 ### 6. A API e as telas (spec 049)
 
-Nada de regra nova mora aqui: as rotas e as telas só chamam os casos de uso acima. **Visão leiga:** a tela **Estoque do ERP** é a "caixa de dúvidas" do funcionário novo, aberta ao dono. Ele vê cada aparelho que o sistema não entendeu, com o motivo em português e o palpite da IA; aceita, corrige ou descarta, e o que decidiu vale para os parecidos.
+Nada de regra nova mora aqui: as rotas e as telas só chamam os casos de uso acima. **Visão leiga:** a tela **Estoque** é a "caixa de dúvidas" do funcionário novo, aberta ao dono. Ele vê cada aparelho que o sistema não entendeu, com o motivo em português e o palpite da IA; aceita, corrige ou descarta, e o que decidiu vale para os parecidos.
 
 Todas as rotas ficam em `/lojas/{loja_id}/cadastro-erp` e usam `loja_autorizada_admin_altera` (o dono e o admin geral leem e alteram; ver [auth.md](auth.md)); o router está em `main.py` logo depois do `conexao_erp_router`.
 
@@ -312,7 +316,7 @@ graph LR
         WK1["Cron sincronizar_estoque_erp"]
         WK2["Cron sugerir_cadastro_erp"]
         CLI["scripts/cadastro_erp.py"]
-        PNL["Painel: tela Estoque do ERP, faixa e Lojas"]
+        PNL["Painel: tela Estoque, faixa e Lojas"]
         AG["Agente (conferencia ao vivo)"]
     end
     subgraph Cadastro["Cadastro do ERP"]
@@ -349,7 +353,7 @@ graph LR
 
 | Variável (`infra/settings.py`) | Padrão | Efeito |
 |---|---|---|
-| `CADASTRO_ERP_MODELO` | `claude-haiku-5-5` | Modelo que sugere o cadastro; mesmo provedor de `LLM_PROVIDER`. **Precisa ter preço em `app/domain/precos.py`** (o Haiku 5.5 tem) |
+| `CADASTRO_ERP_MODELO` | vazio (usa `LLM_MODEL`) | Modelo que sugere o cadastro. Vazio = o modelo da conversa, sempre do provedor certo. Se definido, tem de ser do mesmo provedor de `LLM_PROVIDER` e **ter preço em `app/domain/precos.py`** (o Haiku 5.5 tem) |
 | `CADASTRO_ERP_TETO_DIARIO` | `200` | Sugestões (válidas ou inválidas) por loja por dia |
 
 Constantes no código: `LIMITE_POR_RODADA = 50` (`application/sugerir_cadastro.py`), 80 caracteres no modelo sugerido e 24 h para o alerta de pendentes (`domain/cadastro_erp_validacao.py`), 3 exemplos por texto visto (`adapters/outbound/mercadophone/fonte.py`).
@@ -364,7 +368,7 @@ Constantes no código: `LIMITE_POR_RODADA = 50` (`application/sugerir_cadastro.p
 | `unit/application/test_cadastro_erp.py` | Classificar, confirmar, corrigir (inclusive importado com assinatura, EQ-315), consultar, voltar para a fila, confirmar em lote, listar importados, alertas |
 | `unit/adapters/test_cadastro_erp_api.py`, `test_admin_lojas_api.py` | As 9 rotas (status, códigos de erro, `motivos`, corpo com campo extra), `erp_atencao` em `/admin/lojas` |
 | `unit/test_rotas_protegidas.py`, `unit/test_rotas_admin.py` | Varredura: as 6 escritas de `cadastro-erp` entram em `ESCRITAS_DO_ADMIN` (o admin geral altera); `GET /admin/lojas` com o override de `get_alertas_cadastro` |
-| `unit/application/test_sugerir_cadastro.py` | Sugestão, teto, erro da IA, sugestão não altera preço |
+| `unit/application/test_sugerir_cadastro.py` | Sugestão, teto, erro da IA (vai para o log; só volta no dia seguinte), sugestão não altera preço |
 | `unit/application/test_estoque_erp.py`, `test_sincronizar_estoque_erp.py` | Fila e vistos na sincronização (inclusive leitura rejeitada), `queda_forte` no relatório |
 | `unit/adapters/mercadophone/test_para_loja_regras.py` | Laviola (iPhones entram, Androids pendentes) e equivalência com o mapeamento antigo na loja demo |
 | `unit/adapters/test_mercadophone_{mapear,fonte,conferencia}.py` | `item_cadastro`, `para_loja`, conferência com regras (pendente não é vendido) |
@@ -378,8 +382,8 @@ Constantes no código: `LIMITE_POR_RODADA = 50` (`application/sugerir_cadastro.p
 ## Pegadinhas e dívidas técnicas
 
 - **A fila tem dois caminhos de resolução** (a tela do painel e o comando da equipe, spec 049). Os dois usam os mesmos casos de uso, então o resultado é igual; o comando continua útil na VPS. O alerta `pendentes_antigos` agora aparece na faixa do painel e no selo da tela Lojas.
-- **`pendentes_para_sugerir` não separa lojas**: devolve os 50 mais antigos entre `status None`, `ERRO` e `TETO`. Uma loja que bateu o teto com mais de 50 pendentes antigos (todos `TETO`, repetidos a cada rodada sem chamar a IA) pode ocupar as 50 vagas e **atrasar a sugestão das outras lojas** até virar o dia. Com poucas lojas e teto de 200 não aconteceu, mas é latente.
-- **`ERRO` não gasta o teto.** Sem chave do provedor (`LLMNaoConfigurado` é `ErroLLM`) ou com o provedor fora, cada rodada de 5 minutos marca até 50 pendentes como `ERRO` e tenta de novo, sem custo mas com ruído nos logs.
+- **`pendentes_para_sugerir` pula as lojas no teto** (spec 055; antes uma loja que bateu o teto com mais de 50 pendentes `TETO` ocupava as 50 vagas e atrasava as outras até virar o dia). A fila ainda não separa lojas no resto: os 50 mais antigos entre as lojas com folga, então uma loja com muita fila e folga de teto ainda pode dominar a rodada.
+- **`ERRO` não gasta o teto, mas só repete no dia seguinte** (spec 055; antes repetia a cada 5 min sem aviso). Sem chave do provedor (`LLMNaoConfigurado` é `ErroLLM`) ou com o provedor fora, o pendente fica `ERRO` e a falha aparece no log (`sugestao do cadastro falhou`); a nova tentativa é só depois da meia-noite de Brasília. Se o dono corrigir a causa (chave, modelo) no meio do dia, os itens em `ERRO` esperam o dia virar.
 - **O smoke do Mercado Phone usa as regras padrão**, não as da loja (`scripts/mercadophone_smoke.py` passa `RegrasCadastroErp.padrao()`). Para uma loja com regras próprias ele mostra pendentes e descartes como se nada tivesse sido ensinado; a leitura real da loja é a da sincronização.
 - **Texto com ponto conta como outro texto.** A normalização só tira acento, caixa e espaços: "DISPONÍVEL." vira `disponivel.` (com ponto) e **não** casa com `disponivel para venda`. É um texto a classificar (`--disponivel "DISPONIVEL."`), não um bug.
 - **`motivo_nao_ofertavel` (`domain/oferta.py`) ficou sem uso em produção** (só o teste o chama), e os motivos de descarte `sem_modelo`, `marca_nao_identificada`, `sem_capacidade` e `estado_nao_informado` **não são mais gerados** pelo Mercado Phone: viraram pendência. O enum e a função continuam por compatibilidade (relatórios antigos já gravados têm esses motivos).
@@ -399,8 +403,13 @@ Constantes no código: `LIMITE_POR_RODADA = 50` (`application/sugerir_cadastro.p
 - **Confirmar em lote não é atômico**: cada item faz o seu commit. Se a conexão cair no meio, os primeiros já entraram no estoque e o resto some em `ignorados`/continua na fila. O teto de 500 ids é da rota.
 - **Motivo novo em `MotivoPendencia` pede mudança em dois lugares do painel**: `rotulos.ts` (`CODIGOS_MOTIVO`, `ROTULO_MOTIVO`) e `CAMPO_DO_CODIGO` em `formulario-aparelho.tsx` (aponta qual campo do formulário marcar quando o servidor recusa por esse motivo). Sem isso a tela mostra o código cru e não marca campo nenhum.
 - **Corrigir um importado ensina o modelo quando a correção mexe no modelo ou na marca.** O formulário de importados manda só os campos que mudaram; `CorrigirItemImportado` completa o modelo ou a marca que faltar com o valor atual da linha (revisão do PR #484). Mudar só a cor, a capacidade ou o estado continua valendo só para aquele aparelho.
+- **`CADASTRO_ERP_MODELO` com modelo de outro provedor derruba a sugestão** (spec 055). O padrão agora é vazio (usa o `LLM_MODEL`); quem definir a variável com um modelo que não é do `LLM_PROVIDER` (ex.: `claude-haiku-5-5` com `LLM_PROVIDER=openai`) volta a ter todo item em `ERRO`, agora com o motivo no log.
+- **`modelo_com_imei` não tem entrada em `CAMPO_DO_CODIGO`** (`formulario-aparelho.tsx`): não precisa, porque o motivo vem sempre junto com `modelo_incerto`, que já aponta o campo `modelo`. Se um dia ele vier sozinho, a tela mostra o rótulo mas não marca campo nenhum.
+- **Tirar a marca do começo do nome muda o nome de aparelhos já no estoque** (spec 055, "Samsung A51" vira "A51" na próxima sincronização) e o item com IMEI no nome já importado volta a **pendente** (sai do `estoque_local` até alguém confirmar). A busca do agente (`resolver_modelo`) casa com e sem a marca; leads com o nome antigo na ficha continuam casando.
+- **`tem_identificador` olha só o texto do nome**, não o campo `tem_imei` do ERP (IMEI preenchido em celular é normal). Qualquer número de 8+ dígitos no nome (ex.: um código de produto) também aciona `modelo_com_imei`.
 
 ## Specs relacionadas
 
 - [042-cadastro-erp-por-loja](../specs/042-cadastro-erp-por-loja/prd.md) — o cadastro do ERP do jeito de cada loja (tarefa EQ-296, subtarefas EQ-297 a EQ-305): servidor e comando; as telas, as rotas HTTP e os alertas no painel vieram na spec 049 ([tech-spec](../specs/042-cadastro-erp-por-loja/tech-spec.md)).
 - [049-telas-cadastro-erp](../specs/049-telas-cadastro-erp/prd.md) — as telas do cadastro do ERP (tarefa EQ-346, subtarefas EQ-347 a EQ-353): casos de uso `VoltarParaFila`, `ConfirmarSugestoes`, `ListarImportados` e `AlertasCadastro`, as 9 rotas `/lojas/{loja_id}/cadastro-erp`, `erp_atencao` em `GET /admin/lojas`, o menu "Estoque do ERP" (Pendentes, Regras, Importados), a faixa de alerta, a linha em Ajustes > ERP e a correção de importado com assinatura (EQ-315) ([tech-spec](../specs/049-telas-cadastro-erp/tech-spec.md)).
+- [055-correcoes-cadastro-erp](../specs/055-correcoes-cadastro-erp/prd.md) — correções do cadastro do ERP vistas em produção (tarefa EQ-424, subtarefas EQ-425 a EQ-427): `modelo_com_imei`, marca fora do começo do nome, sugestão da IA com o modelo da conversa, log da falha, erro só no dia seguinte, loja no teto fora da rodada e o menu "Estoque" ([tech-spec](../specs/055-correcoes-cadastro-erp/tech-spec.md)).
