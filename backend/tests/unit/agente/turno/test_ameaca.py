@@ -1,21 +1,23 @@
-"""Gancho `ameaca` (spec 024): "se nao der desconto eu vou embora" vira contraproposta ou vendedor.
+"""Gancho `ameaca` (spec 024): "se nao der desconto eu vou embora" passa ao vendedor.
 
 Caso da rodada 4 (2026-12-09): o cliente escreveu "se nao der desconto eu vou embora" com o preco
 do iPhone ja mostrado e a IA respondeu com outra pergunta de cadastro ("para quando pensa em
-comprar?"). O codigo garante a contraproposta (proximo degrau) ou, sem degrau, o vendedor.
+comprar?"). Spec 054: o codigo nao escreve a contraproposta; sem o desconto da IA, vai ao vendedor.
 """
 
 from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime
-from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.turno import ContextoTurno, ameaca, ganchos_padrao
+from app.application.agente.turno.ameaca import EVENTO
+from app.application.agente.turno.invariante import aviso_de_handoff
 from app.application.config.modelos import PerfilLoja
+from app.domain.metricas import MOTIVO_NEGOCIACAO
 from app.domain.valores import Dinheiro
 from tests.unit.application.agente.apoio_ferramentas import (
     HOJE,
@@ -115,35 +117,33 @@ async def test_falta_nao_age_sem_ameaca_nem_preco() -> None:
 # --- processar: a garantia em codigo -------------------------------------------------------------
 
 
-async def test_ameaca_sem_ferramenta_vira_a_contraproposta_do_proximo_degrau() -> None:
+async def test_ameaca_sem_ferramenta_passa_ao_vendedor_com_o_aviso_fixo() -> None:
+    """Spec 054: o codigo nao escreve mais a contraproposta; sem o desconto da IA, o vendedor."""
     amb = await _amb()
     saida = await ameaca.processar(_ctx(amb), _estado(), PERGUNTA_DE_CADASTRO, [])
-    assert saida.texto.startswith(
-        f"Consigo {Dinheiro.de(50)} de desconto: sai por *{Dinheiro.de(4780)}* à vista ou até "
-    )
-    assert PERGUNTA_DE_CADASTRO not in saida.texto
-    assert saida.estado is not None and saida.estado.desconto.liberado == Dinheiro.de(50)
-    assert [e[0] for e in saida.eventos] == ["contraproposta_acrescentada"]
-
-
-async def test_ameaca_com_teto_atingido_passa_ao_vendedor() -> None:
-    amb = await _amb()
-    estado = _estado(desconto=replace(EstadoAtendimento().desconto, liberado=Dinheiro.de(100)))
-    saida = await ameaca.processar(_ctx(amb), estado, PERGUNTA_DE_CADASTRO, [])
+    assert saida.texto == aviso_de_handoff(MOTIVO_NEGOCIACAO)
     assert saida.estado is not None
     assert saida.estado.handoff_solicitado and saida.estado.motivo_handoff == "negociacao"
-    assert saida.estado.negociacao is not None
-    assert saida.estado.negociacao["motivo"] == "acima_do_teto"
-    assert "vendedor" in saida.texto and PERGUNTA_DE_CADASTRO not in saida.texto
-    assert "handoff" in [e[0] for e in saida.eventos]
+    assert saida.estado.desconto.liberado == Dinheiro.zero()
+    assert [e[0] for e in saida.eventos] == [EVENTO, "handoff"]
+    assert saida.eventos[0][1] == {"tipo": "vendedor"}
+    assert saida.eventos[1][1] == {"motivo": "negociacao"}
 
 
-async def test_ameaca_com_cor_mais_barata_oferece_a_cor_antes() -> None:
+async def test_ameaca_nao_escreve_oferta_nem_degrau_mesmo_com_cor_mais_barata_e_degrau() -> None:
     amb = await _amb([*ITENS_PADRAO, ROSA_MAIS_BARATA])
     saida = await ameaca.processar(_ctx(amb), _estado(), PERGUNTA_DE_CADASTRO, [])
-    assert "Rosa" in saida.texto and f"*{Dinheiro.de(4630)}*" in saida.texto
-    assert saida.estado is not None and saida.estado.oferta_cor_barata_feita
+    assert saida.texto == aviso_de_handoff(MOTIVO_NEGOCIACAO)
+    assert "Rosa" not in saida.texto and "Consigo" not in saida.texto
+    assert saida.estado is not None and not saida.estado.oferta_cor_barata_feita
     assert saida.estado.desconto.liberado == Dinheiro.zero()
+
+
+async def test_ameaca_sem_estoque_ou_config_tambem_passa_ao_vendedor() -> None:
+    """O handoff nao depende do estoque: nao ha mais contraproposta a calcular."""
+    saida = await ameaca.processar(_ctx(None), _estado(), PERGUNTA_DE_CADASTRO, [])
+    assert saida.texto == aviso_de_handoff(MOTIVO_NEGOCIACAO)
+    assert saida.estado is not None and saida.estado.handoff_solicitado
 
 
 async def test_com_a_ferramenta_ja_chamada_o_texto_fica() -> None:
@@ -173,25 +173,6 @@ async def test_ficha_na_tela_nao_e_trocada_pelo_codigo() -> None:
     estado = _estado(confirmacao={"proposta": {}, "rodada": "r1"})
     texto = "Posso ver com o vendedor."
     assert (await ameaca.processar(_ctx(amb), estado, texto, [])).texto == texto
-
-
-async def test_sem_estoque_ou_config_o_texto_fica() -> None:
-    texto = "Posso ver isso."
-    assert (await ameaca.processar(_ctx(None), _estado(), texto, [])).texto == texto
-
-
-async def test_o_teto_percentual_vale_na_garantia() -> None:
-    amb = await _amb()
-    original = amb.casos.obter_preco
-
-    async def obter(loja_id: Any) -> Any:
-        config = await original(loja_id)
-        return replace(config, politica=replace(config.politica, teto_pct=Decimal("1")))
-
-    amb.casos.obter_preco = obter  # type: ignore[method-assign]
-    # 1% de R$ 4.830 = R$ 48,30: o primeiro degrau e parcial
-    saida = await ameaca.processar(_ctx(amb), _estado(), PERGUNTA_DE_CADASTRO, [])
-    assert saida.estado is not None and saida.estado.desconto.liberado == Dinheiro.de("48.30")
 
 
 def test_ordem_do_gancho_entre_o_preco_e_a_cor_mais_barata() -> None:
