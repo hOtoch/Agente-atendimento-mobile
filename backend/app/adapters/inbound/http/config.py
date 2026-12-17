@@ -234,7 +234,7 @@ async def obter_perfil(loja_id: UUID, casos: Casos) -> s.PerfilSchema | None:
 async def atualizar_perfil(
     loja_id: UUID, corpo: s.PerfilSchema, casos: Casos, sessao: Sessao
 ) -> s.PerfilSchema:
-    perfil = await casos.atualizar_perfil(loja_id, PerfilLoja(**corpo.model_dump()))
+    perfil = await casos.atualizar_perfil_sem_horario(loja_id, PerfilLoja(**corpo.model_dump()))
     await sessao.commit()
     return _perfil_out(perfil)
 

@@ -114,15 +114,24 @@ class CasosDeUsoConfig:
         await self._loja(loja_id)
         validacao.validar_perfil(perfil)
         perfil = validacao.normalizar_perfil(perfil)
-        # o horario so muda pelo `ConfigurarHorarioLoja` (spec 053): preserva o que esta salvo
-        atual = await self.config.obter_perfil(loja_id)
-        perfil = replace(
-            perfil,
-            horarios=atual.horarios if atual else {},
-            horario_observacao=atual.horario_observacao if atual else "",
-        )
         await self.config.salvar_perfil(loja_id, perfil)
         return perfil
+
+    async def atualizar_perfil_sem_horario(self, loja_id: UUID, perfil: PerfilLoja) -> PerfilLoja:
+        """O PUT do perfil pelo painel: o horario so muda pelo `ConfigurarHorarioLoja` (spec 053).
+
+        Preserva o `horarios` e a `horario_observacao` salvos; o seed e o eval gravam o perfil
+        inteiro por `atualizar_perfil`.
+        """
+        atual = await self.config.obter_perfil(loja_id)
+        return await self.atualizar_perfil(
+            loja_id,
+            replace(
+                perfil,
+                horarios=atual.horarios if atual else {},
+                horario_observacao=atual.horario_observacao if atual else "",
+            ),
+        )
 
     # --- preco --------------------------------------------------------------------------------
 
