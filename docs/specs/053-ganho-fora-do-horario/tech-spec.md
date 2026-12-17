@@ -154,3 +154,4 @@ class ForaDoHorarioResultado:
 | Data | Mudança |
 |---|---|
 | 2026-12-17 | Rascunho inicial |
+| 2026-12-17 | Implementada: `atualizar_perfil` segue gravando o perfil inteiro (seed e eval) e o PUT do perfil usa `atualizar_perfil_sem_horario`; `LeitorHorarioLojaSql` mora em `db/metricas.py`; `RepositorioHorarioLoja` próprio (cria o `perfil_loja` com o nome da loja se faltar) |
