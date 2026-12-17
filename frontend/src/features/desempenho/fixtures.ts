@@ -44,6 +44,19 @@ export function serieDiaria(de: string, dias: number): Metricas["series"] {
   })
 }
 
+/** Bloco "fora do horário" com números previsíveis: 40 de 100 conversas, 6 acordos, espera de 27,5 h. */
+export function foraDoHorarioCompleto(): NonNullable<Metricas["fora_do_horario"]> {
+  return {
+    conversas: ind(40, 25, 60),
+    acordos: ind(6, 5, 20),
+    taxa_conversao: ind(0.15, 0.2, -25),
+    fatia: ind(0.4, 0.25, 60),
+    espera_media_ms: ind(99_000_000, 90_000_000, 10),
+    tempo_resposta_media_ms: ind(2400, 3000, -20),
+    prontos_vendedor: ind(4, 4, 0),
+  }
+}
+
 /** Resposta da API com atividade no período (compartilhada pelos testes da feature). */
 export function metricasCompletas(sobrescrever: Partial<Metricas> = {}): Metricas {
   return {
@@ -127,6 +140,7 @@ export function metricasCompletas(sobrescrever: Partial<Metricas> = {}): Metrica
       { dia_semana: 4, hora: 18, mensagens: 10 },
     ],
     series: serieDiaria("2026-10-24", 30),
+    fora_do_horario: foraDoHorarioCompleto(),
     ...sobrescrever,
   }
 }

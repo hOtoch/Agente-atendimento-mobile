@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
 import { formatarIntervalo } from "./formatar"
+import { ForaDoHorario } from "./fora-do-horario"
 import { semDados } from "./indicadores"
 import { PERIODOS, PERIODO_PADRAO, intervaloDoPeriodo } from "./periodo"
 import { Custo, Demanda, NumerosTecnicos, Qualidade, Resultado, VisaoGeral, Volume } from "./secoes"
@@ -33,7 +34,7 @@ function Carregando() {
 }
 
 /**
- * Tela de desempenho da IA para o dono da loja: visão geral, volume, resultado, custo, qualidade
+ * Tela de desempenho da IA para o dono da loja: faixa do ganho fora do horário, visão geral, volume, resultado, custo, qualidade
  * e demanda, comparados com o período anterior. `hoje` existe para testes (padrão: agora).
  */
 export function Desempenho({ lojaId, hoje }: { lojaId: string; hoje?: Date }) {
@@ -86,6 +87,7 @@ export function Desempenho({ lojaId, hoje }: { lojaId: string; hoje?: Date }) {
           aria-busy={atualizando}
           className={cn("flex flex-col gap-8 transition-opacity", atualizando && "opacity-60")}
         >
+          <ForaDoHorario dados={dados.fora_do_horario} />
           <VisaoGeral m={dados} />
           <Volume m={dados} />
           <Resultado m={dados} />

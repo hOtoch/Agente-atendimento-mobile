@@ -3637,6 +3637,43 @@
         "title": "FollowupSchema",
         "type": "object"
       },
+      "ForaDoHorarioSchema": {
+        "description": "O que a IA fez com a loja fechada (pela grade de horario atual da loja).",
+        "properties": {
+          "acordos": {
+            "$ref": "#/components/schemas/IndicadorSchema"
+          },
+          "conversas": {
+            "$ref": "#/components/schemas/IndicadorSchema"
+          },
+          "espera_media_ms": {
+            "$ref": "#/components/schemas/IndicadorSchema"
+          },
+          "fatia": {
+            "$ref": "#/components/schemas/IndicadorSchema"
+          },
+          "prontos_vendedor": {
+            "$ref": "#/components/schemas/IndicadorSchema"
+          },
+          "taxa_conversao": {
+            "$ref": "#/components/schemas/IndicadorSchema"
+          },
+          "tempo_resposta_media_ms": {
+            "$ref": "#/components/schemas/IndicadorSchema"
+          }
+        },
+        "required": [
+          "conversas",
+          "acordos",
+          "taxa_conversao",
+          "fatia",
+          "espera_media_ms",
+          "tempo_resposta_media_ms",
+          "prontos_vendedor"
+        ],
+        "title": "ForaDoHorarioSchema",
+        "type": "object"
+      },
       "FotoSchema": {
         "properties": {
           "cor": {
@@ -5488,6 +5525,16 @@
             "title": "Ferramentas",
             "type": "array"
           },
+          "fora_do_horario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForaDoHorarioSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "funil": {
             "items": {
               "$ref": "#/components/schemas/EtapaFunilSchema"
@@ -5541,7 +5588,8 @@
           "ferramentas",
           "modelos_procurados",
           "mapa_horario",
-          "series"
+          "series",
+          "fora_do_horario"
         ],
         "title": "MetricasSchema",
         "type": "object"

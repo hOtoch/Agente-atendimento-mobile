@@ -3079,6 +3079,19 @@ export interface components {
                 [key: string]: string;
             } | null;
         };
+        /**
+         * ForaDoHorarioSchema
+         * @description O que a IA fez com a loja fechada (pela grade de horario atual da loja).
+         */
+        ForaDoHorarioSchema: {
+            acordos: components["schemas"]["IndicadorSchema"];
+            conversas: components["schemas"]["IndicadorSchema"];
+            espera_media_ms: components["schemas"]["IndicadorSchema"];
+            fatia: components["schemas"]["IndicadorSchema"];
+            prontos_vendedor: components["schemas"]["IndicadorSchema"];
+            taxa_conversao: components["schemas"]["IndicadorSchema"];
+            tempo_resposta_media_ms: components["schemas"]["IndicadorSchema"];
+        };
         /** FotoSchema */
         FotoSchema: {
             /** Cor */
@@ -3760,6 +3773,7 @@ export interface components {
             erros: components["schemas"]["ErrosAgenteSchema"];
             /** Ferramentas */
             ferramentas: components["schemas"]["FerramentaSchema"][];
+            fora_do_horario: components["schemas"]["ForaDoHorarioSchema"] | null;
             /** Funil */
             funil: components["schemas"]["EtapaFunilSchema"][];
             handoffs: components["schemas"]["HandoffsSchema"];
