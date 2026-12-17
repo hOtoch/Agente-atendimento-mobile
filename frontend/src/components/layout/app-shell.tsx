@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { KeyRound, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun } from "lucide-react"
+import { Bell, BellOff, BellRing, KeyRound, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun } from "lucide-react"
 import { Fragment, Suspense, useState, type ReactNode } from "react"
 
 import { usePendentes } from "@/features/apontamentos-admin/use-pendentes"
@@ -18,6 +18,7 @@ import { AvisoSituacao } from "./aviso-situacao"
 import { FaixaAdmin } from "./faixa-admin"
 import { SeletorLoja } from "./seletor-loja"
 import { itensDoMenu } from "./nav-items"
+import { PendenciasProvider, usePendencias } from "./pendencias-provider"
 import { useBarraRecolhida } from "./use-barra-recolhida"
 
 /**
@@ -42,17 +43,19 @@ function Casca({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground lg:flex-row">
-      <BarraSuperiorCelular />
-      <BarraLateral />
-      <main className="min-w-0 max-w-full flex-1 p-4 lg:p-6">
-        <FaixaAdmin />
-        <AvisoSituacao />
-        {/* A tela é montada de novo quando o admin troca de loja: nenhum estado da loja anterior
-            (formulário carregado, falha) fica na tela nem vai num PUT para a loja nova. */}
-        <Fragment key={lojaId}>{children}</Fragment>
-      </main>
-    </div>
+    <PendenciasProvider>
+      <div className="flex min-h-screen flex-col bg-background text-foreground lg:flex-row">
+        <BarraSuperiorCelular />
+        <BarraLateral />
+        <main className="min-w-0 max-w-full flex-1 p-4 lg:p-6">
+          <FaixaAdmin />
+          <AvisoSituacao />
+          {/* A tela é montada de novo quando o admin troca de loja: nenhum estado da loja anterior
+              (formulário carregado, falha) fica na tela nem vai num PUT para a loja nova. */}
+          <Fragment key={lojaId}>{children}</Fragment>
+        </main>
+      </div>
+    </PendenciasProvider>
   )
 }
 
@@ -79,14 +82,23 @@ function BarraLateral() {
 /** Celular (< lg): barra superior com o logo e o botão que abre a navegação num painel lateral. */
 function BarraSuperiorCelular() {
   const [aberto, setAberto] = useState(false)
+  const { total } = usePendencias()
   return (
     <header className="dark sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between border-b border-sidebar-border bg-sidebar px-4 text-sidebar-foreground lg:hidden">
       <Logotipo descritor="Atendimento" />
       <Sheet open={aberto} onOpenChange={setAberto}>
         <SheetTrigger
-          render={<Button variant="ghost" size="icon" aria-label="Abrir menu" title="Abrir menu" />}
+          render={<Button variant="ghost" size="icon" className="relative" aria-label="Abrir menu" title="Abrir menu" />}
         >
           <Menu aria-hidden />
+          {total > 0 ? (
+            <span
+              aria-hidden
+              className="absolute top-0.5 right-0.5 rounded-full bg-sidebar-primary px-1 text-xs font-semibold text-sidebar-primary-foreground"
+            >
+              {total}
+            </span>
+          ) : null}
         </SheetTrigger>
         <SheetContent
           side="left"
@@ -114,6 +126,7 @@ function ConteudoBarra({
   const { admin, lojaId, situacaoAgente, papel } = useSessao()
   const aguardandoOnboarding = !admin && situacaoAgente === "aguardando_onboarding"
   const pendentes = usePendentes(admin, pathname)
+  const { total: precisamDeVoce } = usePendencias()
   return (
     <>
       <div className={cn("flex flex-col gap-1 py-4", recolhida ? "items-center px-1" : "px-4")}>
@@ -121,7 +134,7 @@ function ConteudoBarra({
         {recolhida ? null : admin ? <SeletorLoja /> : <LojaDaSessao />}
       </div>
       <nav aria-label="Principal" className="flex flex-col gap-1 px-2">
-        {itensDoMenu({ admin, temLoja: lojaId !== "", aguardandoOnboarding, papel }).map(({ label, href, icon: Icon, contador }) => {
+        {itensDoMenu({ admin, temLoja: lojaId !== "", aguardandoOnboarding, papel }).map(({ label, href, icon: Icon, contador, pendenciasDeConversas }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`)
           return (
             <ItemDeMenu
@@ -131,7 +144,8 @@ function ConteudoBarra({
               icon={<Icon aria-hidden className="size-4 shrink-0" />}
               recolhida={recolhida}
               active={active}
-              pendentes={contador ? pendentes : null}
+              pendentes={contador ? pendentes : pendenciasDeConversas ? precisamDeVoce : null}
+              textoPendentes={pendenciasDeConversas ? textoPrecisamDeVoce : undefined}
               onClick={aoNavegar}
             />
           )
@@ -140,6 +154,10 @@ function ConteudoBarra({
       <Conta recolhida={recolhida} alternarBarra={alternarBarra} aoNavegar={aoNavegar} />
     </>
   )
+}
+
+function textoPrecisamDeVoce(n: number): string {
+  return n === 1 ? "1 precisa de você" : `${n} precisam de você`
 }
 
 const CLASSE_ITEM =
@@ -152,6 +170,7 @@ function ItemDeMenu({
   recolhida,
   active,
   pendentes,
+  textoPendentes = (n) => `${n} pendentes`,
   onClick,
 }: {
   href: string
@@ -161,9 +180,11 @@ function ItemDeMenu({
   active?: boolean
   /** Total do contador (só o item da fila do admin); sem número ou zero, não mostra nada. */
   pendentes?: number | null
+  /** Frase do número para quem usa leitor de tela e para o link da barra recolhida. */
+  textoPendentes?: (n: number) => string
   onClick?: () => void
 }) {
-  const aviso = pendentes ? `${pendentes} pendentes` : null
+  const aviso = pendentes ? textoPendentes(pendentes) : null
   const nomeRecolhido = aviso ? `${label}, ${aviso}` : label
   return (
     <Link
@@ -222,6 +243,7 @@ function Conta({
   const rotuloTema = tema === "escuro" ? "Tema claro" : "Tema escuro"
   const rotuloBarra = recolhida ? "Expandir menu" : "Recolher menu"
   const classeBotao = cn("justify-start px-3", recolhida && "justify-center px-0")
+  const { disponivel, silenciado, alternarSilencio, permissao, ativarAvisos } = usePendencias()
 
   return (
     <div className="mt-auto flex flex-col gap-1 border-t border-sidebar-border p-2">
@@ -247,6 +269,30 @@ function Conta({
         {tema === "escuro" ? <Sun aria-hidden /> : <Moon aria-hidden />}
         {recolhida ? null : rotuloTema}
       </Button>
+      {disponivel && permissao === "default" ? (
+        <Button
+          variant="ghost"
+          className={classeBotao}
+          aria-label={recolhida ? "Ativar avisos" : undefined}
+          title={recolhida ? "Ativar avisos" : "Mostra uma notificação quando uma conversa precisar de você"}
+          onClick={() => void ativarAvisos()}
+        >
+          <BellRing aria-hidden />
+          {recolhida ? null : "Ativar avisos"}
+        </Button>
+      ) : null}
+      {disponivel ? (
+        <Button
+          variant="ghost"
+          className={classeBotao}
+          aria-label={recolhida ? (silenciado ? "Tirar do silêncio" : "Silenciar") : undefined}
+          title={recolhida ? (silenciado ? "Tirar do silêncio" : "Silenciar") : "Sem som nem notificação; o número continua no menu"}
+          onClick={alternarSilencio}
+        >
+          {silenciado ? <Bell aria-hidden /> : <BellOff aria-hidden />}
+          {recolhida ? null : silenciado ? "Tirar do silêncio" : "Silenciar"}
+        </Button>
+      ) : null}
       <Button
         variant="ghost"
         className={classeBotao}

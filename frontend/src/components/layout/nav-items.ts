@@ -17,10 +17,12 @@ export type NavItem = {
   icon: LucideIcon
   /** Mostra ao lado do rótulo o total de apontamentos pendentes (só o item do admin). */
   contador?: true
+  /** Mostra o número de conversas que precisam do login (spec 047); só o item Conversas. */
+  pendenciasDeConversas?: true
 }
 
 const HOJE: NavItem = { label: "Hoje", href: "/hoje", icon: Sun }
-const CONVERSAS: NavItem = { label: "Conversas", href: "/conversas", icon: MessageSquare }
+const CONVERSAS: NavItem = { label: "Conversas", href: "/conversas", icon: MessageSquare, pendenciasDeConversas: true }
 const DESEMPENHO: NavItem = { label: "Desempenho", href: "/desempenho", icon: ChartNoAxesCombined }
 const ERROS_DA_LOJA: NavItem = { label: "Erros apontados", href: "/erros-apontados", icon: Flag }
 const AJUSTES: NavItem = { label: "Ajustes", href: "/configuracoes", icon: SlidersHorizontal }
