@@ -18,7 +18,7 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 |---|---|
 | Minha loja | **Só aparece enquanto a loja não enviou o onboarding** (e nunca para o admin): responder sobre o negócio, preencher as regras da loja (em capítulos) e enviar para a equipe. Depois do envio o item some do menu e o mesmo caminho fica em **Ajustes > Minha loja**. |
 | Hoje | A tela de abertura: números do dia, quem está esperando por você, quem atende (IA ou equipe) e o funil. |
-| Conversas | Os mesmos clientes em duas visões: **Quadro** (o funil por etapa, o antigo Kanban) e **Lista** (a caixa de entrada para ler, assumir e responder). Tem o botão **Testar a IA**. |
+| Conversas | Os mesmos clientes em duas visões: **Quadro** (o funil por etapa, o antigo Kanban) e **Lista** (a caixa de entrada para ler, assumir e responder). Tem o botão **Testar a IA**. Com conversas esperando por você, o menu mostra um **número** ao lado do nome ("3 precisam de você") e o título da aba do navegador também ("(3) Conversas · EquAItor"). |
 | Desempenho | Números e gráficos do atendimento da IA. |
 | Erros apontados | Os erros da IA que a sua loja apontou e o que a equipe EquAItor decidiu (ver [Tela: Erros apontados](#tela-erros-apontados-erros-apontados)). |
 | Lojas | **Só aparece para o admin da plataforma** (o dono da loja não vê): lista as lojas, libera/suspende a IA, cria loja e redefine senha (ver [Tela: Lojas](#tela-lojas-lojas-só-admin)). |
@@ -156,9 +156,38 @@ A visão escolhida fica no endereço da página, então dá para guardar ou comp
 ### Como a tela é organizada (visão Lista)
 
 - **Quem atende vem do seu login** (o antigo campo "Atendendo como" saiu): assumir e responder ficam no seu nome, sem escolher nada. O vendedor só vê as conversas que podem ser dele (ver "Gerente e vendedor", no começo deste guia); o gerente vê todas.
-- **Lista de conversas** (esquerda): da mais recente para a mais antiga, atualizada em tempo real.
+- **Lista de conversas** (esquerda): ordenada pela **última mensagem** (a de qualquer um: cliente, IA ou vendedor), das mais recentes para as mais antigas, atualizada em tempo real. As que esperam por você ficam num bloco no alto (veja "O que espera por você", logo abaixo).
 - **Conversa** (centro): as mensagens (cliente, IA e vendedor, com horário; áudios mostram a transcrição quando houver), a situação e o campo de resposta.
 - **Ficha do cliente** (direita; em telas menores, botão **Ver ficha** abre uma gaveta): tudo o que a IA coletou.
+
+### O que espera por você (bloco "Precisa de você", selos e filtro)
+
+A Lista tem dois blocos: **Precisa de você**, em destaque amarelo no alto e com a contagem, e **Com a IA e já vistas**, com o resto. Uma conversa entra em "Precisa de você" quando:
+
+| Selo na linha | O que significa |
+|---|---|
+| **Nova** | Atribuíram a conversa a você (a IA passou ou você assumiu) e você ainda **não a abriu**. |
+| Bolinha com um número | Mensagens do cliente que chegaram **depois da última vez que você abriu** a conversa (nas conversas que são suas). Passa de 99: "99+". |
+| **Sem vendedor** | A IA chamou um vendedor e **ninguém assumiu ainda**. Aparece para todos. |
+| **Nova (Ana)** | **Só para o gerente**: a conversa é da Ana e ela ainda não a abriu. É informação, não entra no número do menu nem no bloco. |
+
+Abrir a conversa apaga o **Nova** e a bolinha. O "visto" é **por login**: abrir no celular vale no computador, e o gerente abrir a conversa da Ana **não** a tira do "Nova" dela. O admin da plataforma vendo uma loja nunca tem pendências nem marca nada como visto. Conversas que já eram de um vendedor antes desta função não aparecem como "Nova".
+
+**Filtro do gerente.** Acima da lista, botões **Todas**, **Minhas** (só se o seu login está ligado a um vendedor) e um por vendedor com conversa. A escolha fica salva neste navegador, por loja. O vendedor não tem filtro: já vê só as dele. Sem conversas no filtro, aparece "Nenhuma conversa neste filtro".
+
+### Avisos de conversa que precisa de você
+
+Em **qualquer tela** do painel (não só em Conversas), o login de loja recebe:
+
+- o **número** ao lado de Conversas, no menu e no título da aba (no celular, em cima do botão do menu);
+- um **som curto** e uma **notificação do navegador** ("Você tem uma conversa nova." ou "Seu cliente respondeu.") quando entra uma conversa que precisa de você ou o cliente escreve numa que continua pendente (a conversa que você está olhando não avisa). Ao abrir o painel ou voltar de uma queda de conexão, o número é atualizado **sem** som;
+- no rodapé do menu, **Ativar avisos** (aparece até você permitir as notificações; o navegador pede a permissão) e **Silenciar** / **Tirar do silêncio** (tira o som e a notificação; o número continua). A escolha de silenciar fica salva neste navegador.
+
+O navegador só deixa tocar o som depois do seu primeiro clique ou tecla na página. A notificação só funciona com a permissão dada, e só enquanto o painel está aberto numa aba (não há aviso com o painel fechado).
+
+### Conversa no celular
+
+No celular (telas estreitas), abrir uma conversa a coloca em **tela cheia**: o nome e a seta de voltar ficam no alto, as mensagens rolam no meio e o campo de resposta fica **sempre visível embaixo**, mesmo com o teclado aberto, sem rolagem para os lados. A seta volta para a Lista. O selo de quem atende some do cabeçalho (a situação já está no rodapé) e **Ver ficha** abre a gaveta por cima. No computador a conversa continua como cartão ao lado da lista.
 
 ### Situação da conversa (rodapé da conversa)
 
@@ -219,7 +248,7 @@ Só o login da loja aponta, gerente ou vendedor (o vendedor só nas conversas qu
 - Se alguém resetar a conversa em outra aba ou máquina, a conversa aberta fecha sozinha e você volta à lista.
 - No chat web, o "telefone" é só um código de sessão e nunca é exibido; aparece "Chat web".
 
-**Bloco técnico:** `frontend/src/features/conversas/conversas.tsx` (os botões Quadro/Lista e o `?visao=`) e `frontend/src/features/inbox/` (`inbox.tsx`, `use-inbox.ts`, `conversa.tsx`, `painel-ficha.tsx`, `regras.ts`, `resumo-handoff.ts`). Chamadas: `GET /leads`, `GET /leads/{id}`, `POST /leads/{id}/assumir`, `/devolver`, `/mensagens`, `DELETE /leads/{id}`. O dono vem como `ia`, `vendedor:<uuid>` ou `vendedor` (aguardando). Quem atende vem do login (`useSessao().vendedorId`; `POST /leads/{id}/assumir` com corpo vazio); o recorte e o 404 por papel são do servidor (`CasosPainel` com o `Solicitante`; o vendedor também recebe o SSE filtrado). Ver [apps/frontend.md](apps/frontend.md#featuresinbox-conversas), [apps/painel-api.md](apps/painel-api.md) e [apps/atendimento-handoff.md](apps/atendimento-handoff.md).
+**Bloco técnico:** `frontend/src/features/conversas/conversas.tsx` (os botões Quadro/Lista e o `?visao=`) e `frontend/src/features/inbox/` (`inbox.tsx`, `use-inbox.ts`, `use-filtro-conversas.ts`, `lista-conversas.tsx`, `conversa.tsx`, `painel-ficha.tsx`, `regras.ts`, `resumo-handoff.ts`); `frontend/src/components/layout/pendencias-provider.tsx`, `frontend/src/lib/avisos/` e `frontend/src/components/ui/{selo-pendencia,tela-cheia-movel}.tsx` (spec 047). Chamadas: `GET /leads` (com `pendencia` e `ultima_mensagem_em`), `GET /leads/pendencias`, `POST /leads/{id}/visto`, `GET /leads/{id}`, `POST /leads/{id}/assumir`, `/devolver`, `/mensagens`, `DELETE /leads/{id}`. O dono vem como `ia`, `vendedor:<uuid>` ou `vendedor` (aguardando). Quem atende vem do login (`useSessao().vendedorId`; `POST /leads/{id}/assumir` com corpo vazio); o recorte e o 404 por papel são do servidor (`CasosPainel` com o `Solicitante`; o vendedor também recebe o SSE filtrado). Ver [apps/frontend.md](apps/frontend.md#featuresinbox-conversas), [apps/painel-api.md](apps/painel-api.md) e [apps/atendimento-handoff.md](apps/atendimento-handoff.md).
 
 ---
 
@@ -816,6 +845,9 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Ver onde cada cliente está no funil | Conversas > Quadro | Olhe as colunas; filtre por vendedor. |
 | Falar com um cliente que a IA está atendendo | Conversas | Abra a conversa e clique em **Assumir conversa** (fica no nome de quem está logado). |
 | Dar login a um vendedor ou gerente, redefinir senha ou tirar o acesso (gerente) | Ajustes > bloco **Equipe e acessos** | **Dar acesso** (ou **Criar gerente**), copiar a senha provisória (aparece uma vez), **Redefinir senha** ou **Tirar acesso**. |
+| Ver o que está esperando por mim | Menu (número ao lado de Conversas) ou Conversas > Lista | Olhe o bloco **Precisa de você**; abrir a conversa apaga o **Nova** e as mensagens não vistas. |
+| Parar o som e a notificação (sem perder o número) | Rodapé do menu | **Silenciar**; **Ativar avisos** pede a permissão de notificação do navegador. |
+| Ver só as conversas de um vendedor (gerente) | Conversas > Lista | Escolher o vendedor no filtro no alto da lista. |
 | Passar o cliente de volta para a IA | Conversas | **Devolver para a IA**. |
 | Mudar a etapa de um cliente | Conversas > Quadro | Arraste o cartão (venda fechada é final). |
 | Atualizar o preço de troca ou o estoque em lote | Onboarding (Ajustes > Minha loja; Tabela de troca / Estoque) | Baixar modelo, preencher, importar, **Aplicar importação**. |
@@ -851,6 +883,8 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Não consigo assumir a conversa | A conversa não é sua (outro vendedor a atende), ou o login de vendedor não está ligado a um vendedor ativo. | Conversa de outro vendedor: só o gerente a vê. Login sem vendedor ligado: o gerente refaz o acesso em Ajustes > Equipe e acessos. |
 | O vendedor é levado ao login ao abrir uma tela de gerente | O painel trata 403 como sessão inválida; o vendedor só tem Hoje e Conversas. | Voltar a **Conversas**. Se aconteceu numa tela dele, é um bug (a tela chamou uma rota só do gerente): avise o time técnico. |
 | "Este e-mail já tem acesso" ao dar acesso | O e-mail pertence a um login ativo, ou a um login de **outra** loja (o e-mail é único no sistema). | Usar outro e-mail. Um login **tirado** da mesma loja volta com senha nova. |
+| Não ouço o som nem vejo a notificação de conversa nova | O navegador só libera o som depois do seu primeiro clique; a notificação exige permissão; ou o painel está em **Silenciar**. | Clicar na página, usar **Ativar avisos** (se aparecer) e conferir se está em **Silenciar** (o botão diz **Tirar do silêncio**). Com a permissão negada no navegador, só liberando nas configurações dele. |
+| A conversa continua "Nova" para o vendedor, mesmo depois de o gerente abri-la | O visto é por login: só abrir com o login do vendedor tira o "Nova" dele. | Pedir ao vendedor para abrir a conversa. Para o gerente, a linha mostra **Nova (nome)**. |
 | Campo de resposta bloqueado | A conversa está com a IA ou com outro vendedor. | **Assumir conversa** (se for sua vez) ou aguarde. |
 | Mensagem do vendedor com "o canal ainda não envia" | O canal do cliente não está conectado ou não envia. | Conecte o WhatsApp ou fale pelo canal original. |
 | Etapa do Onboarding que continua como "Falta" na trilha | Falta algum item (o texto amarelo sob o título diz qual; com vários, "Faltam N itens" e a lista no "?"). | Complete e use **Salvar e continuar**; o progresso atualiza sozinho. |

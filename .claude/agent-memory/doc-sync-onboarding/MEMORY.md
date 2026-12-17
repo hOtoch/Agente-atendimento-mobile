@@ -6,3 +6,4 @@
 - [Pausa da IA pelo dono (spec 044)](project_pausa_ia_loja.md) — onde propagar `ia_pausada`, `/ia` e contagens (migrations 28, routers 26)
 - [Perfil sem teste (spec 045)](project_perfil_sem_teste.md) — onde propagar aceite/perfil_versao_id e o grep de termos mortos; migrations 30, routers 26
 - [Logins com papéis (spec 046)](project_logins_papeis.md) — onde propagar papel/equipe/acessos; migrations 31, routers 27, ESCRITAS_DO_ADMIN 33
+- [Conversas do atendente (spec 047)](project_conversas_atendente.md) — onde propagar visto por login, pendência, avisos; migrations 32, routers 28, front 153
