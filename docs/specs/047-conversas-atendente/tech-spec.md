@@ -1,6 +1,6 @@
 # Tech-spec 047 — Conversas do jeito do atendente
 
-- **Status:** aprovado em 2026-12-15
+- **Status:** aprovado em 2026-12-15 · implementado em 2026-12-16
 - **PRD:** [prd.md](prd.md)
 - **Formato:** tarefa com subtarefas (EQ-332)
 - **Branch:** `task/047-conversas-atendente`, criada da `main` **depois do merge da 046** (sem empilhar)
