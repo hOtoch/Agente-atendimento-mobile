@@ -252,3 +252,18 @@ async def test_todas_as_mais_baratas_recusadas_nao_ha_oferta() -> None:
     saida = await _rodar(amb, _estado(cores_recusadas=("rosa", "azul")), "achei caro")
     assert saida.texto == RESPOSTA
     assert saida.eventos == ()
+
+
+async def test_com_o_handoff_da_ameaca_a_oferta_nao_e_colada_no_aviso() -> None:
+    """Revisao do PR #492 (rodada 1, 2026-12-17): "achei caro, se nao der desconto eu vou embora"
+    mostra desinteresse e ameaca ao mesmo tempo; a `ameaca` troca o texto pelo aviso fixo de
+    handoff e a cor mais barata colava "Na cor X ele sai por R$ Y" no fim do aviso."""
+    from app.application.agente.turno import ameaca
+
+    amb = await _amb()
+    ctx = _ctx(amb, "achei caro, se não der desconto eu vou embora")
+    s1 = await ameaca.processar(ctx, _estado(), "Para quando você pensa em comprar?", ())
+    assert s1.estado is not None and s1.estado.handoff_solicitado
+    s2 = await cor_mais_barata.processar(ctx, s1.estado, s1.texto, ())
+    assert s2.texto == s1.texto
+    assert "Na cor" not in s2.texto
