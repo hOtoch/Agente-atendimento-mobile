@@ -1,3 +1,4 @@
+import { NOMES_DIAS, type DiaGrade } from "@/components/ui/grade-semanal"
 import type { components } from "@/lib/api/schema"
 
 export type CorpoHorarioIa = components["schemas"]["HorarioIaSchema-Input"]
@@ -5,17 +6,9 @@ export type RespostaHorarioIa = components["schemas"]["HorarioIaSchema-Output"]
 export type ModoHorarioIa = CorpoHorarioIa["modo"]
 
 /** Posição 0 = segunda, como `date.weekday()` no backend. */
-export const DIAS_SEMANA = [
-  "Segunda-feira",
-  "Terça-feira",
-  "Quarta-feira",
-  "Quinta-feira",
-  "Sexta-feira",
-  "Sábado",
-  "Domingo",
-] as const
+export const DIAS_SEMANA = NOMES_DIAS
 
-export type DiaForm = { aberto: boolean; inicio: string; fim: string }
+export type DiaForm = DiaGrade
 export type FormHorarioIa = { modo: ModoHorarioIa; dias: DiaForm[] }
 
 /** Erros por campo: `dias` (a grade toda) e `[índice do dia]` com início/fim. */
@@ -34,7 +27,7 @@ export const ERRO_NENHUM_DIA = "Deixe ao menos um dia aberto."
 const HORA = /^\d{2}:\d{2}$/
 
 /** "HH:MM:SS" (se a API mandar segundos) vira "HH:MM". */
-function hora(valor: string | null | undefined, padrao: string): string {
+export function hora(valor: string | null | undefined, padrao: string): string {
   return valor ? valor.slice(0, 5) : padrao
 }
 
@@ -70,11 +63,10 @@ export function formParaCorpo(form: FormHorarioIa, base: FormHorarioIa): CorpoHo
   }
 }
 
-/** Mesmas regras do backend: fim depois do início no mesmo dia e ao menos um dia aberto. */
-export function validarForm(form: FormHorarioIa): ErrosHorarioIa {
+/** Regras do backend para uma grade: fim depois do início no mesmo dia e ao menos um dia aberto. */
+export function validarDias(dias: DiaForm[]): ErrosHorarioIa {
   const erros: ErrosHorarioIa = { porDia: {} }
-  if (form.modo === "24h") return erros
-  form.dias.forEach((d, i) => {
+  dias.forEach((d, i) => {
     if (!d.aberto) return
     const dia: { inicio?: string; fim?: string } = {}
     if (!HORA.test(d.inicio)) dia.inicio = ERRO_VAZIO
@@ -83,8 +75,13 @@ export function validarForm(form: FormHorarioIa): ErrosHorarioIa {
     else if (!dia.inicio && d.fim <= d.inicio) dia.fim = ERRO_FIM
     if (dia.inicio || dia.fim) erros.porDia[i] = dia
   })
-  if (!form.dias.some((d) => d.aberto)) erros.dias = ERRO_NENHUM_DIA
+  if (!dias.some((d) => d.aberto)) erros.dias = ERRO_NENHUM_DIA
   return erros
+}
+
+/** Mesmas regras do backend; em 24h a grade não vale e não é conferida. */
+export function validarForm(form: FormHorarioIa): ErrosHorarioIa {
+  return form.modo === "24h" ? { porDia: {} } : validarDias(form.dias)
 }
 
 export function temErros(e: ErrosHorarioIa): boolean {

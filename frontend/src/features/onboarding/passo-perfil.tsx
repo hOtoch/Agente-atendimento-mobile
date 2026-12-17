@@ -4,14 +4,19 @@ import { useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { CartaoPergunta } from "@/components/ui/cartao-pergunta"
-import { DataGrid, type DataGridRow } from "@/components/ui/data-grid"
 import { GrupoOpcoes, type OpcaoGrupo } from "@/components/ui/grupo-opcoes"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/components/ui/toast"
+import {
+  CamposHorarioLoja,
+  limparErroDia,
+  mudarDiaForm,
+} from "@/features/configuracoes/horario-loja-painel"
+import { semErros, temErros, validarForm, type ErrosHorarioLoja, type FormHorarioLoja } from "@/features/configuracoes/horario-loja"
+import { useConfigHorarioLoja } from "@/features/configuracoes/use-config-horario-loja"
 
-import { COLUNAS_HORARIOS } from "./colunas"
 import {
   garantiasIniciais,
   notaFiscalParaOpcao,
@@ -76,6 +81,13 @@ function textosOpcionais(perfil: Perfil): Partial<Perfil> {
   return saida
 }
 
+/** O perfil que volta da API traz `horarios` (texto antigo); aqui ele não é editado nem reenviado. */
+function semHorarios<T extends { horarios?: unknown }>(dados: T): Omit<T, "horarios"> {
+  const copia = { ...dados }
+  delete copia.horarios
+  return copia
+}
+
 const OPCOES_SIM_NAO: OpcaoGrupo[] = [
   { valor: "sim", rotulo: "Sim" },
   { valor: "nao", rotulo: "Não" },
@@ -86,25 +98,6 @@ const OPCOES_NOTA_FISCAL: OpcaoGrupo[] = [
   { valor: "nao", rotulo: "Não" },
   { valor: "nao_informado", rotulo: "Não informado" },
 ]
-
-const DIAS_PADRAO = ["Segunda a sexta", "Sábado", "Domingo e feriados"]
-
-function horariosParaLinhas(horarios: Record<string, string>): DataGridRow[] {
-  const existentes = Object.entries(horarios).map(([dia, horario]) => ({ dia, horario }))
-  return existentes.length > 0
-    ? existentes
-    : DIAS_PADRAO.map((dia) => ({ dia, horario: "" }))
-}
-
-function linhasParaHorarios(linhas: DataGridRow[]): Record<string, string> {
-  const horarios: Record<string, string> = {}
-  for (const l of linhas) {
-    const dia = String(l.dia ?? "").trim()
-    const horario = String(l.horario ?? "").trim()
-    if (dia && horario) horarios[dia] = horario
-  }
-  return horarios
-}
 
 export function PassoPerfil({
   cliente,
@@ -120,7 +113,11 @@ export function PassoPerfil({
 }) {
   const toast = useToast()
   const [perfil, setPerfil] = useState<Perfil | null>(null)
-  const [horarios, setHorarios] = useState<DataGridRow[]>([])
+  const horario = useConfigHorarioLoja(cliente, lojaId)
+  // A grade editada; nasce do que a loja já salvou assim que a leitura chega.
+  const [formHorario, setFormHorario] = useState<FormHorarioLoja | null>(null)
+  const [errosHorario, setErrosHorario] = useState<ErrosHorarioLoja>(semErros())
+  if (formHorario === null && horario.salvo !== null) setFormHorario(horario.salvo)
   const [erros, setErros] = useState<Record<string, string>>({})
   const [gerais, setGerais] = useState<string[]>([])
   const [falha, setFalha] = useState<string | null>(null)
@@ -137,9 +134,8 @@ export function PassoPerfil({
           return
         }
         setPerfil(
-          data ? { ...VAZIO, ...data, nota_fiscal: data.nota_fiscal ?? null, ...garantiasIniciais(data) } : VAZIO,
+          data ? { ...VAZIO, ...semHorarios(data), nota_fiscal: data.nota_fiscal ?? null, ...garantiasIniciais(data) } : VAZIO,
         )
-        setHorarios(horariosParaLinhas(data?.horarios ?? {}))
       })
       .catch(() => ativo && setFalha("Não foi possível carregar os dados da loja."))
     return () => {
@@ -156,15 +152,37 @@ export function PassoPerfil({
     })
   }
 
+  /** Só vai para a API o horário que a loja mexeu (a grade de exemplo, sem mudança, não vira horário). */
+  const horarioMudou = formHorario !== null && JSON.stringify(formHorario) !== JSON.stringify(horario.salvo)
+
   async function salvar(): Promise<boolean> {
     if (!perfil) return true
+    if (horarioMudou && formHorario) {
+      const locais = validarForm(formHorario)
+      if (temErros(locais)) {
+        setErrosHorario(locais)
+        toast.erro("Corrija os campos destacados e salve de novo.")
+        return false
+      }
+    }
     setSalvando(true)
     try {
       const { response, error } = await cliente.PUT("/lojas/{loja_id}/config/perfil", {
         params: { path: { loja_id: lojaId } },
-        body: { ...perfil, ...textosOpcionais(perfil), horarios: linhasParaHorarios(horarios) },
+        // O horário não vai aqui: tem rota própria (/config/horario-loja) e o perfil o preserva.
+        body: { ...perfil, ...textosOpcionais(perfil) },
       })
       if (response.ok) {
+        if (horarioMudou && formHorario) {
+          const h = await horario.salvar(formHorario)
+          if (!h.ok) {
+            setErrosHorario(h.erros)
+            setGerais(h.gerais)
+            toast.erro(h.rede ? "Não foi possível salvar. Verifique a conexão e tente de novo." : "Corrija os campos destacados e salve de novo.")
+            return false
+          }
+          setErrosHorario(semErros())
+        }
         setErros({})
         setGerais([])
         toast.sucesso("Dados da loja: salvo.")
@@ -379,17 +397,30 @@ export function PassoPerfil({
             )}
           </CartaoPergunta>
           <CartaoPergunta titulo="Horários de funcionamento">
-            <DataGrid
-              aria-label="Horários de funcionamento"
-              columns={COLUNAS_HORARIOS}
-              rows={horarios}
-              onChange={({ rowIndex, row }) =>
-                setHorarios((atual) => atual.map((l, i) => (i === rowIndex ? row : l)))
-              }
-              onAddRow={() => setHorarios((atual) => [...atual, { dia: "", horario: "" }])}
-              onRemoveRow={(i) => setHorarios((atual) => atual.filter((_, j) => j !== i))}
-              addRowLabel="Adicionar horário"
-            />
+            {formHorario === null ? (
+                horario.falha ? (
+                  <p role="alert" className="text-sm text-danger">
+                    {horario.falha}
+                  </p>
+                ) : (
+                  <Skeleton className="h-8 w-full" />
+                )
+              ) : (
+                <CamposHorarioLoja
+                  form={formHorario}
+                  erros={errosHorario}
+                  textoAntigo={horario.textoAntigo}
+                  somenteLeitura={false}
+                  aoMudarDia={(i, parcial) => {
+                    setFormHorario((atual) => (atual ? mudarDiaForm(atual, i, parcial) : atual))
+                    setErrosHorario((atual) => limparErroDia(atual, i))
+                  }}
+                  aoMudarObservacao={(observacao) => {
+                    setFormHorario((atual) => (atual ? { ...atual, observacao } : atual))
+                    setErrosHorario((atual) => ({ ...atual, observacao: undefined }))
+                  }}
+                />
+              )}
           </CartaoPergunta>
           {gerais.length > 0 ? (
             <div role="alert" className="flex flex-col gap-1 text-sm text-danger">

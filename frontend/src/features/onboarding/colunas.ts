@@ -85,8 +85,3 @@ export const COLUNAS_MAPEAMENTO: DataGridColumn[] = [
   col("cor", { widthClass: "w-28" }),
   col("condicao", { type: "select", options: CONDICOES, widthClass: "w-28" }),
 ]
-
-export const COLUNAS_HORARIOS: DataGridColumn[] = [
-  col("dia", { widthClass: "w-40" }),
-  col("horario"),
-]

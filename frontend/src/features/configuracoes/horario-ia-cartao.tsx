@@ -3,15 +3,14 @@
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { GradeSemanal } from "@/components/ui/grade-semanal"
 import { GrupoOpcoes } from "@/components/ui/grupo-opcoes"
-import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
 import { useToast } from "@/components/ui/toast"
 import type { Cliente } from "@/features/onboarding/grades"
 import { usePodeAgir } from "@/lib/sessao"
 
 import { CarregandoConfig, CartaoAjustes, ERRO_CAMPOS, ERRO_REDE } from "./followup-cartao"
-import { DIAS_SEMANA, type DiaForm, type ErrosHorarioIa, type FormHorarioIa, type ModoHorarioIa } from "./horario-ia"
+import { type DiaForm, type ErrosHorarioIa, type FormHorarioIa, type ModoHorarioIa } from "./horario-ia"
 import { useConfigHorarioIa, type ConfigHorarioIa } from "./use-config-horario-ia"
 
 const TITULO = "Horário da IA"
@@ -100,18 +99,14 @@ function HorarioIaPronto({ config, onSalvo }: { config: ConfigHorarioIa; onSalvo
       />
       {form.modo === "proprio" ? (
         <div className="flex flex-col gap-1">
-          <ul aria-label="Horário por dia" className="flex flex-col gap-3">
-            {form.dias.map((dia, i) => (
-              <LinhaDia
-                key={i}
-                indice={i}
-                dia={dia}
-                erros={erros.porDia[i]}
-                somenteLeitura={!podeAgir}
-                aoMudar={(parcial) => mudarDia(i, parcial)}
-              />
-            ))}
-          </ul>
+          <GradeSemanal
+            rotulo="Horário por dia"
+            dias={form.dias}
+            erros={erros.porDia}
+            somenteLeitura={!podeAgir}
+            prefixo="horario-ia"
+            aoMudarDia={mudarDia}
+          />
           {erros.dias ? (
             <p role="alert" className="text-sm text-danger">
               {erros.dias}
@@ -134,69 +129,5 @@ function HorarioIaPronto({ config, onSalvo }: { config: ConfigHorarioIa; onSalvo
         </div>
       ) : null}
     </>
-  )
-}
-
-function LinhaDia({
-  indice,
-  dia,
-  erros,
-  somenteLeitura,
-  aoMudar,
-}: {
-  indice: number
-  dia: DiaForm
-  erros?: { inicio?: string; fim?: string }
-  somenteLeitura: boolean
-  aoMudar: (parcial: Partial<DiaForm>) => void
-}) {
-  const nome = DIAS_SEMANA[indice]
-  const erro = erros?.inicio ?? erros?.fim
-  const erroId = `horario-ia-dia-${indice}-erro`
-  return (
-    <li data-testid={`dia-${indice}`} className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="w-32 text-sm font-medium text-foreground">{nome}</span>
-        <span className="inline-flex w-24 items-center gap-2">
-          <Switch
-            aria-label={`${nome} aberto`}
-            checked={dia.aberto}
-            disabled={somenteLeitura}
-            onCheckedChange={(aberto) => aoMudar({ aberto })}
-          />
-          <span className="text-sm text-foreground">{dia.aberto ? "Aberto" : "Fechado"}</span>
-        </span>
-        <Input
-          type="time"
-          aria-label={`${nome}: início`}
-          aria-invalid={erros?.inicio ? true : undefined}
-          aria-describedby={erro ? erroId : undefined}
-          className="w-32"
-          value={dia.inicio}
-          disabled={!dia.aberto}
-          readOnly={somenteLeitura}
-          onChange={(e) => aoMudar({ inicio: e.target.value })}
-        />
-        <span aria-hidden className="text-sm text-muted-foreground">
-          às
-        </span>
-        <Input
-          type="time"
-          aria-label={`${nome}: fim`}
-          aria-invalid={erros?.fim ? true : undefined}
-          aria-describedby={erro ? erroId : undefined}
-          className="w-32"
-          value={dia.fim}
-          disabled={!dia.aberto}
-          readOnly={somenteLeitura}
-          onChange={(e) => aoMudar({ fim: e.target.value })}
-        />
-      </div>
-      {erro ? (
-        <p id={erroId} className="text-xs text-danger">
-          {erro}
-        </p>
-      ) : null}
-    </li>
   )
 }
