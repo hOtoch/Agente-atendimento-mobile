@@ -23,6 +23,7 @@ from app.domain.fora_do_horario import (
     ResumoForaDoHorario,
     resumir_fora_do_horario,
 )
+from app.domain.horario_loja import GradeLoja
 from app.domain.kanban import Etapa
 from app.domain.metricas import (
     FUSO,
@@ -556,11 +557,12 @@ class MetricasAgente:
         atual: TotaisPeriodo,
         antes: TotaisPeriodo,
     ) -> ForaDoHorarioResultado | None:
-        grade = HorarioFuncionamento.de_mapa(await self._horarios.horarios(loja_id))
-        if not grade.cadastrado:
+        # a mesma regra de "cadastrado" da tela de Ajustes: so a grade canonica inteira vale
+        grade = GradeLoja.de_mapa(await self._horarios.horarios(loja_id))
+        if grade is None:
             return None
         return _fora_do_horario(
-            grade,
+            HorarioFuncionamento(grade.dias),
             (await self._leitor.atividade_ia(loja_id, periodo), atual.conversas_ativas),
             (await self._leitor.atividade_ia(loja_id, anterior), antes.conversas_ativas),
         )
