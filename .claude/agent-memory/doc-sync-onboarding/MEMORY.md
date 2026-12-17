@@ -8,3 +8,4 @@
 - [Logins com papéis (spec 046)](project_logins_papeis.md) — onde propagar papel/equipe/acessos; migrations 31, routers 27, ESCRITAS_DO_ADMIN 33
 - [Conversas do atendente (spec 047)](project_conversas_atendente.md) — onde propagar visto por login, pendência, avisos; migrations 32, routers 28, front 153
 - [Conexão do WhatsApp (spec 051)](project_whatsapp_conexao.md) — onde propagar o admin geral conectando, features/whatsapp e bloco em Ajustes (11 blocos)
+- [Próximo passo único (spec 052)](project_proximo_passo_unico.md) — onde propagar o decisor/objetivo do turno; contagens (domain 65, 51 casos) e restos a grepar
