@@ -213,7 +213,7 @@ sequenceDiagram
 
 **O `PUT /config/perfil` não mexe mais no horário.** O painel de dados da loja chama `atualizar_perfil_sem_horario`, que relê o perfil salvo e devolve o `horarios` e a `horario_observacao` dele por cima do que veio no corpo. O `atualizar_perfil` original continua gravando tudo (seed e eval dependem disso).
 
-**Conversão do texto antigo:** a migration `0033_horario_loja` chama `converter_texto_livre` ([dominio.md](dominio.md), seção 41) em cada `perfil_loja` com `horarios` não vazio e não canônico; se a conversão entender tudo, grava o canônico e a observação; se não, **não toca** na linha. O `downgrade` só remove a coluna (a conversão não é desfeita: o canônico funciona em todo lugar).
+**Conversão do texto antigo:** a migration `0033_horario_loja` chama `converter_texto_livre` ([dominio.md](dominio.md), seção 42) em cada `perfil_loja` com `horarios` não vazio e não canônico; se a conversão entender tudo, grava o canônico e a observação; se não, **não toca** na linha. O `downgrade` só remove a coluna (a conversão não é desfeita: o canônico funciona em todo lugar).
 
 ### Como o agente lê a configuração a cada turno
 
