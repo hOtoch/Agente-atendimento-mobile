@@ -75,6 +75,7 @@ EXTRA_050_BATERIA_PALAVRAS = 30
 # Spec 053 (EQ-406): a linha "Horarios:" do bloco da loja sai em frase legivel (dias fechados e
 # observacao incluidos) em vez de `seg: 09:00-18:00`.
 EXTRA_053_HORARIO_CARACTERES = 100
+EXTRA_053_HORARIO_PALAVRAS = 20
 
 
 def ficha_com_so_a_bateria_faltando() -> Ficha:
@@ -135,6 +136,7 @@ def test_palavras_do_sistema_cabem_em_120_por_cento_do_anterior_ao_m13() -> None
         + EXTRA_M38_NEGOCIACAO_PALAVRAS
         + EXTRA_M37_PALAVRAS
         + EXTRA_050_BATERIA_PALAVRAS
+        + EXTRA_053_HORARIO_PALAVRAS
     )
     assert palavras <= teto, f"{palavras} palavras; teto {teto:.0f}"
 
