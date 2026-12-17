@@ -158,10 +158,10 @@ Regra do projeto (CLAUDE.md §6): todo `APIRouter` com `/lojas/{loja_id}` declar
 
 | Dependência | Routers | O admin geral... |
 |---|---|---|
-| `loja_autorizada` (`SO_LOJA`, só gerente) | `whatsapp` (`router_loja`), `metricas`; no `apontamentos`: editar, retirar e `GET /regras-equipe` | só lê (GET/HEAD) |
+| `loja_autorizada` (`SO_LOJA`, só gerente) | `metricas`; no `apontamentos`: editar, retirar e `GET /regras-equipe` | só lê (GET/HEAD) |
 | `loja_autorizada_equipe` (`SO_LOJA`, gerente e vendedor) | `painel` (conversas, kanban e o SSE; o `DELETE /leads/{id}` leva também `loja_autorizada`: resetar é só do gerente), `apontamentos`: `POST` e `GET /apontamentos` (o vendedor só dos leads que vê) | só lê (GET/HEAD) |
 | `loja_autorizada_equipe_admin_altera` (`ADMIN_ALTERA`, gerente e vendedor; spec 047) | `painel` (`router_visto`): só `POST /leads/{lead_id}/visto` | lê e altera (a rota não grava para ele) |
-| `loja_autorizada_admin_altera` (`ADMIN_ALTERA`, só gerente) | `acessos` (spec 046), `config`, `conexao_erp`, `followup`, `onboarding`, `ia_loja` (o interruptor da IA, spec 044), `fotos`, `importacao` (`router_loja`), `perfil_atendimento`, `simulador`, `webchat` (o chat do Simulador, sob `/lojas/{loja_id}/simulador`), `vendedores_erp` | lê e altera |
+| `loja_autorizada_admin_altera` (`ADMIN_ALTERA`, só gerente) | `acessos` (spec 046), `config`, `conexao_erp`, `followup`, `onboarding`, `ia_loja` (o interruptor da IA, spec 044), `fotos`, `importacao` (`router_loja`), `perfil_atendimento`, `simulador`, `webchat` (o chat do Simulador, sob `/lojas/{loja_id}/simulador`), `vendedores_erp`, `whatsapp` (`router_loja`: status, conectar e desvincular; spec 051, o admin geral conecta o número na reunião de onboarding) | lê e altera |
 
  Desde o M17 **não há mais exceção pública**: o chat web deixou de ser aberto (`/webchat/{loja_id}/...` foi removido).
 
@@ -492,3 +492,4 @@ Ver também [../deploy-vps.md](../deploy-vps.md) (valores de produção) e [nucl
 - [045-perfil-sem-teste](../specs/045-perfil-sem-teste/prd.md) — `perfil_em_uso` no lugar de `perfil_em_analise` em `GET /admin/lojas`; o admin que envia perfil grava `enviado_por` ([tech-spec](../specs/045-perfil-sem-teste/tech-spec.md)).
 - [046-logins-papeis](../specs/046-logins-papeis/prd.md) — migration 0031 (`usuarios.papel`, `vendedor_id`, `nome`), `Papel`/`Area` em `domain/acesso.py`, `domain/equipe.py`, `loja_autorizada_equipe`, `/lojas/{id}/acessos`, papel e vendedor na sessão e em `GET /auth/eu` (EQ-333, EQ-334) ([tech-spec](../specs/046-logins-papeis/tech-spec.md)).
 - [047-conversas-atendente](../specs/047-conversas-atendente/prd.md) — `loja_autorizada_equipe_admin_altera` (gerente, vendedor e admin geral na escrita do `visto`) e a lista `ESCRITAS_DO_ADMIN_DE_EQUIPE` do teste de varredura ([tech-spec](../specs/047-conversas-atendente/tech-spec.md)).
+- [051-qr-whatsapp](../specs/051-qr-whatsapp/prd.md) — o `router_loja` do WhatsApp sai de `loja_autorizada` e passa a `loja_autorizada_admin_altera` (o admin geral conecta e desvincula); `conectar` e `desvincular` entram em `ESCRITAS_DO_ADMIN` de `test_rotas_protegidas.py` (EQ-378) ([tech-spec](../specs/051-qr-whatsapp/tech-spec.md)).

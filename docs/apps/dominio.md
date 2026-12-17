@@ -698,7 +698,7 @@ Quem consome: `application/qualidade/` (a análise diária monta e anonimiza os 
 
 | Função / tipo | O que faz |
 |---|---|
-| `Escrita` (`StrEnum`) | `SO_LOJA` (conversas, kanban, WhatsApp, métricas: o admin só lê) e `ADMIN_ALTERA` (configurações, ERP, follow-up, onboarding, perfil, estoque, vendedores, simulador) |
+| `Escrita` (`StrEnum`) | `SO_LOJA` (conversas, kanban, métricas: o admin só lê; o WhatsApp saiu daqui na spec 051) e `ADMIN_ALTERA` (configurações, ERP, follow-up, onboarding, perfil, estoque, vendedores, simulador) |
 | `Papel` (`StrEnum`) e `Area` (`StrEnum`) | `Papel`: `GERENTE`, `VENDEDOR`. `Area`: `GERENTE` (padrão: config, desempenho, onboarding, simulador...) e `EQUIPE` (gerente e vendedor: conversas, SSE, apontar erro) |
 | `pode_ver_lead(*, papel, vendedor_do_login, dono, vendedor_do_lead) -> bool` (`equipe.py`) | Gerente: sempre. Vendedor: o lead com o `vendedor_id` dele; ou sem vendedor e com a IA (`dono == "ia"`); ou sem vendedor e aguardando (`dono == "vendedor"`). O resto, não |
 | `pode_remover_gerente(gerentes_ativos, alvo) -> bool` (`equipe.py`) | Falso só se `alvo` é o único gerente ativo: a loja nunca fica sem gerente |
