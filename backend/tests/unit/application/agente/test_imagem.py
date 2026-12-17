@@ -21,7 +21,9 @@ from app.application.agente.imagem import (
 from app.application.agente.prompt import mensagem_estado
 from app.application.llm import BlocoImagem, BlocoTexto
 from app.application.midia import ConteudoMidia
-from app.domain.ficha import Ficha
+from app.domain.ficha import Ficha, Pendencia
+from app.domain.pergunta_pendente import pergunta_da_pendencia
+from app.domain.proximo_passo import ModoResposta, Objetivo, Passo, texto_do_objetivo
 from app.domain.valores import Capacidade, ModeloAparelho
 
 from .apoio_ferramentas import criar_ambiente
@@ -344,6 +346,15 @@ def test_prompt_pede_print_de_bateria_e_menciona_a_leitura_de_imagem() -> None:
         proposta_apresentada=False,
         desconto_liberado=None,
         handoff_solicitado=False,
+        objetivo=texto_do_objetivo(
+            Objetivo(
+                Passo.USADO_BATERIA,
+                ModoResposta.NORMAL,
+                pergunta_da_pendencia(Pendencia.USADO_BATERIA),
+                {},
+                None,
+            )
+        ),
     )
-    assert "PRÓXIMA PERGUNTA" in estado and "Ajustes > Bateria" in estado
-    assert "registrar_leitura_imagem" in estado
+    assert "OBJETIVO DO TURNO" in estado and "PRÓXIMA PERGUNTA" not in estado
+    assert "Ajustes > Bateria" in estado

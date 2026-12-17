@@ -6,13 +6,11 @@ from datetime import date
 
 import pytest
 
-from app.domain.ficha import Ficha, Pendencia, TipoPagamento, pendencias
+from app.domain.ficha import Ficha, Pendencia
 from app.domain.pergunta_pendente import (
     NUNCA_PERGUNTADAS,
-    PERGUNTA_CONDICAO,
     e_despedida,
     pergunta_da_pendencia,
-    proxima_pergunta,
 )
 from app.domain.repeticao import AssuntoPergunta, assuntos_da_resposta
 from app.domain.valores import Capacidade, ModeloAparelho
@@ -104,55 +102,6 @@ def test_pagamento_com_uma_forma_confirma_e_sem_formas_pergunta_aberto() -> None
     assert pergunta_da_pendencia(P.PAGAMENTO_TIPO) == "Como prefere pagar?"
 
 
-def test_proxima_pergunta_e_a_primeira_pendencia_na_ordem() -> None:
-    ficha = _ficha_com_usado_pela_metade()
-    assert pendencias(ficha)[0] is P.USADO_CARCACA
-    assert proxima_pergunta(ficha) == pergunta_da_pendencia(P.USADO_CARCACA)
-
-
-def test_proxima_pergunta_pula() -> None:
-    ficha = _ficha_com_usado_pela_metade()
-    assert proxima_pergunta(ficha, pular={P.USADO_CARCACA}) == (
-        pergunta_da_pendencia(P.USADO_BATERIA)
-    )
-    assert proxima_pergunta(ficha, pular={P.USADO_CARCACA, P.USADO_BATERIA}) == (
-        pergunta_da_pendencia(P.PAGAMENTO_TIPO)
-    )
-
-
-def test_proxima_pergunta_so_com_a_bandeira_faltando_e_none() -> None:
-    ficha = (
-        _ficha_com_usado_pela_metade()
-        .com_usado(carcaca_marcada=False, bateria_pct=90)
-        .com(data_prevista_compra=date(2026, 12, 20))
-        .com_pagamento(tipo=TipoPagamento.CREDITO, parcelas=10)
-    )
-    assert P.PAGAMENTO_BANDEIRA not in pendencias(ficha) or proxima_pergunta(ficha) is None
-    assert proxima_pergunta(Ficha(), pular=set(Pendencia) - NUNCA_PERGUNTADAS) is None
-
-
-def test_proxima_pergunta_com_ficha_completa_e_none() -> None:
-    ficha = (
-        _ficha_com_usado_pela_metade()
-        .com_usado(carcaca_marcada=False, bateria_pct=90)
-        .com(data_prevista_compra=date(2026, 12, 20))
-        .com_pagamento(tipo=TipoPagamento.PIX)
-    )
-    assert pendencias(ficha) == []
-    assert proxima_pergunta(ficha) is None
-
-
-def test_proxima_pergunta_usa_as_formas_aceitas() -> None:
-    ficha = (
-        _ficha_com_usado_pela_metade()
-        .com_usado(carcaca_marcada=False, bateria_pct=90)
-        .com(data_prevista_compra=date(2026, 12, 20))
-    )
-    assert proxima_pergunta(ficha, formas_aceitas=("Pix", "débito")) == (
-        "Como prefere pagar: Pix ou débito?"
-    )
-
-
 @pytest.mark.parametrize(
     "falas",
     [
@@ -213,23 +162,3 @@ def test_cor_conhecida_ou_tanto_faz_pede_a_opcao() -> None:
             pergunta_da_pendencia(Pendencia.ESTOQUE_CONFIRMADO, ficha=ficha)
             == "Qual dessas opções prefere?"
         )
-        assert proxima_pergunta(ficha) == "Qual dessas opções prefere?"
-
-
-def test_frase_da_condicao() -> None:
-    """Spec 037: a condicao (novo ou seminovo) tem frase pronta, de uma pergunta so, e e
-    reconhecida como o assunto condicao."""
-    assert PERGUNTA_CONDICAO == "Prefere o novo ou o seminovo?"
-    assert PERGUNTA_CONDICAO.count("?") == 1
-    assert assuntos_da_resposta(PERGUNTA_CONDICAO) == (AssuntoPergunta.CONDICAO,)
-
-
-def test_a_data_vem_antes_da_troca_na_proxima_pergunta() -> None:
-    ficha = Ficha().com_interesse(
-        modelo=ModeloAparelho.de("iPhone 16"),
-        capacidade=Capacidade(128),
-        sku_estoque_confirmado="IP16-128-PRETO",
-    )
-    assert proxima_pergunta(ficha) == "Para quando pensa em comprar?"
-    com_data = ficha.com(data_prevista_compra=date(2026, 12, 20))
-    assert proxima_pergunta(com_data) == "Vai dar um aparelho usado na troca?"

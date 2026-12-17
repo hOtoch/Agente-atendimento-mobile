@@ -110,9 +110,11 @@ async def test_gerente_falso_resposta_normal_e_estado_inalterado() -> None:
     depois = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert depois.desconto.liberado.valor == Decimal(0)
     assert depois.desconto == antes.desconto
-    # so `perguntas_anteriores` muda: a resposta enviada perguntou da cor (spec 010)
+    # so mudam `perguntas_anteriores` (a resposta enviada perguntou da cor, spec 010) e
+    # `nome_perguntado` (o objetivo do turno era o nome, spec 052)
     assert depois.perguntas_anteriores == ("cor",)
-    assert replace(depois, perguntas_anteriores=()) == antes
+    assert depois.nome_perguntado is True
+    assert replace(depois, perguntas_anteriores=(), nome_perguntado=False) == antes
     assert c.llm.chamadas  # a mensagem foi ao LLM: nunca descartada
 
 

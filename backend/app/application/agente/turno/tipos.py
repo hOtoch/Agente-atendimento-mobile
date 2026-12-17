@@ -17,7 +17,7 @@ from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.modelos import Moeda, PerfilLoja
 from app.application.estoque import EstoquePort
 from app.domain.perfil_atendimento import PerfilAtendimento
-from app.domain.proximo_passo import Candidato
+from app.domain.proximo_passo import Candidato, Objetivo
 
 Eventos = tuple[tuple[str, dict[str, Any]], ...]
 """Eventos da conversa como `(tipo, payload)`; o turno os registra."""
@@ -39,7 +39,7 @@ class ContextoTurno:
     """Moedas aceitas alem do real (do pagamento da loja); o FAQ de moeda le daqui."""
     formas_aceitas: tuple[str, ...] = ()
     """Formas de pagamento da loja, em rotulos para o cliente ("Pix", "cartão de crédito"); a
-    pergunta final de pagamento (`pergunta_final`) lista so estas. Vazio = pergunta em aberto."""
+    pergunta-modelo de pagamento do objetivo do turno (spec 052) lista so estas. Vazio = aberta."""
     estoque: EstoquePort | None = None
     """Estoque da loja, para o gancho que precisa dos itens (`cor_mais_barata`, spec 023)."""
     config: CasosDeUsoConfig | None = None
@@ -47,6 +47,8 @@ class ContextoTurno:
     nome_perfil: str | None = None
     """Nome do perfil do contato (o do WhatsApp), do jeito que chegou: o gancho `registro` tira o
     primeiro nome (`domain/nome_cliente`). None = canal sem nome."""
+    objetivo: Objetivo | None = None
+    """O objetivo do turno em vigor (spec 052), posto pelo laco: os verificadores o conferem."""
 
 
 @dataclass(frozen=True, slots=True)

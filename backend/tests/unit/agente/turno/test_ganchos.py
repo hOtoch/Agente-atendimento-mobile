@@ -88,7 +88,6 @@ def test_ordem_fixa_dos_ganchos() -> None:
         "troca_presumida",
         "repeticao.depois",
         "retorno",
-        "pergunta_final",
         "validacao_saida",
     ]
     assert g.garantia is not None and _nome(g.garantia) == "invariante"
@@ -105,7 +104,7 @@ def test_verificadores_padrao_sao_o_preco_a_ameaca_o_desconto_a_cor_barata_e_as_
         ("ameaca", "falta"),
         ("desconto_pedido", "falta"),
         ("cor_mais_barata", "falta"),
-        ("pergunta_final", "falta"),
+        ("objetivo", "falta"),
         ("uma_pergunta", "falta"),
     ]
     assert GanchosTurno().verificadores == ()
@@ -135,13 +134,6 @@ async def test_modulos_no_op_nao_mudam_nada() -> None:
             # spec 015: so grava a resposta enviada (`ultima_resposta_ia`), sem mexer no texto
             assert s == SaidaProcessada(
                 texto="texto", estado=replace(estado, ultima_resposta_ia="texto")
-            )
-            continue
-        if _nome(saida) == "pergunta_final":
-            # spec 016: ficha vazia e texto sem pergunta: acrescenta a do modelo (so isso)
-            assert s == SaidaProcessada(
-                texto="texto Qual aparelho está procurando?",
-                eventos=(("pergunta_acrescentada", {"pendencia": "APARELHO_MODELO"}),),
             )
             continue
         assert s == SaidaProcessada(texto="texto")
@@ -203,7 +195,7 @@ async def test_item_confirmado_sem_elogio_nao_ganha_elogio_colado() -> None:
     )
     texto_final = texto_ia
     for gancho in ganchos_padrao().depois:
-        if _nome(gancho) in ("pergunta_final", "repeticao.depois"):
+        if _nome(gancho) == "repeticao.depois":
             continue
         texto_final = (
             await gancho(ctx, EstadoAtendimento(mensagens_cliente=1), texto_final, resultados)

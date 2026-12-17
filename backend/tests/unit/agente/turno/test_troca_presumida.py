@@ -67,7 +67,6 @@ def test_ordem_dos_ganchos_de_saida() -> None:
         "troca_presumida",
         "repeticao",
         "retorno",
-        "pergunta_final",
         "validacao_saida",
     ]
 

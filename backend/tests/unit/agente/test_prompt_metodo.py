@@ -162,9 +162,9 @@ def test_os_sete_passos_aparecem_em_ordem() -> None:
 def test_rapport_escuta_ativa_e_pergunta_no_fim() -> None:
     prefixo = carregar_prefixo()
     assert "Crie vínculo" in prefixo
-    assert "responda o que ele pediu e faça uma pergunta" in prefixo
-    assert "termina com UMA pergunta" in prefixo
-    assert "pergunte" in prefixo and "nome" in prefixo
+    assert "responda o que ele pediu e siga o OBJETIVO DO TURNO" in prefixo
+    assert "No máximo UMA pergunta em toda a mensagem, a do objetivo" in prefixo
+    assert "nome" in prefixo
     assert "`registrar_cliente(" in prefixo
 
 
@@ -344,25 +344,22 @@ def test_descricao_de_consultar_estoque_nao_manda_apresentar_todas() -> None:
 def test_bateria_pergunta_antes_da_dica() -> None:
     """Caso de 2026-12-07 (spec 016): a pergunta da bateria vem antes da dica de onde conferir."""
     msg = estado(ficha_com_so_a_bateria_faltando())
-    linha = next(x for x in msg.splitlines() if x.startswith("PRÓXIMA PERGUNTA"))
+    assert "PRÓXIMA PERGUNTA" not in msg
+    linha = next(x for x in msg.splitlines() if x.startswith("Pergunta (modelo"))
     assert "saúde da bateria" in linha
     assert "Ajustes > Bateria > Saúde da Bateria" in linha
-    assert "depois da pergunta" in linha
     assert linha.index("saúde da bateria") < linha.index("Ajustes > Bateria")
-    assert "registrar_leitura_imagem" in linha
+    assert "registrar_leitura_imagem" in carregar_prefixo()  # o print vai pela ferramenta
 
 
-def test_toda_mensagem_puxa_o_proximo_item() -> None:
+def test_a_conducao_e_do_objetivo_do_turno() -> None:
+    """Spec 052: sai "toda mensagem termina com UMA pergunta"; o objetivo diz se pergunta."""
     prefixo = carregar_prefixo()
-    linha = next(x for x in prefixo.splitlines() if "toda mensagem termina com UMA pergunta" in x)
-    assert "próximo item que falta para fechar o acordo" in linha
-    for excecao in (
-        "passou para o vendedor",
-        "acordo fechado",
-        "se despediu",
-        "nada falta na ficha",
-    ):
-        assert excecao in linha
+    assert "toda mensagem termina com UMA pergunta" not in prefixo
+    assert "o próximo item que falta para fechar o acordo" not in prefixo
+    linha = next(x for x in prefixo.splitlines() if "OBJETIVO DO TURNO" in x and "Escute" in x)
+    assert "nesta resposta não se pergunta nada" in linha
+    assert "proxima_pergunta" not in prefixo
 
 
 def test_estilo_fica_com_a_ia() -> None:
@@ -408,7 +405,8 @@ def test_negociacao_desconto_curto_cor_mais_barata_mesma_base_e_contraproposta()
 def test_nome_do_cliente_vem_do_estado_e_sem_nome_pergunta_uma_vez() -> None:
     prefixo = carregar_prefixo()
     assert "nome que a mensagem de estado trouxer" in prefixo
-    assert "pergunte uma vez como pode chamá-lo" in prefixo
+    assert "só o pergunte quando o objetivo do turno mandar" in prefixo
+    assert "pergunte uma vez como pode chamá-lo" not in prefixo
 
 
 def test_sem_ultimas_unidades() -> None:
@@ -451,7 +449,8 @@ def test_responda_o_que_ele_pediu_e_faca_uma_pergunta() -> None:
 
 
 def test_bloqueio_do_preco_envia_a_pergunta_como_veio() -> None:
-    """Spec 037: a `proxima_pergunta` do bloqueio ja traz a justificativa; a IA nao a repete."""
+    """Spec 037: a pergunta do bloqueio ja traz a justificativa; a IA nao a repete. Spec 052: a
+    pergunta e a do objetivo do turno (nao mais a `proxima_pergunta` da ferramenta)."""
     prefixo = carregar_prefixo()
-    assert "envie a `proxima_pergunta` como veio (ela já diz por que precisa)" in prefixo
+    assert "faça só a pergunta do objetivo do turno (ela já diz por que precisa)" in prefixo
     assert "mantenha-a como está no `texto_pronto`" in prefixo

@@ -1,7 +1,8 @@
 """Limpeza deterministica do texto do modelo antes de ir ao cliente.
 
 O modelo as vezes devolve a mesma frase duas vezes na mesma resposta (visto com gpt-4.1-mini).
-Aqui o codigo tira a repeticao: o texto inteiro dobrado e linhas iguais seguidas.
+Aqui o codigo tira a repeticao: o texto inteiro dobrado e linhas iguais seguidas. A pergunta
+a mais NAO se corta (spec 052): a IA reescreve e, se nao resolver, o evento do objetivo avisa.
 """
 
 from __future__ import annotations
@@ -10,8 +11,6 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
-
-from app.domain.abertura import e_pergunta_de_cumprimento
 
 
 def _metade_repetida(texto: str) -> str | None:
@@ -43,82 +42,6 @@ def sem_repeticao(texto: str) -> str:
     limpo = "\n".join(linhas).strip()
     unica = _metade_repetida(limpo)
     return limpo if unica is None else unica
-
-
-_PERGUNTA_DE_VERDADE = re.compile(r"\?(?=\s|$)")  # o "?" de uma URL (a?id=3) nao e pergunta
-_ITEM_DE_LISTA = re.compile(r"^\s*(?:[•\-–]\s|\*\s|\d+[.)]\s)")
-_TEM_PALAVRA = re.compile(r"\w")
-
-
-def _frases_da_linha(linha: str) -> list[str]:
-    """As frases da linha; o que nao tem letra nem numero (emoji) cola na frase anterior."""
-    frases: list[str] = []
-    for frase in re.split(r"(?<=[.!?])\s+", linha):
-        if frases:
-            soltos: list[str] = []
-            palavras = frase.split()
-            while palavras and not _TEM_PALAVRA.search(palavras[0]):
-                soltos.append(palavras.pop(0))
-            if soltos:
-                frases[-1] = " ".join([frases[-1], *soltos])
-            frase = " ".join(palavras)
-            if not frase:
-                continue
-        frases.append(frase)
-    return frases
-
-
-def _sem_perguntas(linha: str) -> str | None:
-    """A linha sem as frases com pergunta; None se nada saiu (a linha fica como esta)."""
-    frases = _frases_da_linha(linha)
-    mantidas = [f for f in frases if not _PERGUNTA_DE_VERDADE.search(f)]
-    if len(mantidas) == len(frases):
-        return None
-    indentacao = linha[: len(linha) - len(linha.lstrip())]
-    return indentacao + " ".join(mantidas) if mantidas else ""
-
-
-def uma_pergunta(texto: str) -> str:
-    """Uma pergunta por mensagem, por frase: fica a primeira frase com pergunta de verdade.
-
-    As frases com pergunta depois dela saem, na mesma linha ou nas seguintes (o modelo reescreve
-    a pergunta ou emenda outra: "...retirar hoje? Que horario fica melhor?"). Cumprimento curto
-    antes dela ("tudo bem?") nao conta e fica. Frases e linhas sem pergunta ficam onde estao;
-    com uma pergunta (ou nenhuma) o texto sai igual.
-    """
-    linhas = texto.split("\n")
-    achada: tuple[int, int] | None = None
-    for i, linha in enumerate(linhas):
-        for k, frase in enumerate(_frases_da_linha(linha)):
-            if _PERGUNTA_DE_VERDADE.search(frase) and not e_pergunta_de_cumprimento(frase):
-                achada = (i, k)
-                break
-        if achada is not None:
-            break
-    if achada is None:
-        return texto
-    i, k = achada
-    frases = _frases_da_linha(linhas[i])
-    depois = _sem_perguntas(" ".join(frases[k + 1 :]))
-    novas: list[str] = []
-    mudou = depois is not None
-    if depois is not None:
-        indentacao = linhas[i][: len(linhas[i]) - len(linhas[i].lstrip())]
-        novas.append(" ".join([indentacao + " ".join(frases[: k + 1]), depois.strip()]).rstrip())
-    else:
-        novas.append(linhas[i])
-    for linha in linhas[i + 1 :]:
-        limpa = _sem_perguntas(linha)
-        if limpa is None:
-            novas.append(linha)
-            continue
-        mudou = True
-        if limpa.strip():
-            novas.append(limpa)
-    if not mudou:
-        return texto
-    limpo = "\n".join([*linhas[:i], *novas])
-    return re.sub(r"\n{3,}", "\n\n", limpo).strip()
 
 
 def e_mensagem_pronta(texto: str, resultados: Sequence[dict[str, Any]]) -> bool:

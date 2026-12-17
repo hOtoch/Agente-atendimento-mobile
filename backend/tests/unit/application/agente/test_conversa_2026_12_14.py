@@ -121,7 +121,9 @@ async def test_conversa_ponta_a_ponta_caso_2026_12_14() -> None:
     assert estoque["etapa"] == "condicoes"
     assert "rosa" in estoque["texto_pronto"] and "Pink" not in str(estoque)
     assert preco["status"] == "bloqueado" and preco["faltam"] == ["condicao"]
-    assert preco["proxima_pergunta"].count("?") == 1
+    # spec 052: o unico pedido de pergunta que volta ao LLM e o objetivo recalculado
+    assert "proxima_pergunta" not in preco
+    assert preco["objetivo"].startswith("OBJETIVO DO TURNO")
     assert "valores" not in preco and "R$" not in str(preco)
     t1 = c.canal.textos[-1]
     assert t1 == REESCRITA_T1
@@ -138,7 +140,7 @@ async def test_conversa_ponta_a_ponta_caso_2026_12_14() -> None:
     assert estoque["cor_unica"] == "rosa" and estoque["opcao"]["cor"] == "rosa"
     assert "Pink" not in str(estoque)
     assert preco["status"] == "bloqueado" and preco["faltam"] == ["data"]
-    assert preco["proxima_pergunta"].count("?") == 1
+    assert "proxima_pergunta" not in preco and "OBJETIVO DO TURNO" in preco["objetivo"]
     t2 = c.canal.textos[-1]
     assert "rosa" in t2 and "Pink" not in t2 and t2.count("?") == 1
     assert t2.endswith("comprar?")

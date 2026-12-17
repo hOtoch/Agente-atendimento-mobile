@@ -284,9 +284,10 @@ async def test_apos_confirmar_devolve_a_pergunta_da_retirada() -> None:
     await c.turno("sim, pode fechar")
     resultado = resultados_json(c.llm.chamadas[-1].mensagens[-1])[0]
     assert resultado["pedido_confirmado"] is True
-    assert resultado["proxima_pergunta"] == (
-        "Que horas fica melhor para você retirar hoje na loja? Ela abre das 9h às 18h."
-    )
+    # spec 052: a pergunta da retirada nao volta mais como `proxima_pergunta`; o objetivo e o
+    # unico pedido de pergunta (o passo da retirada vem da ferramenta, T5 da spec 052)
+    assert "proxima_pergunta" not in resultado
+    assert resultado["objetivo"].startswith("OBJETIVO DO TURNO")
     assert "o dia e o horário" not in resultado["mensagem"]
 
 
@@ -298,4 +299,5 @@ async def test_apos_confirmar_com_motoboy() -> None:
     c.llm._roteiro.extend([_chamadas(("c1", "confirmar_pedido", None)), texto("Combinado!")])
     await c.turno("sim, pode fechar")
     resultado = resultados_json(c.llm.chamadas[-1].mensagens[-1])[0]
-    assert resultado["proxima_pergunta"] == "Você prefere retirar na loja ou receber por motoboy?"
+    assert "proxima_pergunta" not in resultado
+    assert resultado["objetivo"].startswith("OBJETIVO DO TURNO")

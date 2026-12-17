@@ -8,6 +8,7 @@ colam a frase pronta, como antes. O rascunho e a nota ficam so na memoria da rod
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from app.adapters.outbound.llm.fake import RespostaRoteirizada
@@ -66,6 +67,12 @@ async def _preco(*depois: Any, **opcoes: Any) -> Cenario:
     return c
 
 
+async def _com_nome(c: Cenario) -> None:
+    """O nome ja e conhecido: o objetivo do turno vem da ficha, nao do nome (spec 052)."""
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    await c.atendimento.salvar(c.loja_id, c.lead_id, replace(estado, nome_cliente="Marina"))
+
+
 def _eventos(c: Cenario) -> list[tuple[str, dict[str, Any]]]:
     return [(e.tipo, e.payload) for e in c.eventos.registrados]
 
@@ -107,14 +114,17 @@ async def test_reescreve_pergunta() -> None:
         [texto(RASCUNHO_SEM_PERGUNTA), texto(REESCRITA_COM_PERGUNTA)],
         ganchos=ganchos_sem_troca_presumida(reescrita=True),
     )
+    await _com_nome(c)
     await c.turno(PRIMEIRA_FALA)
 
     assert len(c.llm.chamadas) == 2
     assert c.canal.textos == [REESCRITA_COM_PERGUNTA]
     nota = _texto_da(c.llm.chamadas[1].mensagens[-1])
+    # spec 052: a pergunta cobrada e a do objetivo do turno (nome ja sabido, ficha vazia)
     assert nota.startswith("[Sistema]") and "Qual aparelho está procurando?" in nota
-    assert ("reescrita_pedida", {"faltas": ["pergunta_final"]}) in _eventos(c)
+    assert ("reescrita_pedida", {"faltas": ["objetivo"]}) in _eventos(c)
     assert "pergunta_acrescentada" not in [t for t, _ in _eventos(c)]
+    assert "objetivo_nao_cumprido" not in [t for t, _ in _eventos(c)]
 
 
 async def test_preco_e_pergunta_faltando_viram_uma_reescrita_so() -> None:
@@ -127,11 +137,12 @@ async def test_preco_e_pergunta_faltando_viram_uma_reescrita_so() -> None:
         ],
         ganchos=ganchos_sem_troca_presumida(reescrita=True),
     )
+    await _com_nome(c)
     await c.com_data_da_compra()
     await c.turno(PEDIDO)
 
     assert len(c.llm.chamadas) == 3
-    assert ("reescrita_pedida", {"faltas": ["preco_pedido", "pergunta_final"]}) in _eventos(c)
+    assert ("reescrita_pedida", {"faltas": ["preco_pedido", "objetivo"]}) in _eventos(c)
     nota = _texto_da(c.llm.chamadas[2].mensagens[-1])
     assert _valor_da_ferramenta(c) in nota and "Qual aparelho" in nota
 
@@ -278,15 +289,16 @@ async def test_eventos_do_laco() -> None:
         ganchos=GanchosTurno(),
     )
     await c.turno("oi")
-    assert c.canal.textos == ["Temos o 13. Qual cor você prefere?"]
-    assert _tipos_corrigidos(c) == ["uma_pergunta"]
+    # spec 052: a 2a pergunta nao e mais cortada; so o evento do objetivo conta
+    assert c.canal.textos == ["Temos o 13. Qual cor você prefere? Qual capacidade?"]
+    assert _tipos_corrigidos(c) == []
 
     await c.turno("ok")
     assert c.canal.textos[-1] == "Anotado.\nPosso ajudar em mais algo?"
-    assert _tipos_corrigidos(c) == ["uma_pergunta", "linha_repetida"]
+    assert _tipos_corrigidos(c) == ["linha_repetida"]
 
     await c.turno("beleza")  # texto limpo: nenhum evento novo
-    assert _tipos_corrigidos(c) == ["uma_pergunta", "linha_repetida"]
+    assert _tipos_corrigidos(c) == ["linha_repetida"]
 
 
 # --- pos-revisao do PR #321 ------------------------------------------------------------------
@@ -308,19 +320,20 @@ async def test_reescrita_que_chama_ferramenta_na_penultima_volta_entrega_o_rascu
     assert "preco_acrescentado" in _tipos_corrigidos(c)
 
 
-RASCUNHO_DUAS_PERGUNTAS = (
-    "Boa tarde. O iPhone 13 seminovo de 128 GB está disponível. "
-    "Qual cor você prefere? Você vai dar um aparelho na troca?"
+RASCUNHO_REPETIDO = (
+    "Boa tarde. O iPhone 13 seminovo de 128 GB está disponível.\n"
+    "Boa tarde. O iPhone 13 seminovo de 128 GB está disponível.\n"
+    "Você vai dar um aparelho na troca?"
 )
 
 
 async def test_correcao_do_rascunho_rejeitado_nao_fica_no_rastro() -> None:
-    """#323: o rascunho tinha duas perguntas (uma cortada), mas quem saiu foi a reescrita
-    limpa; o evento `uma_pergunta` do rascunho nao vai para o rastro."""
+    """#323: o rascunho tinha uma linha repetida (tirada pelo codigo), mas quem saiu foi a
+    reescrita limpa; o evento `linha_repetida` do rascunho nao vai para o rastro."""
     c = await criar_cenario(
         [
             RespostaRoteirizada(chamadas=[chamada("t1", "consultar_preco", PRECO)]),
-            texto(RASCUNHO_DUAS_PERGUNTAS),
+            texto(RASCUNHO_REPETIDO),
             _com_o_valor,
         ],
         ganchos=ganchos_sem_troca_presumida(reescrita=True),
@@ -329,7 +342,7 @@ async def test_correcao_do_rascunho_rejeitado_nao_fica_no_rastro() -> None:
     await c.turno(PEDIDO)
 
     assert len(c.llm.chamadas) == 3
-    assert "uma_pergunta" not in _tipos_corrigidos(c)
+    assert "linha_repetida" not in _tipos_corrigidos(c)
 
 
 async def test_correcao_do_rascunho_entregue_fica_no_rastro() -> None:
@@ -337,7 +350,7 @@ async def test_correcao_do_rascunho_entregue_fica_no_rastro() -> None:
     c = await criar_cenario(
         [
             RespostaRoteirizada(chamadas=[chamada("t1", "consultar_preco", PRECO)]),
-            texto(RASCUNHO_DUAS_PERGUNTAS),
+            texto(RASCUNHO_REPETIDO),
             RespostaRoteirizada(erro=ErroLLM("fora do ar")),
         ],
         ganchos=ganchos_sem_troca_presumida(reescrita=True),
@@ -345,4 +358,4 @@ async def test_correcao_do_rascunho_entregue_fica_no_rastro() -> None:
     await c.com_data_da_compra()
     await c.turno(PEDIDO)
 
-    assert _tipos_corrigidos(c).count("uma_pergunta") == 1
+    assert _tipos_corrigidos(c).count("linha_repetida") == 1

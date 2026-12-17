@@ -18,17 +18,16 @@
 | | 5 | `troca_presumida` (caso real 2026-12-02) |
 | | 6 | `repeticao.depois` (spec 010) |
 | | 7 | `retorno` (#222) |
-| | 8 | `pergunta_final` (spec 016) |
-| | 9 | `validacao_saida` (#102) |
+| | 8 | `validacao_saida` (#102) |
 | fim da rodada (garantia) | - | `invariante` (#98) |
 | fim da rodada (observador) | - | `rastro` (#108) |
 
 Spec 017 (T3): antes dos ganchos `depois`, o laco roda os `verificadores` (`preco_pedido.falta`,
-`ameaca.falta`, `desconto_pedido.falta`, `cor_mais_barata.falta`, `pergunta_final.falta`,
+`ameaca.falta`, `desconto_pedido.falta`, `cor_mais_barata.falta`, `objetivo.falta` (spec 052),
 `uma_pergunta.falta` (spec 037)); se o texto da IA falhar, ela reescreve uma vez, e so entao os
-ganchos colam a frase pronta (fallback). Spec 037: os verificadores veem o texto antes do corte da
-2a pergunta (`_limpar` do laco); o corte (`texto_resposta.uma_pergunta`) segue como rede na versao
-que sai, depois da reescrita.
+ganchos colam a frase pronta (fallback). Spec 052: a pergunta nunca e colada nem cortada (a
+colagem do `pergunta_final` e o corte da 2a pergunta sairam); se a reescrita nao resolver, a
+resposta sai como a IA escreveu e o turno grava o evento `objetivo_nao_cumprido`.
 
 Spec 017: elogio da escolha, apresentacao, lista de opcoes e linha do FAQ sairam do codigo (os
 ganchos `aprovacao`, `apresentacao` e `perguntas.depois`): estilo e da IA, pelo prompt.
@@ -76,9 +75,9 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
         guarda,
         invariante,
         midia_nao_suportada,
+        objetivo,
         pedido_atendente,
         pedidos_preco,
-        pergunta_final,
         perguntas,
         preco_pedido,
         rastro,
@@ -110,7 +109,6 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
             troca_presumida.processar,
             repeticao.depois,
             retorno.processar,
-            pergunta_final.processar,
             validacao_saida.processar,
         ),
         garantia=invariante.garantir,
@@ -120,7 +118,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
             ameaca.falta,
             desconto_pedido.falta,
             cor_mais_barata.falta,
-            pergunta_final.falta,
+            objetivo.falta,
             uma_pergunta.falta,
         ),
     )
