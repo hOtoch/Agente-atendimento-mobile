@@ -63,7 +63,8 @@ def _rodou(nome: str, **extra: Any) -> dict[str, Any]:
 async def test_ameaca_com_preco_mostrado_manda_chamar_liberar_desconto() -> None:
     r = await ameaca.antes(_ctx(None), _estado())
     assert len(r.notas) == 1
-    assert "liberar_desconto" in r.notas[0] and "cadastro" in r.notas[0]
+    assert "liberar_desconto" in r.notas[0] and "cadastro" not in r.notas[0]
+    assert "comparar_concorrente" in r.notas[0]
     assert r.estado == _estado() and r.forcar_handoff is None
 
 

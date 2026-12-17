@@ -93,15 +93,15 @@ async def test_fala_de_pagamento_ou_capacidade_nao_vira_contraproposta() -> None
         assert (await desconto_pedido.antes(_ctx(fala), _estado())).notas == (), fala
 
 
-async def test_concorrente_sem_valor_manda_perguntar_quanto_estava() -> None:
+async def test_concorrente_sem_valor_vira_fato_e_candidato() -> None:
     r = await desconto_pedido.antes(_ctx(SEM_VALOR), _estado())
     assert len(r.notas) == 1
-    assert "quanto" in r.notas[0] and "não chame" in r.notas[0]
+    assert "concorrente sem dizer o valor" in r.notas[0] and "não chame" in r.notas[0]
 
 
-async def test_concorrente_sem_valor_pergunta_mesmo_sem_preco_mostrado() -> None:
+async def test_concorrente_sem_valor_vale_mesmo_sem_preco_mostrado() -> None:
     r = await desconto_pedido.antes(_ctx(SEM_VALOR), _estado(None))
-    assert len(r.notas) == 1 and "quanto" in r.notas[0]
+    assert len(r.notas) == 1 and "sem dizer o valor" in r.notas[0]
 
 
 async def test_concorrente_com_valor_manda_chamar_comparar_concorrente() -> None:

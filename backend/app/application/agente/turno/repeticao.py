@@ -6,7 +6,9 @@ vezes: o cliente nao respondeu e a IA perguntou de novo. O codigo decide e garan
 
 - `antes` (entrada): compara as perguntas da ultima resposta enviada (`estado.perguntas_anteriores`)
   com o que o cliente escreveu neste turno (`domain/repeticao.ignoradas`). Para cada assunto
-  ignorado a nota do turno proibe repetir e traz o padrao do assunto. Com a capacidade ignorada
+  ignorado a nota do turno e um fato ("o cliente nao respondeu; a loja assumiu Y", spec 052: o
+  assunto ignorado entra em `pular` pela situacao do turno e o decisor escolhe o passo, sem ordem
+  de pergunta nem de tamanho aqui). Com a capacidade ignorada
   grava `capacidade_ignorada` (so registro: desde a spec 023 a faixa "a partir de" acabou e o
   preco continua travado na capacidade); a marca cai quando a capacidade entra na ficha.
 - `depois` (saida, antes da `validacao_saida`): se o modelo insistiu, tira do texto a frase-pergunta
@@ -42,7 +44,6 @@ from app.domain.repeticao import (
     assuntos_da_resposta,
     frases_repetidas,
     ignoradas,
-    padrao,
     podem_ser_perguntados_de_novo,
     sem_frases,
 )
@@ -60,6 +61,37 @@ _ROTULO: dict[AssuntoPergunta, str] = {
     AssuntoPergunta.TROCA: "da troca",
     AssuntoPergunta.ESTADO_USADO: "do estado do usado",
     AssuntoPergunta.RETIRADA: "da retirada",
+}
+
+_ASSUMIDO: dict[AssuntoPergunta, str] = {
+    AssuntoPergunta.CAPACIDADE: (
+        "a loja assumiu a capacidade mais cara (o sistema já marcou: consultar_preco usa a maior)"
+    ),
+    AssuntoPergunta.CONDICAO: (
+        "a loja assumiu a condição de maior valor (o sistema já marcou: consultar_preco usa a "
+        "mais cara)"
+    ),
+    AssuntoPergunta.COR: (
+        "a loja assumiu a cor mais cara (o sistema já marcou); se consultar_preco devolver "
+        "pedir_cor (a cor muda o valor), o texto_pronto dela é o que vale"
+    ),
+    AssuntoPergunta.ORCAMENTO: (
+        "a loja segue sem o orçamento: recomendar_aparelho funciona sem ele, com iPhones de "
+        "entrada e o preço"
+    ),
+    AssuntoPergunta.DATA: (
+        "sem a data o valor do aparelho não sai; 'ainda não sei' vale como resposta"
+    ),
+    AssuntoPergunta.PAGAMENTO: (
+        "a loja segue sem a forma de pagamento: vale o valor no Pix e o máximo de parcelas no "
+        "cartão"
+    ),
+    AssuntoPergunta.PARCELAS: "a loja assumiu o máximo de parcelas no cartão",
+    AssuntoPergunta.TROCA: "a loja segue sem saber da troca: o preço sai sem ela",
+    AssuntoPergunta.ESTADO_USADO: (
+        "o estado do usado segue em aberto: vale o valor 'até' da troca"
+    ),
+    AssuntoPergunta.RETIRADA: "a retirada segue em aberto",
 }
 
 
@@ -109,8 +141,7 @@ async def antes(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoEntra
         estado = replace(estado, capacidade_ignorada=marca)
     estado = _marcar_sem_preferencia(estado, ignorados)
     notas = tuple(
-        f"O cliente não respondeu à sua pergunta {_ROTULO[a]}. Regra do turno: {padrao(a)}."
-        for a in ignorados
+        f"O cliente não respondeu à pergunta {_ROTULO[a]}; {_ASSUMIDO[a]}." for a in ignorados
     )
     return ResultadoEntrada(estado=estado, notas=notas)
 

@@ -16,7 +16,7 @@ from app.application.agente.turno import ContextoTurno, ganchos_padrao, repetica
 from app.application.config.modelos import PerfilLoja
 from app.domain.ficha import Ficha
 from app.domain.preferencia import CampoPreferencia
-from app.domain.repeticao import AssuntoPergunta, padrao
+from app.domain.repeticao import AssuntoPergunta
 
 
 def _ctx(*textos: str) -> ContextoTurno:
@@ -47,12 +47,14 @@ def test_entra_no_fim_da_entrada_e_antes_da_validacao_da_saida() -> None:
     assert nomes.index("repeticao") < nomes.index("validacao_saida")
 
 
-async def test_nota_proibe_repetir_e_da_o_padrao() -> None:
+async def test_nota_diz_o_que_a_loja_assumiu() -> None:
+    """Spec 052: a nota e um fato ("nao respondeu; a loja assumiu"); o assunto ignorado entra em
+    `pular` pela situacao do turno, sem ordem de pergunta aqui."""
     r = await repeticao.antes(_ctx("passa a visão"), _estado(CAP))
 
     assert len(r.notas) == 1
-    assert "não repita a pergunta da capacidade" in r.notas[0]
-    assert padrao(CAP) in r.notas[0]
+    assert "não respondeu à pergunta da capacidade" in r.notas[0]
+    assert "a loja assumiu a capacidade mais cara" in r.notas[0]
     assert r.estado.capacidade_ignorada is True
 
 
@@ -112,7 +114,7 @@ async def test_ignorada_vira_sem_preferencia() -> None:
     assert r.estado.ficha.interesse.sem_preferencia == frozenset(
         {CampoPreferencia.CAPACIDADE, CampoPreferencia.CONDICAO, CampoPreferencia.COR}
     )
-    assert "assuma a mais cara" in r.notas[1]  # a nota da condicao traz o padrao novo
+    assert "mais cara" in r.notas[1]  # a nota da condicao traz o que a loja assumiu
 
 
 async def test_data_ignorada_nao_vira_sem_preferencia() -> None:

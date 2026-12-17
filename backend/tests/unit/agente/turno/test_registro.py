@@ -342,21 +342,20 @@ async def test_nome_do_perfil_sem_emoji() -> None:
     assert r.estado.nome_cliente == "Mari"
 
 
-async def test_perfil_de_loja_nao_vira_nome_e_a_ia_pergunta_uma_vez() -> None:
-    r1 = await gancho_registro.processar(_ctx_com_perfil("Loja do Zé", "oi"), EstadoAtendimento())
-    assert r1.estado.nome_cliente is None
-    assert r1.estado.nome_perguntado is True
-    assert "Pergunte como pode chamar o cliente" in "\n".join(r1.notas)
-    # no turno seguinte a pergunta nao se repete
-    r2 = await gancho_registro.processar(_ctx_com_perfil("Loja do Zé", "tem o 15?"), r1.estado)
-    assert r2.estado.nome_cliente is None
-    assert "Pergunte como pode chamar" not in "\n".join(r2.notas)
+async def test_perfil_de_loja_nao_vira_nome_e_o_gancho_nao_manda_perguntar() -> None:
+    """Spec 052: perguntar o nome e o passo `NOME` do decisor (e o turno marca `nome_perguntado`);
+    o gancho so informa."""
+    r = await gancho_registro.processar(_ctx_com_perfil("Loja do Zé", "oi"), EstadoAtendimento())
+    assert r.estado.nome_cliente is None
+    assert r.estado.nome_perguntado is False
+    assert "Pergunte" not in "\n".join(r.notas)
+    assert r.candidatos == ()
 
 
-async def test_sem_perfil_nenhum_tambem_pergunta_o_nome_uma_vez() -> None:
+async def test_sem_perfil_nenhum_o_gancho_nao_manda_perguntar_o_nome() -> None:
     r = await gancho_registro.processar(_ctx("oi"), EstadoAtendimento())
-    assert r.estado.nome_perguntado is True
-    assert "Pergunte como pode chamar o cliente" in "\n".join(r.notas)
+    assert r.estado.nome_perguntado is False
+    assert "chamar o cliente" not in "\n".join(r.notas)
 
 
 async def test_nome_dito_pelo_cliente_tem_prioridade_sobre_o_perfil() -> None:
@@ -384,14 +383,14 @@ async def test_cliente_diz_o_nome_e_o_estado_passa_a_usar_o_dele() -> None:
     assert (await c.atendimento.obter(c.loja_id, c.lead_id)).nome_cliente == "Ricardo"
 
 
-async def test_turno_inteiro_com_perfil_de_loja_pergunta_o_nome() -> None:
+async def test_turno_inteiro_com_perfil_de_loja_nao_tem_ordem_de_nome_na_nota() -> None:
     c = await criar_cenario(
         [texto("Oi! Como posso te chamar?"), texto("Qual iPhone?")],
         ganchos=ganchos_padrao(),
         nome_contato="Assistência 24h",
     )
     await c.turno("oi")
-    assert "Pergunte como pode chamar o cliente" in _mensagem_de_estado(c.llm, 0)
+    assert "Pergunte como pode chamar o cliente" not in _mensagem_de_estado(c.llm, 0)
     await c.turno("quero um 15")
     assert "Pergunte como pode chamar" not in _mensagem_de_estado(c.llm, 1)
 

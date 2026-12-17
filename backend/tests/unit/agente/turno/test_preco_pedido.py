@@ -26,6 +26,8 @@ TEXTO_PRONTO = (
     "*R$ 6.499,00* à vista no Pix, e parcelamos em até 18x de R$ 415,36 no cartão. "
     "Para quando você pensa em comprar?"
 )
+# o `texto_pronto` sem a pergunta final: a pergunta do turno e a da IA (spec 052), nao a colada
+CORPO = TEXTO_PRONTO.removesuffix(" Para quando você pensa em comprar?")
 ABERTURA = "Boa tarde. Sou Lucas, especialista em iPhone da Loja Demo Celulares."
 RESPOSTA_DA_IA = (
     f"{ABERTURA} O *iPhone 15 Pro Max seminovo de 256 GB*, na cor Titânio Azul e com bateria em "
@@ -67,11 +69,15 @@ async def _rodar(texto: str, resultados: list[dict[str, Any]], *textos: str) -> 
 
 
 async def test_formal_pediu_o_valor_e_a_ia_perguntou_da_troca() -> None:
+    """Spec 052: a pergunta da IA e a do objetivo do turno; o codigo cola o valor e a mantem (no
+    fim), sem a pergunta que vinha colada no `texto_pronto`."""
     saida = await _rodar(RESPOSTA_DA_IA, [_preco()])
-    assert saida.texto == f"{ABERTURA} A cor é muito elegante. {TEXTO_PRONTO}"
+    assert saida.texto == (
+        f"{ABERTURA} A cor é muito elegante. {CORPO} Você vai dar um aparelho usado na troca?"
+    )
     assert "*R$ 6.499,00*" in saida.texto
-    assert "Para quando você pensa em comprar?" in saida.texto
-    assert "troca" not in saida.texto
+    assert "Para quando você pensa em comprar?" not in saida.texto
+    assert saida.texto.count("?") == 1
     assert saida.eventos == (
         ("saida_corrigida", {"tipo": "preco_acrescentado", "sku": "IP15PM-256-SEMI-AZUL"}),
     )
@@ -85,17 +91,33 @@ async def test_cumprimento_com_pergunta_fica_na_abertura() -> None:
         "Você vai dar um usado na troca?",
         [_preco()],
     )
-    assert saida.texto == f"{abertura} {TEXTO_PRONTO}"
+    assert saida.texto == f"{abertura} {CORPO} Você vai dar um usado na troca?"
 
 
 async def test_resposta_sem_abertura_fica_so_com_o_texto_pronto() -> None:
     saida = await _rodar("O iPhone 15 Pro Max é top. Você vai dar um usado na troca?", [_preco()])
-    assert saida.texto == TEXTO_PRONTO
+    assert saida.texto == f"{CORPO} Você vai dar um usado na troca?"
+
+
+async def test_a_ia_perguntou_a_data_e_o_codigo_cola_o_preco_a_pergunta_continua() -> None:
+    """Spec 052 (criterio de aceite): a pergunta da IA (aqui, a data) nao e descartada ao colar."""
+    saida = await _rodar("Anotei! Para quando você pensa em comprar?", [_preco()])
+    assert saida.texto == f"Anotei! {CORPO} Para quando você pensa em comprar?"
+    assert saida.texto.count("?") == 1
+
+
+async def test_sem_pergunta_da_ia_o_texto_pronto_vai_inteiro() -> None:
+    """Sem pergunta da IA, nada muda: o `texto_pronto` segue como a ferramenta devolveu."""
+    saida = await _rodar("Boa escolha, esse modelo é muito pedido.", [_preco()])
+    assert saida.texto == f"Boa escolha, esse modelo é muito pedido. {TEXTO_PRONTO}"
 
 
 PRECO_NOVO = (
     "O iPhone 15 128GB novo, na cor rosa, sai por *R$ 5.499,00* à vista no Pix, e parcelamos em "
     "até 18x de R$ 356,34 no cartão. Você prefere pagar à vista ou quer que eu faça uma simulação?"
+)
+CORPO_NOVO = PRECO_NOVO.removesuffix(
+    " Você prefere pagar à vista ou quer que eu faça uma simulação?"
 )
 
 
@@ -104,7 +126,7 @@ async def test_preco_entra_se_a_ia_nao_trouxe_o_valor() -> None:
     escolhida."""
     r = _preco(texto_pronto=PRECO_NOVO, sku=None)
     saida = await _rodar("Qual a capacidade que você quer?", [r], "quanto custa o iphone 15?")
-    assert saida.texto == PRECO_NOVO
+    assert saida.texto == f"{CORPO_NOVO} Qual a capacidade que você quer?"
     assert saida.eventos == (("saida_corrigida", {"tipo": "preco_acrescentado", "sku": None}),)
 
 
@@ -138,7 +160,7 @@ async def test_usa_o_ultimo_consultar_preco_sem_erro() -> None:
     velho = _preco(texto_pronto="O iPhone antigo sai por *R$ 1,00* à vista.")
     erro = {"nome": "consultar_preco", "entrada": {}, "saida": {"erro": "x"}, "erro": True}
     saida = await _rodar("Posso ajudar?", [velho, _preco(), erro])
-    assert saida.texto.endswith(TEXTO_PRONTO)
+    assert saida.texto == f"{CORPO} Posso ajudar?"
 
 
 @pytest.mark.parametrize(
@@ -181,7 +203,7 @@ async def test_mensagem_pronta_de_ferramenta_nao_mexe() -> None:
 async def test_frase_com_outro_valor_sai() -> None:
     """Valor inventado pela IA nao fica ao lado do valor da ferramenta."""
     saida = await _rodar("Sai por R$ 5.000,00 hoje. Vai dar um usado?", [_preco()])
-    assert saida.texto == TEXTO_PRONTO
+    assert saida.texto == f"{CORPO} Vai dar um usado?"
 
 
 # --- estimativa da troca (spec 010, T4; spec 015, T3) ---
@@ -255,9 +277,10 @@ async def test_preco_e_estimativa_no_mesmo_turno_saem_juntos_com_uma_pergunta() 
     )
     assert "*R$ 6.499,00*" in saida.texto and "*R$ 2.000,00*" in saida.texto
     assert saida.texto.count("?") == 1
-    assert saida.texto.endswith("Quando você pretende fazer a compra?")
+    assert saida.texto.endswith("Qual a saúde da bateria?")  # a pergunta e a da IA (spec 052)
     assert saida.texto.index("R$ 6.499,00") < saida.texto.index("R$ 2.000,00")
     assert "Para quando você pensa em comprar?" not in saida.texto
+    assert "Quando você pretende fazer a compra?" not in saida.texto
 
 
 # --- caso real de 2026-12-07: as respostas 14 a 20 repetiam a estimativa -------------------
@@ -397,8 +420,9 @@ async def _rodar_pendente(
 
 async def test_regressao_2026_12_11_pendencia_cola_o_preco_e_apaga() -> None:
     saida = await _rodar_pendente(RESPOSTA_REAL_DA_IA_2026_12_11, [_preco_novo()])
-    assert PRECO_NOVO in saida.texto
-    assert "troca" not in saida.texto
+    assert CORPO_NOVO in saida.texto
+    assert saida.texto.endswith("Você vai dar um aparelho usado na troca?")
+    assert "simulação?" not in saida.texto  # so a pergunta da IA (spec 052)
     assert saida.estado is not None and saida.estado.preco_pendente is False
 
 
@@ -411,7 +435,7 @@ async def test_pendencia_com_o_valor_ja_no_texto_apaga_sem_colar() -> None:
 
 async def test_preco_simples_tambem_apaga_a_pendencia() -> None:
     saida = await _rodar_pendente(RESPOSTA_REAL_DA_IA_2026_12_11, [_preco()])
-    assert TEXTO_PRONTO in saida.texto
+    assert CORPO in saida.texto
     assert saida.estado is not None and saida.estado.preco_pendente is False
 
 

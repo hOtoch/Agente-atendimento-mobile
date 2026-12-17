@@ -8,7 +8,9 @@ Age quando algum texto do cliente no turno pede preco (`pede_preco`) e a ultima 
 sem erro do turno devolveu `preco` com `texto_pronto`, e o texto da IA nao traz o
 valor.
 O texto novo e: a abertura da IA (cumprimento e apresentacao), as frases dela que nao sao pergunta,
-nem citam o aparelho (o `texto_pronto` ja o descreve) nem trazem outro valor, e o `texto_pronto`.
+nem citam o aparelho (o `texto_pronto` ja o descreve) nem trazem outro valor, o `texto_pronto` e,
+no fim, a pergunta da IA (spec 052: e a do objetivo do turno e nao se descarta; ela substitui a que
+ainda vier no fim do `texto_pronto`).
 Estimativa da troca (spec 010; spec 015): tambem age quando o turno teve `registrar_usado` com
 `estimativa_troca.texto_pronto` e o texto da IA nao traz o valor dela (o cliente nao precisa pedir
 preco: ele deu o usado). Desde a spec 015 so a avaliacao FECHADA (e ainda nao dita) traz
@@ -82,15 +84,20 @@ def _cita_o_aparelho(frase: str, modelos: tuple[str, ...]) -> bool:
     return "iphone" in limpa or any(m in limpa for m in modelos)
 
 
-def _frases_que_ficam(resto: str, modelos: tuple[str, ...]) -> list[str]:
-    return [
-        frase
-        for frase in _FRASE.split(resto.strip())
-        if frase
-        and "?" not in frase
-        and _VALOR.search(frase) is None
-        and not _cita_o_aparelho(frase, modelos)
+def _frases_que_ficam(resto: str, modelos: tuple[str, ...]) -> tuple[list[str], list[str]]:
+    """(frases soltas que ficam, perguntas da IA).
+
+    Spec 052: a pergunta da IA e a do objetivo do turno e nao se descarta; ela vai para o fim,
+    depois do valor. As frases soltas seguem sem valor em R$ e sem citar o aparelho (o
+    `texto_pronto` ja o descreve)."""
+    frases = [f for f in _FRASE.split(resto.strip()) if f]
+    perguntas = [f for f in frases if "?" in f]
+    soltas = [
+        f
+        for f in frases
+        if "?" not in f and _VALOR.search(f) is None and not _cita_o_aparelho(f, modelos)
     ]
+    return soltas, perguntas
 
 
 def _ja_traz_o_valor(texto: str, texto_pronto: str) -> bool:
@@ -293,15 +300,19 @@ async def processar(
     novo_estado = None if atualizado == estado_entrada else atualizado
     if not faltou:
         return SaidaProcessada(texto=texto, estado=novo_estado)
-    if len(prontos) == 2:
+    abertura, resto = separar_abertura(
+        texto, (ctx.perfil.nome_exibicao, ctx.perfil.nome_atendente or "")
+    )
+    soltas, perguntas_da_ia = _frases_que_ficam(resto, modelos)
+    if perguntas_da_ia:
+        # a pergunta da IA e a unica; a que ainda vem colada no `texto_pronto` sai
+        prontos = [_separar_pergunta(p)[0] for p in prontos]
+    elif len(prontos) == 2:
         corpo, pergunta_do_preco = _separar_pergunta(prontos[0])
         prontos[0] = corpo
         if "?" not in prontos[1]:
             prontos.append(pergunta_do_preco)
-    abertura, resto = separar_abertura(
-        texto, (ctx.perfil.nome_exibicao, ctx.perfil.nome_atendente or "")
-    )
-    partes = [abertura, *_frases_que_ficam(resto, modelos), *prontos]
+    partes = [abertura, *soltas, *prontos, *perguntas_da_ia]
     return SaidaProcessada(
         texto=" ".join(p for p in partes if p), eventos=tuple(eventos), estado=novo_estado
     )
