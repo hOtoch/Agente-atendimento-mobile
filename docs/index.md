@@ -25,6 +25,7 @@ para o vendedor, que acompanha tudo num painel web.
 | [database.md](database.md) | Diagrama ER, todas as tabelas e campos, índices, migrations, dados no Redis, pegadinhas de modelagem |
 | [painel.md](painel.md) | Uso do painel da loja: cada tela e as tarefas operacionais do dia a dia |
 | [specs/README.md](specs/README.md) | Specs do SDD (PRD + tech-spec de cada task) |
+| [levantamentos/2026-12-17-forma-da-resposta.md](levantamentos/2026-12-17-forma-da-resposta.md) | Levantamento que deu origem à spec 052: onde o código interferia na forma da resposta da IA (9 fontes de "próxima pergunta", ordens que se contradizem), antes de existir o decisor do próximo passo |
 
 ## Documentação por módulo
 A coluna **Código** diz qual documento cobre cada pasta. O agente `doc-sync-onboarding` usa esta tabela para saber o que atualizar.
