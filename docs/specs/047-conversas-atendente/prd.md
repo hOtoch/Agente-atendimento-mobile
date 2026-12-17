@@ -1,6 +1,6 @@
 # PRD 047 — Conversas do jeito do atendente
 
-- **Status:** aprovado em 2026-12-15
+- **Status:** aprovado em 2026-12-15 · implementado em 2026-12-16
 - **Tech-spec:** [tech-spec.md](tech-spec.md)
 - **Jira:** [EQ-332](https://otochpower.atlassian.net/browse/EQ-332)
 - **Depende de:** [046 — Logins da equipe da loja: gerente e vendedor](../046-logins-papeis/prd.md). Esta spec começa depois do merge da 046. Quem está atendendo vem do login; o "Atendendo como" saiu na 046.
