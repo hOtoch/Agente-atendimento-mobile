@@ -157,6 +157,30 @@ Caminhos de `processar_conversa.py`, `turno/` e `ferramentas/` são relativos a 
 - **Onda 2 grande** (4 tarefas em paralelo, com muito teste para ajustar). Cada tarefa tem limite de cerca de 400 linhas de produção; os testes ajustados não contam. Se a T4 passar disso, o estoque vira uma tarefa própria na mesma onda.
 - **Eval base.** O orquestrador roda o eval real na `main` antes de lançar a onda 1, e de novo na branch depois da onda 3. O OK do custo foi dado no PRD (2026-12-17).
 
+### Desvios aceitos na execução (2026-12-17)
+- **T2 (EQ-391):**
+  - o verificador lê o objetivo final por um campo novo, `ContextoTurno.objetivo` (aditivo em `turno/tipos.py`);
+  - `objetivo_do_turno` vai só no rastro (`ResumoRodada.eventos`), sem linha na tabela de eventos;
+  - o turno também marca `uso_perguntado` quando o objetivo final é `USO`, depois da checagem de descarte;
+  - `mensagem_estado` recebe `objetivo` e perdeu `formas` e a lista "Pendências, em ordem" (fica só "NÃO chame calcular_proposta (faltam N itens)");
+  - o corte `texto_resposta.uma_pergunta` saiu, e com ele o evento `saida_corrigida` do tipo `uma_pergunta`;
+  - onde o objetivo proíbe pergunta, `uma_pergunta.falta` fica calado para não dar nota contraditória.
+- **T3 (EQ-392):**
+  - a nota da repetição usa um texto local (`_ASSUMIDO` em `turno/repeticao.py`);
+  - o `padrao()` do domínio ficou sem uso e saiu na integração;
+  - quando o código cola o preço, a pergunta da IA vai para o fim, depois do valor.
+- **T4 (EQ-393):**
+  - a leitura de imagem devolve `leitura` (o fato) no lugar de `pergunta`;
+  - `pedir_marca` não tem mais `texto_pronto` (era só a pergunta);
+  - o uso leva `{"motivo": "preco"}` para manter a justificativa.
+- **T5 (EQ-394):**
+  - `confirmar_pedido` e `fechar_acordo` sem retirada devolvem `ENTREGA` só quando a loja tem motoboy; sem motoboy devolvem `HORARIO_RETIRADA` com `dia` e `funcionamento` (assim a pergunta não oferece uma entrega que a loja não faz);
+  - `registrar_retorno` troca `proximo_passo` por `situacao`, um fato;
+  - a mensagem genérica de erro virou "Não consegui fazer isso agora.";
+  - `ErroFerramenta` e `RecusaDeNegocio` podem levar `passo`;
+  - o modelo ambíguo é tratado no catálogo, com o passo `MODELO` e o detalhe `opcoes`.
+- **Integração:** `passo_da_pendencia` e `candidato_da_ficha` viraram funções públicas de `domain/proximo_passo.py`. Os dois atalhos duplicados nas ferramentas saíram.
+
 ## Fora do escopo técnico
 - Etapa 2: `preco_pedido` (colagem do preço), `cor_mais_barata`, `troca_presumida`, `repeticao.depois`, `retorno`. Em `preco_pedido` só muda o descarte da pergunta da IA.
 - `validacao_saida`, `invariante`, `midia_nao_suportada` e a resposta direta do cartão.
@@ -166,3 +190,4 @@ Caminhos de `processar_conversa.py`, `turno/` e `ferramentas/` são relativos a 
 | Data | Mudança |
 |---|---|
 | 2026-12-17 | Rascunho inicial |
+| 2026-12-17 | Desvios aceitos na execução das ondas 1 e 2 (seção "Desvios aceitos na execução") |

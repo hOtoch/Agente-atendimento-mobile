@@ -38,22 +38,6 @@ def rotulos_aceitos(formas: FormasAceitas) -> list[str]:
     return [ROTULOS_INSTRUCAO[t] for t in formas.tipos()]
 
 
-def instrucao_pergunta_pagamento(formas: FormasAceitas | None) -> str:
-    """Instrucao ao LLM (mensagem de estado) para perguntar a forma de pagamento."""
-    aceitos = rotulos_aceitos(formas or _TODAS)
-    if not aceitos:
-        return (
-            "A loja não tem forma de pagamento configurada: não prometa nenhuma e chame "
-            "chamar_vendedor."
-        )
-    if len(aceitos) == 1:
-        return (
-            f"A loja só aceita {aceitos[0]}: confirme se ele paga assim, "
-            "sem oferecer outras formas."
-        )
-    return f"Pergunte como ele prefere pagar: {_ou(aceitos)}."
-
-
 def rotulos_ao_cliente(formas: FormasAceitas | None) -> list[str]:
     """As formas aceitas como o cliente as le ("Pix", "cartão de crédito")."""
     return [_ROTULOS_CLIENTE[t] for t in (formas or _TODAS).tipos()]

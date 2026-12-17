@@ -139,4 +139,5 @@ async def test_nota_do_preco_nao_fala_mais_em_dois_precos() -> None:
     nota = resultado.notas[0]
     assert "dois preços" not in nota
     assert "condição" in nota
-    assert "próxima pergunta" in nota
+    # spec 052: a ferramenta devolve o que falta (fato); a pergunta e a do objetivo do turno
+    assert "o que falta" in nota and "próxima pergunta" not in nota
