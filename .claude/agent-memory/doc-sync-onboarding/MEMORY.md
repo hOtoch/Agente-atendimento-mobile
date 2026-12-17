@@ -12,3 +12,4 @@
 - [Telas do cadastro do ERP (spec 049)](project_telas_cadastro_erp.md) — onde propagar rotas /cadastro-erp, erp_atencao; routers 27, front 152 testes
 - [Código não reescreve (spec 054)](project_codigo_nao_reescreve.md) — onde propagar verificadores, rede mínima e conferencia_nao_cumprida; checagem da qualidade é outra
 - [Correções do cadastro do ERP (spec 055)](project_correcoes_cadastro_erp.md) — modelo_com_imei, CADASTRO_ERP_MODELO vazio, renome do menu para "Estoque" e a âncora do painel.md
+- [Abertura fixa e voz de vendedora (spec 056)](project_abertura_voz_vendedora.md) — onde propagar abertura/valores_ditos; eval 53 casos; restos a grepar

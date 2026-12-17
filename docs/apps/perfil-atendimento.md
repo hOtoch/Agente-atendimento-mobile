@@ -237,7 +237,8 @@ graph TD
 |---|---|
 | Resposta da LLM e mensagens prontas do fechamento/ficha | `turno/validacao_saida.py` (`ContextoSaida.sem_emoji`) |
 | Aviso de handoff/texto da garantia da rodada | `turno/invariante.py::garantir` (roda depois dos ganchos de saída; usa `ctx.voz`) |
-| Resposta direta sem LLM (áudio sem transcrição, resposta de gancho) | `ProcessarConversa._resposta_direta` |
+| Resposta direta sem LLM (áudio sem transcrição, resposta de gancho, abertura sem nome) | `ProcessarConversa._resposta_direta` |
+| Abertura com o nome conhecido (enviada antes da resposta da LLM; spec 056) | `ProcessarConversa._Turno._enviar_antes` (mesma `sem_emoji_se_proibido`); o emoji da abertura só entra com o perfil em "poucos" ou "bastante" (`turno/abertura.py`) |
 | Mensagem de espera da falha do LLM | `ProcessarConversa` (`MENSAGEM_ESPERA`, filtrada antes de gravar na transcrição e de enviar) |
 | Mensagem do vigia e aviso ao vendedor | `Vigia._vigiar` (lê o perfil da conversa via `perfis`) |
 | Follow-up: texto da LLM, modelo fixo da loja (`textos_etapas`) e recontato | `EnviarFollowups._texto` (com a `voz` lida em `_enviar`) e `RedatorFollowupLLM._redigir`; a instrução de reabordagem deixa de sugerir "UM emoji" e passa a dizer "não use emoji", e o redator recebe a voz no `montar_sistema` |
