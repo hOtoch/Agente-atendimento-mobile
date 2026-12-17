@@ -90,6 +90,7 @@ function montarApi(opcoes: { cards?: CardLead[]; detalhes?: Record<string, Detal
       delete detalhes[apagar[1]]
       return new Response(null, { status: 204 })
     }
+    if (/^POST \/leads\/[^/]+\/visto$/.test(chave)) return new Response(null, { status: 204 })
     const m = chave.match(/^(GET|POST) \/leads\/([^/]+)(?:\/(\w+))?$/)
     if (m) {
       const [, metodo, id, acao] = m
@@ -166,7 +167,7 @@ describe("lista de conversas", () => {
     const user = userEvent.setup()
     const api = montarApi()
     render(<Harness api={api} />)
-    const lista = await screen.findByRole("list", { name: "Conversas" })
+    const lista = await screen.findByRole("list", { name: "Com a IA e já vistas" })
     expect(within(lista).getAllByRole("button")).toHaveLength(2)
     expect(screen.getByText("Selecione uma conversa")).toBeInTheDocument()
 
@@ -470,7 +471,7 @@ describe("tempo real (SSE)", () => {
 
 describe("resetar conversa", () => {
   const ficha = () => screen.getByRole("complementary", { name: "Ficha do cliente" })
-  const lista = () => screen.getByRole("list", { name: "Conversas" })
+  const lista = () => screen.getByRole("list", { name: "Com a IA e já vistas" })
 
   async function pedirReset(user: ReturnType<typeof userEvent.setup>) {
     await user.click(within(ficha()).getByRole("button", { name: "Resetar conversa" }))
@@ -741,5 +742,232 @@ describe("modo admin (só leitura)", () => {
   it("o rastro da IA (consulta) continua disponível", async () => {
     await abrirConversa()
     expect(within(ficha()).getByRole("button", { name: /rastro/i })).toBeInTheDocument()
+  })
+})
+
+const PEND = { nova: false, nao_vistas: 0, aguardando_sem_vendedor: false, nova_do_vendedor: false }
+const eventoCliente = (lead: string, texto = "Oi", em = "2026-11-20T13:00:00Z") =>
+  ({
+    evento: "MensagemNova", lead_id: lead, conversa_id: "c", autor: "cliente", direcao: "entrada",
+    tipo: "texto", texto, midia_url: null, em,
+  }) as EventoPainel
+
+describe("ordem da lista", () => {
+  it("o cliente antigo que escreveu agora vem antes, já ao carregar", async () => {
+    const antigo = card({ id: LEAD_JOAO, nome: "João Lima", criado_em: "2026-10-01T10:00:00Z", ultima_mensagem_em: "2026-11-20T15:00:00Z" })
+    const novo = card({ id: LEAD_MARIA, nome: "Maria Souza", criado_em: "2026-11-20T14:00:00Z", ultima_mensagem_em: "2026-11-20T14:10:00Z" })
+    const api = montarApi({ cards: [novo, antigo] })
+    render(<Harness api={api} />)
+    const lista = await screen.findByRole("list", { name: "Com a IA e já vistas" })
+    expect(within(lista).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      expect.stringContaining("João Lima"),
+      expect.stringContaining("Maria Souza"),
+    ])
+  })
+
+  it("mensagem pelo SSE sobe a conversa para o topo", async () => {
+    const a = card({ id: LEAD_MARIA, nome: "Maria Souza", ultima_mensagem_em: "2026-11-20T14:10:00Z" })
+    const b = card({ id: LEAD_JOAO, nome: "João Lima", ultima_mensagem_em: "2026-11-20T13:00:00Z" })
+    render(<Harness api={montarApi({ cards: [a, b] })} />)
+    await screen.findByRole("list", { name: "Com a IA e já vistas" })
+    emitir(eventoCliente(LEAD_JOAO, "Voltei", "2026-11-20T16:00:00Z"))
+    const lista = screen.getByRole("list", { name: /Precisa de você|Com a IA e já vistas/ })
+    await waitFor(() => expect(within(lista).getAllByRole("button")[0]).toHaveTextContent("João Lima"))
+  })
+})
+
+describe("Precisa de você, selos e visto", () => {
+  beforeEach(() => {
+    sessao.papel = "vendedor"
+    sessao.vendedorId = VENDEDOR_ANA
+  })
+  const daAna = (parcial: Partial<CardLead> & Pick<CardLead, "id">) =>
+    card({ dono: `vendedor:${VENDEDOR_ANA}`, vendedor_id: VENDEDOR_ANA, vendedor_nome: "Ana Paula", ...parcial })
+
+  it("conversa Nova vai para o bloco 'Precisa de você' com o selo", async () => {
+    const nova = daAna({ id: LEAD_MARIA, nome: "Maria Souza", pendencia: { ...PEND, nova: true } })
+    const calma = card({ id: LEAD_JOAO, nome: "João Lima" })
+    render(<Harness api={montarApi({ cards: [nova, calma] })} />)
+    const bloco = await screen.findByRole("list", { name: "Precisa de você" })
+    expect(within(bloco).getByRole("button", { name: /Maria Souza/ })).toBeInTheDocument()
+    expect(within(bloco).getByText("Nova")).toBeInTheDocument()
+    const resto = screen.getByRole("list", { name: "Com a IA e já vistas" })
+    expect(within(resto).getByRole("button", { name: /João Lima/ })).toBeInTheDocument()
+  })
+
+  it("abrir a conversa marca como vista no servidor e tira do bloco", async () => {
+    const user = userEvent.setup()
+    const nova = daAna({ id: LEAD_MARIA, nome: "Maria Souza", pendencia: { ...PEND, nao_vistas: 2 } })
+    const api = montarApi({ cards: [nova], detalhes: { [LEAD_MARIA]: detalhe({ card: nova }) } })
+    render(<Harness api={api} />)
+    const bloco = await screen.findByRole("list", { name: "Precisa de você" })
+    expect(within(bloco).getByLabelText("2 mensagens não vistas")).toBeInTheDocument()
+
+    await user.click(within(bloco).getByRole("button", { name: /Maria Souza/ }))
+
+    await waitFor(() => expect(api.quantas(`POST /leads/${LEAD_MARIA}/visto`)).toBe(1))
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Precisa de você" })).not.toBeInTheDocument())
+    expect(screen.queryByLabelText(/mensagens não vistas/)).not.toBeInTheDocument()
+  })
+
+  it("abrir pela URL também marca como vista", async () => {
+    const nova = daAna({ id: LEAD_MARIA, nome: "Maria Souza", pendencia: { ...PEND, nova: true } })
+    const api = montarApi({ cards: [nova], detalhes: { [LEAD_MARIA]: detalhe({ card: nova }) } })
+    render(<Harness api={api} inicial={LEAD_MARIA} />)
+    await waitFor(() => expect(api.quantas(`POST /leads/${LEAD_MARIA}/visto`)).toBe(1))
+  })
+
+  it("a lista recarregada não traz de volta a Nova da conversa aberta", async () => {
+    const nova = daAna({ id: LEAD_MARIA, nome: "Maria Souza", pendencia: { ...PEND, nova: true } })
+    const api = montarApi({ cards: [nova], detalhes: { [LEAD_MARIA]: detalhe({ card: nova }) } })
+    render(<Harness api={api} inicial={LEAD_MARIA} />)
+    await screen.findByRole("heading", { name: "Maria Souza" })
+    emitir(eventoCliente(LEAD_SUMIDO)) // lead desconhecido: recarrega a lista (o servidor ainda diz Nova)
+    await waitFor(() => expect(api.quantas("GET /leads")).toBe(2))
+    expect(screen.queryByRole("list", { name: "Precisa de você" })).not.toBeInTheDocument()
+  })
+
+  it("contador sobe pelo SSE com a conversa fechada", async () => {
+    const minha = daAna({ id: LEAD_MARIA, nome: "Maria Souza", pendencia: { ...PEND, nao_vistas: 1 } })
+    const api = montarApi({ cards: [minha] })
+    render(<Harness api={api} />)
+    const bloco = await screen.findByRole("list", { name: "Precisa de você" })
+    expect(within(bloco).getByLabelText("1 mensagem não vista")).toBeInTheDocument()
+    emitir(eventoCliente(LEAD_MARIA))
+    expect(await within(bloco).findByLabelText("2 mensagens não vistas")).toBeInTheDocument()
+  })
+
+  it("conversa dela já vista que recebe mensagem do cliente entra no bloco", async () => {
+    const minha = daAna({ id: LEAD_MARIA, nome: "Maria Souza" })
+    render(<Harness api={montarApi({ cards: [minha] })} />)
+    await screen.findByRole("list", { name: "Com a IA e já vistas" })
+    expect(screen.queryByRole("list", { name: "Precisa de você" })).not.toBeInTheDocument()
+    emitir(eventoCliente(LEAD_MARIA))
+    const bloco = await screen.findByRole("list", { name: "Precisa de você" })
+    expect(within(bloco).getByLabelText("1 mensagem não vista")).toBeInTheDocument()
+  })
+
+  it("mensagem da IA ou do vendedor, ou de conversa que não é minha, não conta", async () => {
+    const minha = daAna({ id: LEAD_MARIA, nome: "Maria Souza" })
+    const doBruno = card({ id: LEAD_JOAO, nome: "João Lima", dono: `vendedor:${VENDEDOR_BRUNO}`, vendedor_id: VENDEDOR_BRUNO })
+    render(<Harness api={montarApi({ cards: [minha, doBruno] })} />)
+    await screen.findByRole("list", { name: "Com a IA e já vistas" })
+    emitir({ ...eventoCliente(LEAD_MARIA), autor: "ia", direcao: "saida" } as EventoPainel)
+    emitir(eventoCliente(LEAD_JOAO))
+    expect(screen.queryByRole("list", { name: "Precisa de você" })).not.toBeInTheDocument()
+  })
+
+  it("mensagem do cliente com a conversa aberta conta como vista na hora, sem contador", async () => {
+    const minha = daAna({ id: LEAD_MARIA, nome: "Maria Souza" })
+    const api = montarApi({ cards: [minha], detalhes: { [LEAD_MARIA]: detalhe({ card: minha }) } })
+    render(<Harness api={api} inicial={LEAD_MARIA} />)
+    await screen.findByRole("heading", { name: "Maria Souza" })
+    await waitFor(() => expect(api.quantas(`POST /leads/${LEAD_MARIA}/visto`)).toBe(1))
+    emitir(eventoCliente(LEAD_MARIA, "Ainda aí?"))
+    await waitFor(() => expect(api.quantas(`POST /leads/${LEAD_MARIA}/visto`)).toBe(2))
+    expect(screen.queryByLabelText(/mensagens? não vistas?/)).not.toBeInTheDocument()
+    expect(screen.queryByRole("list", { name: "Precisa de você" })).not.toBeInTheDocument()
+  })
+
+  it("aguardando sem vendedor aparece no bloco e some quando alguém assume", async () => {
+    const aguardando = card({ id: LEAD_MARIA, nome: "Maria Souza", dono: "vendedor", pendencia: { ...PEND, aguardando_sem_vendedor: true } })
+    const cards = [aguardando]
+    render(<Harness api={montarApi({ cards })} />)
+    const bloco = await screen.findByRole("list", { name: "Precisa de você" })
+    expect(within(bloco).getByText("Sem vendedor")).toBeInTheDocument()
+    // o servidor, ao recarregar a lista, já diz que a conversa é de outro vendedor
+    cards[0] = { ...aguardando, dono: `vendedor:${VENDEDOR_BRUNO}`, vendedor_id: VENDEDOR_BRUNO, pendencia: PEND }
+    emitir({ evento: "DonoMudou", lead_id: LEAD_MARIA, dono: `vendedor:${VENDEDOR_BRUNO}`, vendedor_id: VENDEDOR_BRUNO, em: "2026-11-20T13:00:00Z" })
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Precisa de você" })).not.toBeInTheDocument())
+  })
+
+  it("conversa atribuída a mim pelo SSE vira Nova", async () => {
+    const ia = card({ id: LEAD_MARIA, nome: "Maria Souza" })
+    const cards = [ia]
+    render(<Harness api={montarApi({ cards })} />)
+    await screen.findByRole("list", { name: "Com a IA e já vistas" })
+    // o vendedor não conhece a lista de vendedores: a lista é recarregada, e o servidor já diz Nova
+    cards[0] = daAna({ id: LEAD_MARIA, nome: "Maria Souza", pendencia: { ...PEND, nova: true } })
+    emitir({ evento: "DonoMudou", lead_id: LEAD_MARIA, dono: `vendedor:${VENDEDOR_ANA}`, vendedor_id: VENDEDOR_ANA, em: "2026-11-20T13:00:00Z" })
+    const bloco = await screen.findByRole("list", { name: "Precisa de você" })
+    expect(within(bloco).getByText("Nova")).toBeInTheDocument()
+  })
+
+  it("gerente com vendedor ligado: conversa passada a ele pelo SSE vira Nova na hora, sem recarregar a lista", async () => {
+    sessao.papel = "gerente"
+    const api = montarApi({ cards: [card({ id: LEAD_MARIA, nome: "Maria Souza" })] })
+    render(<Harness api={api} />)
+    await screen.findByRole("list", { name: "Com a IA e já vistas" })
+    await screen.findByRole("button", { name: "Bruno Reis" }) // a lista de vendedores chegou
+    emitir({ evento: "DonoMudou", lead_id: LEAD_MARIA, dono: `vendedor:${VENDEDOR_ANA}`, vendedor_id: VENDEDOR_ANA, em: "2026-11-20T13:00:00Z" })
+    const bloco = await screen.findByRole("list", { name: "Precisa de você" })
+    expect(within(bloco).getByText("Nova")).toBeInTheDocument()
+    expect(api.quantas("GET /leads")).toBe(1)
+  })
+
+  it("o vendedor não vê o filtro do gerente", async () => {
+    render(<Harness api={montarApi({ cards: [card({ id: LEAD_MARIA })] })} />)
+    await screen.findByRole("list", { name: "Com a IA e já vistas" })
+    expect(screen.queryByRole("group", { name: "Filtrar conversas" })).not.toBeInTheDocument()
+  })
+})
+
+describe("filtro do gerente", () => {
+  const doAna = card({ id: LEAD_MARIA, nome: "Maria Souza", dono: `vendedor:${VENDEDOR_ANA}`, vendedor_id: VENDEDOR_ANA, vendedor_nome: "Ana Paula" })
+  const doBruno = card({ id: LEAD_JOAO, nome: "João Lima", dono: `vendedor:${VENDEDOR_BRUNO}`, vendedor_id: VENDEDOR_BRUNO, vendedor_nome: "Bruno Reis" })
+  const daIA = card({ id: LEAD_SUMIDO, nome: "Cliente da IA" })
+  const nomes = () => screen.getAllByRole("button", { name: /Maria Souza|João Lima|Cliente da IA/ }).map((b) => b.textContent ?? "")
+  const filtro = () => screen.getByRole("group", { name: "Filtrar conversas" })
+
+  it("Todas, Minhas e cada vendedor; em Todas aparecem todas", async () => {
+    render(<Harness api={montarApi({ cards: [doAna, doBruno, daIA] })} />)
+    await screen.findByRole("list", { name: "Com a IA e já vistas" })
+    expect(within(filtro()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Todas", "Minhas", "Bruno Reis"])
+    expect(within(filtro()).getByRole("button", { name: "Todas" })).toHaveAttribute("aria-pressed", "true")
+    expect(nomes()).toHaveLength(3)
+  })
+
+  it("filtrar por 'Bruno Reis' mostra só as dele; 'Minhas' só as do meu vendedor; Todas volta", async () => {
+    const user = userEvent.setup()
+    render(<Harness api={montarApi({ cards: [doAna, doBruno, daIA] })} />)
+    await screen.findByRole("list", { name: "Com a IA e já vistas" })
+
+    await user.click(within(filtro()).getByRole("button", { name: "Bruno Reis" }))
+    expect(nomes()).toEqual([expect.stringContaining("João Lima")])
+
+    await user.click(within(filtro()).getByRole("button", { name: "Minhas" }))
+    expect(nomes()).toEqual([expect.stringContaining("Maria Souza")])
+
+    await user.click(within(filtro()).getByRole("button", { name: "Todas" }))
+    expect(nomes()).toHaveLength(3)
+  })
+
+  it("a escolha é lembrada no navegador", async () => {
+    const user = userEvent.setup()
+    const primeira = render(<Harness api={montarApi({ cards: [doAna, doBruno, daIA] })} />)
+    await screen.findByRole("list", { name: "Com a IA e já vistas" })
+    await user.click(within(filtro()).getByRole("button", { name: "Bruno Reis" }))
+    primeira.unmount()
+
+    render(<Harness api={montarApi({ cards: [doAna, doBruno, daIA] })} />)
+    await screen.findByRole("list", { name: "Com a IA e já vistas" })
+    expect(within(filtro()).getByRole("button", { name: "Bruno Reis" })).toHaveAttribute("aria-pressed", "true")
+    expect(nomes()).toEqual([expect.stringContaining("João Lima")])
+  })
+
+  it("filtro lembrado de um vendedor que não existe mais volta para Todas", async () => {
+    window.localStorage.setItem(`equaitor:conversas-filtro:${LOJA}`, "00000000-0000-4000-8000-0000000000aa")
+    render(<Harness api={montarApi({ cards: [doAna, doBruno, daIA] })} />)
+    await screen.findByRole("list", { name: "Com a IA e já vistas" })
+    expect(within(filtro()).getByRole("button", { name: "Todas" })).toHaveAttribute("aria-pressed", "true")
+    expect(nomes()).toHaveLength(3)
+  })
+
+  it("'Nova (Bruno)' aparece para o gerente fora do bloco dele", async () => {
+    const nova = { ...doBruno, pendencia: { ...PEND, nova_do_vendedor: true } }
+    render(<Harness api={montarApi({ cards: [doAna, nova] })} />)
+    const resto = await screen.findByRole("list", { name: "Com a IA e já vistas" })
+    expect(within(resto).getByText("Nova (Bruno)")).toBeInTheDocument()
+    expect(screen.queryByRole("list", { name: "Precisa de você" })).not.toBeInTheDocument()
   })
 })

@@ -1,7 +1,7 @@
 "use client"
 
 import { WifiOff } from "lucide-react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 
 import { EmptyState } from "@/components/ui/empty-state"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -12,6 +12,8 @@ import { cn } from "@/lib/utils"
 import { Conversa } from "./conversa"
 import { ListaConversas } from "./lista-conversas"
 import { PainelFicha } from "./painel-ficha"
+import { FILTRO_TODAS, filtrarConversas, opcoesDoFiltro } from "./regras"
+import { useFiltroConversas } from "./use-filtro-conversas"
 import { useInbox, type Assinar, type Cliente } from "./use-inbox"
 
 type Props = {
@@ -40,6 +42,18 @@ export function Inbox({ lojaId, leadId, onSelecionar, cliente = api, assinar }: 
   const [vendedorAssumido, setVendedorAssumido] = useState<string | null>(null)
   const vendedorId = vendedorDoLogin ?? vendedorAssumido
 
+  // o gerente (e o admin) recorta a Lista por vendedor; o vendedor já recebe só o dele do servidor
+  const ehVendedor = sessao?.papel === "vendedor"
+  const [filtroLembrado, escolherFiltro] = useFiltroConversas(lojaId)
+  const opcoesFiltro = useMemo(
+    () =>
+      ehVendedor ? null : opcoesDoFiltro({ vendedores: inbox.vendedores, conversas: inbox.conversas, vendedorDoLogin: vendedorId }),
+    [ehVendedor, inbox.vendedores, inbox.conversas, vendedorId],
+  )
+  // filtro lembrado que já não existe (vendedor removido) volta para "Todas"
+  const filtro = opcoesFiltro?.some((o) => o.valor === filtroLembrado) ? filtroLembrado : FILTRO_TODAS
+  const visiveis = useMemo(() => filtrarConversas(inbox.conversas, filtro, vendedorId), [inbox.conversas, filtro, vendedorId])
+
   async function assumir() {
     const card = await inbox.assumir()
     if (!card) return
@@ -64,7 +78,11 @@ export function Inbox({ lojaId, leadId, onSelecionar, cliente = api, assinar }: 
 
       <div className="grid h-[calc(100dvh-14rem)] min-h-96 gap-4 lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_20rem]">
         <ListaConversas
-          conversas={inbox.conversas}
+          conversas={visiveis}
+          opcoesFiltro={opcoesFiltro}
+          filtro={filtro}
+          onFiltrar={escolherFiltro}
+          filtrando={filtro !== FILTRO_TODAS}
           status={inbox.statusLista}
           leadId={leadId}
           onSelecionar={onSelecionar}

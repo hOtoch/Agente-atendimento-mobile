@@ -11,15 +11,22 @@ import {
   type DetalheLead,
   type EventoPainel,
 } from "@/lib/api"
-import { useEhVendedor } from "@/lib/sessao"
+import { useEhVendedor, useSessaoOpcional } from "@/lib/sessao"
 
 import {
   achatarConversas,
   aplicarDono,
   incorporarMensagem,
+  marcarComoVista,
   mensagemDeEvento,
+  mesclarCard,
   type VendedorResumo,
 } from "./regras"
+
+/** Marca a conversa como vista no card dela, em todas as colunas. */
+function comVisto<T extends { leads: CardLead[] }>(colunas: T[], id: string): T[] {
+  return colunas.map((col) => ({ ...col, leads: col.leads.map((l) => (l.id === id ? marcarComoVista(l) : l)) }))
+}
 
 export type Cliente = typeof api
 export type Assinar = (
@@ -47,6 +54,8 @@ export function useInbox(
   const toast = useToast()
   // a lista de vendedores é da configuração da loja (gerente): a API recusa o vendedor e o painel sairia da sessão
   const ehVendedor = useEhVendedor()
+  // a pendência (Nova, contador) é de quem está logado: o vendedor ligado ao login diz quais conversas são "minhas"
+  const meuVendedorId = useSessaoOpcional()?.vendedorId ?? null
   const [colunas, setColunas] = useState<{ leads: CardLead[] }[]>([])
   const [atividade, setAtividade] = useState<Record<string, string>>({})
   const [statusLista, setStatusLista] = useState<StatusCarga>("carregando")
@@ -60,6 +69,7 @@ export function useInbox(
   const conversasRef = useRef<CardLead[]>([])
   const vendedoresRef = useRef<Vendedor[]>([])
   const leadIdRef = useRef(leadId)
+  const meuVendedorIdRef = useRef(meuVendedorId)
   const sequenciaLista = useRef(0)
   const sequenciaDetalhe = useRef(0)
   const sequenciaMensagem = useRef(0)
@@ -72,6 +82,7 @@ export function useInbox(
     conversasRef.current = conversas
     vendedoresRef.current = vendedores
     leadIdRef.current = leadId
+    meuVendedorIdRef.current = meuVendedorId
     onLeadRemovidoRef.current = onLeadRemovido
   })
 
@@ -83,7 +94,9 @@ export function useInbox(
         .then(({ data }) => {
           if (minha !== sequenciaLista.current) return
           if (data) {
-            setColunas(data.etapas)
+            // a conversa aberta já está vista, mesmo que o servidor ainda não tenha gravado o visto
+            const aberta = leadIdRef.current
+            setColunas(aberta ? comVisto(data.etapas, aberta) : data.etapas)
             setStatusLista("pronto")
           } else if (exibirErro) setStatusLista("erro")
         })
@@ -113,6 +126,21 @@ export function useInbox(
     [cliente, lojaId],
   )
 
+  /** Marca a conversa como vista pelo login: some a Nova e o contador na hora, e o servidor guarda por login. */
+  const marcarVisto = useCallback(
+    (id: string) => {
+      setColunas((cs) => comVisto(cs, id))
+      cliente
+        .POST("/lojas/{loja_id}/leads/{lead_id}/visto", { params: { path: { loja_id: lojaId, lead_id: id } } })
+        .catch(() => {})
+    },
+    [cliente, lojaId],
+  )
+  const marcarVistoRef = useRef(marcarVisto)
+  useEffect(() => {
+    marcarVistoRef.current = marcarVisto
+  })
+
   /** Tira o lead da lista e, se era a conversa aberta, fecha o detalhe. */
   const removerDaTela = useCallback((id: string) => {
     setColunas((cs) => cs.map((col) => ({ ...col, leads: col.leads.filter((l) => l.id !== id) })))
@@ -134,6 +162,12 @@ export function useInbox(
       ativo = false
     }
   }, [cliente, lojaId, ehVendedor])
+
+  // Abrir a conversa é vê-la.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (leadId) marcarVisto(leadId)
+  }, [leadId, marcarVisto])
 
   // Conversa aberta.
   useEffect(() => {
@@ -187,15 +221,31 @@ export function useInbox(
       if (evento.evento === "MensagemNova") {
         setAtividade((a) => ({ ...a, [evento.lead_id]: evento.em }))
         if (!conversasRef.current.some((c) => c.id === evento.lead_id)) carregarLista(false)
+        if (evento.autor === "cliente") {
+          const meu = meuVendedorIdRef.current
+          if (atual) marcarVistoRef.current(evento.lead_id) // com a conversa aberta, conta como vista na hora
+          else if (meu) {
+            atualizarCard((c) =>
+              c.vendedor_id === meu ? { ...c, pendencia: { ...c.pendencia, nao_vistas: c.pendencia.nao_vistas + 1 } } : c,
+            )
+          }
+        }
         const nova = mensagemDeEvento(evento, ++sequenciaMensagem.current)
         setDetalhe((d) =>
           d && d.card.id === evento.lead_id ? { ...d, mensagens: incorporarMensagem(d.mensagens, nova) } : d,
         )
       } else if (evento.evento === "DonoMudou") {
-        if (!conversasRef.current.some((c) => c.id === evento.lead_id)) carregarLista(false)
-        atualizarCard((c) => aplicarDono(c, evento, vendedoresRef.current))
-        // dono que a lista de vendedores não conhece (o vendedor não a tem; o do gerente é novo): o nome vem da lista de conversas
-        if (evento.vendedor_id && !vendedoresRef.current.some((v) => v.id === evento.vendedor_id)) carregarLista(false)
+        const meu = meuVendedorIdRef.current
+        atualizarCard((c) => aplicarDono(c, evento, vendedoresRef.current, meu))
+        if (atual && evento.vendedor_id && evento.vendedor_id === meu) marcarVistoRef.current(evento.lead_id)
+        // Uma recarga só quando a lista não basta:
+        // - lead que a lista não conhece;
+        // - dono que a lista de vendedores não conhece (o vendedor não a tem; o do gerente é novo): o nome vem da lista de conversas;
+        // - conversa passada a outro vendedor: a "Nova (Ana)" do gerente e o que o vendedor deixa de ver vêm do servidor.
+        const desconhecido = !conversasRef.current.some((c) => c.id === evento.lead_id)
+        const outroVendedor = !!evento.vendedor_id && evento.vendedor_id !== meu
+        const donoSemNome = !!evento.vendedor_id && !vendedoresRef.current.some((v) => v.id === evento.vendedor_id)
+        if (desconhecido || outroVendedor || donoSemNome) carregarLista(false)
         if (atual) carregarDetalhe(evento.lead_id, false) // handoff e motivo podem ter mudado
       } else if (evento.evento === "EtapaMudou") {
         if (!conversasRef.current.some((c) => c.id === evento.lead_id)) carregarLista(false)
@@ -204,8 +254,9 @@ export function useInbox(
     }
   }, [lojaId, assinar, carregarLista, carregarDetalhe, removerDaTela])
 
+  // assumir e devolver devolvem o card com a pendência vazia: a da lista (só o `GET /leads` a calcula) fica
   const trocarCard = useCallback((novo: CardLead) => {
-    setColunas((cs) => cs.map((col) => ({ ...col, leads: col.leads.map((l) => (l.id === novo.id ? novo : l)) })))
+    setColunas((cs) => cs.map((col) => ({ ...col, leads: col.leads.map((l) => (l.id === novo.id ? mesclarCard(l, novo) : l)) })))
     setDetalhe((d) => (d && d.card.id === novo.id ? { ...d, card: novo } : d))
   }, [])
 
