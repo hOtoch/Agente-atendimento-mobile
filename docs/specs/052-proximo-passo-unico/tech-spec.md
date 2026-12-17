@@ -179,6 +179,16 @@ Caminhos de `processar_conversa.py`, `turno/` e `ferramentas/` são relativos a 
   - a mensagem genérica de erro virou "Não consegui fazer isso agora.";
   - `ErroFerramenta` e `RecusaDeNegocio` podem levar `passo`;
   - o modelo ambíguo é tratado no catálogo, com o passo `MODELO` e o detalhe `opcoes`.
+- **Correção depois do eval real (2026-12-17):** o eval real da branch (35/56, contra 36/54 na `main`) mostrou três regressões do código. Todas foram corrigidas no decisor e no turno:
+  - o passo que perde para o nome, o valor do concorrente, o uso ou um "sem pergunta" fica guardado em `estado.passo_adiado` e volta no turno seguinte. É o caso de 17/12: depois do nome, a IA volta ao 17 Pro;
+  - no modo `FATOS_E_NOME`, o objetivo leva o fato do equivalente ("o mais próximo que a loja tem é o X");
+  - com a ficha completa, o objetivo manda chamar `calcular_proposta` (`MotivoSemPergunta.PROPOSTA`). Com a proposta já apresentada e sem acordo, o passo é `FICHA_CORRETA`;
+  - passos de estoque vindos da ficha, com o estoque ainda não consultado, orientam chamar `consultar_estoque` antes.
+
+  Essas orientações de fluxo de negócio (qual ferramenta chamar) estavam no bloco de pendências da `main` e voltaram dentro do objetivo.
+- **Depois da 2ª rodada do eval real (40/56):**
+  - as opções que a ferramenta sugere (`detalhe.opcoes`, por exemplo os horários da retirada) entram no objetivo com "ofereça todas estas opções", como dizia o erro do `agendar_retirada` na `main`;
+  - o estado do caso `real_2026_12_17_t2` ganhou o `passo_adiado` que o 1º turno passou a guardar.
 - **Integração:** `passo_da_pendencia` e `candidato_da_ficha` viraram funções públicas de `domain/proximo_passo.py`. Os dois atalhos duplicados nas ferramentas saíram.
 
 ## Fora do escopo técnico
