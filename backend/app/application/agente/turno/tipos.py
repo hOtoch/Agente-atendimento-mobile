@@ -17,6 +17,7 @@ from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.modelos import Moeda, PerfilLoja
 from app.application.estoque import EstoquePort
 from app.domain.perfil_atendimento import PerfilAtendimento
+from app.domain.proximo_passo import Candidato
 
 Eventos = tuple[tuple[str, dict[str, Any]], ...]
 """Eventos da conversa como `(tipo, payload)`; o turno os registra."""
@@ -58,6 +59,8 @@ class ResultadoEntrada:
     forcar_handoff: str | None = None
     """Motivo; o turno chama o vendedor e o texto da rodada avisa o cliente."""
     eventos: Eventos = ()
+    candidatos: tuple[Candidato, ...] = ()
+    """O que os ganchos sabem sobre o proximo passo (spec 052); so o `decidir` escolhe."""
 
 
 class ProcessadorEntrada(Protocol):

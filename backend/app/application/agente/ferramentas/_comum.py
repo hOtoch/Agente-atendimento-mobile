@@ -21,6 +21,7 @@ from app.domain.estoque import (
     resolver_modelo,
 )
 from app.domain.ficha import Ficha, Pendencia, TipoPagamento, pendencias
+from app.domain.proximo_passo import Candidato
 from app.domain.valores import Capacidade, ModeloAparelho
 
 _P = Pendencia
@@ -67,12 +68,15 @@ class ResultadoFerramenta:
     estado: EstadoAtendimento
     eventos: list[dict[str, Any]] = field(default_factory=list)
     erro: bool = False
+    passo: Candidato | None = None
+    """O que a ferramenta sabe sobre o proximo passo (spec 052); so o `decidir` escolhe."""
 
 
 @dataclass(frozen=True, slots=True)
 class _Saida:
     conteudo: dict[str, Any]
     estado: EstadoAtendimento
+    passo: Candidato | None = None
 
 
 type _Handler = Callable[

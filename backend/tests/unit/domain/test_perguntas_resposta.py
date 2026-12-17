@@ -80,3 +80,40 @@ def test_cumprimento_nao_conta_como_pergunta_a_mais() -> None:
     assert len(perguntas_da_resposta(texto)) == 2
     assert not mais_de_uma_pergunta(texto)
     assert mais_de_uma_pergunta("Tudo bem? Qual cor você prefere? E pra quando seria a compra?")
+
+
+def test_emendadas_com_e() -> None:
+    """Caso real de 2026-12-17: duas perguntas ligadas por "e" na mesma frase, com um so "?"."""
+    texto = (
+        "Boa noite! Não temos o iPhone 18 Pro Max, mas posso te mostrar o 17 Pro. "
+        "Como posso te chamar e quer conferir esse modelo?"
+    )
+    assert len(perguntas_da_resposta(texto)) == 2
+    assert mais_de_uma_pergunta(texto)
+    assert mais_de_uma_pergunta("Como posso te chamar e quer conferir esse modelo?")
+
+
+def test_emendadas_tres_com_e_contam_tres() -> None:
+    assert len(perguntas_da_resposta("Qual a cor e qual a capacidade e quando quer comprar?")) == 3
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Novo ou seminovo?",
+        "Qual cor e capacidade você prefere?",
+        "Qual a cor e a capacidade que você quer?",
+        "Não temos o 18, mas posso te mostrar o 17 Pro e quer conferir?",
+        "Prefere pagar à vista ou quer que eu faça uma simulação?",
+        "Quer ver o preto e o azul?",
+        "O que você vai usar mais e como?",
+        "Você usa para fotos e jogos?",
+    ],
+)
+def test_uma_pergunta_so_nao_e_dividida(texto: str) -> None:
+    assert len(perguntas_da_resposta(texto)) == 1
+    assert not mais_de_uma_pergunta(texto)
+
+
+def test_e_depois_do_cumprimento_nao_soma() -> None:
+    assert not mais_de_uma_pergunta("Tudo bem e você?")
