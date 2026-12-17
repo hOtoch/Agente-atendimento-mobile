@@ -1,4 +1,4 @@
-"""Gancho `ameaca` (spec 024): "se nao der desconto eu vou embora" vira contraproposta ou vendedor.
+"""Gancho `ameaca` (spec 024, 054): "se nao der desconto eu vou embora" vira desconto ou vendedor.
 
 Caso da rodada 4 (2026-12-09, PRD 024): o cliente escreveu "se nao der desconto eu vou embora" com
 o preco do iPhone ja mostrado e a IA respondeu com outra pergunta de cadastro. A regra e do codigo
@@ -9,25 +9,23 @@ chamado (`domain/negociacao_fala.ameaca_ir_embora` le a fala):
    candidato `NENHUM` (motivo `AMEACA`, spec 052): o decisor proibe pergunta nesse turno;
 2. `falta` (verificador, spec 017): se a rodada terminou sem `liberar_desconto`,
    `comparar_concorrente` ou `chamar_vendedor`, a IA reescreve chamando a ferramenta;
-3. `processar` (ultimo recurso, antes da `cor_mais_barata`): o proprio codigo roda o mesmo caminho
-   de `liberar_desconto` e troca o texto pela oferta da cor mais barata, pelo degrau
-   ("Consigo R$ X de desconto: sai por R$ Y a vista.") ou, sem degrau, pelo aviso de passagem ao
-   vendedor (motivo negociacao). Com a ficha de confirmacao no ar o codigo nao age: a ficha refeita
+3. `processar` (ultimo recurso, antes da `cor_mais_barata`; spec 054): o codigo NAO escreve mais a
+   contraproposta. Se a IA nao chamou o desconto nem depois da reescrita, o texto da rodada vira o
+   aviso fixo de passagem ao vendedor (motivo negociacao) e o estado marca o handoff; o turno chama
+   o vendedor ao fim da rodada. Com a ficha de confirmacao no ar o codigo nao age: a ficha refeita
    e da ferramenta.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
-from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.estado import EstadoAtendimento
-from app.application.agente.ferramentas.negociacao import contraproposta
 from app.application.agente.texto_resposta import e_mensagem_pronta
 from app.application.agente.turno.invariante import aviso_de_handoff
 from app.application.agente.turno.tipos import ContextoTurno, ResultadoEntrada, SaidaProcessada
-from app.application.estoque import EstoqueIndisponivel
 from app.domain.metricas import MOTIVO_NEGOCIACAO
 from app.domain.negociacao_fala import ameaca_ir_embora
 from app.domain.proximo_passo import Candidato, MotivoSemPergunta, Passo
@@ -90,39 +88,19 @@ async def processar(
     texto: str,
     resultados: Sequence[dict[str, Any]],
 ) -> SaidaProcessada:
+    """Ultimo recurso (spec 054): a IA nao chamou o desconto nem depois da reescrita. O codigo nao
+    escreve a contraproposta: a conversa passa ao vendedor, com o aviso fixo de passagem (o turno
+    chama o vendedor ao fim da rodada, ao ler `handoff_solicitado`)."""
     if (
         not texto.strip()
         or not _ameaca_com_preco(ctx, estado)
         or estado.confirmacao is not None
         or _resolvida(resultados)
         or e_mensagem_pronta(texto, resultados)
-        or ctx.estoque is None
-        or ctx.config is None
     ):
         return SaidaProcessada(texto=texto)
-    ferramentas = ContextoFerramentas(
-        loja_id=ctx.loja_id,
-        lead_id=ctx.lead_id,
-        estoque=ctx.estoque,
-        config=ctx.config,
-        hoje=ctx.hoje,
-        fala_do_cliente="\n".join(ctx.textos),
-    )
-    try:
-        saida = await contraproposta(ferramentas, estado)
-    except (ErroFerramenta, EstoqueIndisponivel):
-        return SaidaProcessada(texto=texto)
-    conteudo = saida.conteudo
-    if conteudo.get("passou_ao_vendedor") is True:
-        return SaidaProcessada(
-            texto=aviso_de_handoff(MOTIVO_NEGOCIACAO),
-            eventos=((EVENTO, {"tipo": "vendedor"}), ("handoff", {"motivo": MOTIVO_NEGOCIACAO})),
-            estado=saida.estado,
-        )
-    pronto = conteudo.get("texto_pronto")
-    if not isinstance(pronto, str) or not pronto.strip():
-        return SaidaProcessada(texto=texto)
-    tipo = "cor_mais_barata" if conteudo.get("cor_mais_barata_oferecida") else "degrau"
     return SaidaProcessada(
-        texto=pronto.strip(), eventos=((EVENTO, {"tipo": tipo}),), estado=saida.estado
+        texto=aviso_de_handoff(MOTIVO_NEGOCIACAO),
+        eventos=((EVENTO, {"tipo": "vendedor"}), ("handoff", {"motivo": MOTIVO_NEGOCIACAO})),
+        estado=replace(estado, handoff_solicitado=True, motivo_handoff=MOTIVO_NEGOCIACAO),
     )
