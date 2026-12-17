@@ -76,7 +76,7 @@ configuração extra; falhas ficam visíveis no log e não se repetem sem parar;
 
 ## Casos de borda
 - Nome que, sem a marca, ficaria vazio (ERP manda só "Samsung", marca Samsung) → não tira a marca; o item segue as regras de
-  hoje (sem modelo reconhecível, fica pendente).
+  hoje (no cadastro estruturado, "Samsung" ainda entra como nome do modelo; ver tarefa `pos-revisao`).
 - Marca no nome com outra grafia ("SAMSUNG a17", "Moto G9" com marca Motorola) → tira só quando o nome começa com o nome da
   marca, sem diferenciar maiúsculas e acentos; "Moto" não é tirado.
 - Regra de modelo que a loja já ensinou (confirmação ou correção anterior) → continua valendo como foi gravada.
@@ -118,3 +118,4 @@ configuração extra; falhas ficam visíveis no log e não se repetem sem parar;
 |---|---|
 | 2026-12-17 | Rascunho inicial |
 | 2026-12-17 | Aprovado pelo dono |
+| 2026-12-17 | Revisão do PR #493: caso de borda do nome só com a marca descreve o comportamento real |

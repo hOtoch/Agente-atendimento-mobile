@@ -69,9 +69,9 @@ fila e recebe sugestão na rodada seguinte.
 | "Samsung A17", "Motorola G9 Plus", "Realme C55" perdem a marca; "iPhone 13", "Galaxy A10" não | `test_marca_no_inicio_do_nome_sai` (parametrizado), `test_sem_marca_no_inicio` | unit |
 | Sugestão "Motorola G6 Plus" vira "G6 Plus" | `tests/unit/domain/test_cadastro_erp_validacao.py::test_sugestao_sem_marca_no_inicio` | unit |
 | Correção "Samsung A10" fica como digitada | `test_correcao_da_loja_mantem_a_marca_no_nome` | unit |
-| Sem `CADASTRO_ERP_MODELO` usa `LLM_MODEL`; com ela, a variável | `tests/unit/infra/test_llm.py::test_llm_do_cadastro_usa_o_modelo_da_conversa_sem_a_variavel` e `..._com_a_variavel` | unit |
-| Falha loga loja/item/motivo; não repete no mesmo dia; repete no seguinte | `tests/unit/application/test_sugerir_cadastro.py::test_erro_da_ia_vai_para_o_log`, `test_item_com_erro_so_volta_no_dia_seguinte`; contrato da fila | unit + contract (memória e SQL) |
-| Loja no teto não ocupa a rodada | `tests/contract/test_repositorio_cadastro_erp.py::test_fila_de_sugestao_pula_loja_no_teto` | contract (memória e SQL) |
+| Sem `CADASTRO_ERP_MODELO` usa `LLM_MODEL`; com ela, a variável | `tests/unit/infra/test_llm_fabrica.py::test_llm_do_cadastro_sem_a_variavel_usa_o_modelo_da_conversa` e `::test_llm_do_cadastro_com_a_variavel_usa_o_modelo_dela` | unit |
+| Falha loga loja/item/motivo; não repete no mesmo dia; repete no seguinte | `tests/unit/application/test_sugerir_cadastro.py::test_erro_da_ia_vai_para_o_log_com_loja_item_e_motivo`, `::test_erro_da_ia_fica_erro_so_volta_no_dia_seguinte`; contrato `tests/contract/contrato_repositorio_cadastro_erp.py::test_erro_de_hoje_nao_volta_e_o_de_ontem_volta` | unit + contract (memória e SQL) |
+| Loja no teto não ocupa a rodada | `tests/contract/contrato_repositorio_cadastro_erp.py::test_loja_no_teto_nao_ocupa_a_rodada_das_outras` e `test_sugerir_cadastro.py::test_loja_no_teto_nao_ocupa_a_rodada_das_outras` | contract (memória e SQL) |
 | Menu, título e aba "Estoque" | `nav-items.test.ts`, `app-shell.test.tsx`, `cabecalho-estoque-erp.test.tsx`, `app/titulos.test.ts` | componente |
 | Rótulo do motivo novo | `rotulos.test.ts` (cobertura dos códigos) | componente |
 | Laviola em produção: G6 Plus em Pendentes, marcas fora do nome | conferência depois do deploy (só leitura no banco) | manual |
@@ -103,4 +103,5 @@ fila e recebe sugestão na rodada seguinte.
 |---|---|
 | 2026-12-17 | Rascunho inicial |
 | 2026-12-17 | Aprovada pelo dono; publicada no Jira (EQ-424, subtarefas EQ-425 a EQ-427) |
-| 2026-12-17 | Implementada (EQ-425 a EQ-427), sem desvios |
+| 2026-12-17 | Implementada (EQ-425 a EQ-427), sem desvios de comportamento |
+| 2026-12-17 | Revisão do PR #493 (rodada 1): nomes dos testes no mapa critério → teste corrigidos para os reais |
