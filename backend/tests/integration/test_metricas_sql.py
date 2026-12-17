@@ -9,9 +9,10 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.adapters.outbound.db.metricas import LeitorMetricasSql
+from app.adapters.outbound.db.metricas import LeitorHorarioLojaSql, LeitorMetricasSql
 from app.adapters.outbound.db.models import Conversa, Evento, Lead, Loja, Mensagem
 from app.application.metricas import CelulaHorario
 from app.domain.metricas import Periodo
@@ -423,3 +424,78 @@ async def test_latencia_parcial_e_ferramenta_erro_nao_conta(cenario) -> None:  #
     principal = await leitor.totais(c.loja_id, ATUAL)
     assert "ferramenta_erro" not in {f.nome for f in principal.ferramentas}
     assert sum(f.erros for f in principal.ferramentas) == 1
+
+
+async def test_atividade_ia(cenario) -> None:  # type: ignore[no-untyped-def]
+    c, leitor, s = cenario
+    # mais respostas da IA, em conversas e horarios variados (UTC; SP = UTC-3)
+    await c.msg("L2", "saida", "2026-11-10T02:45")  # 1a resposta da IA em L2; cliente 02:40
+    await c.msg("L2", "saida", "2026-11-10T03:00")  # 2a resposta, mesma conversa
+    await c.msg("L3", "entrada", "2026-11-12T11:00")
+    await c.msg("L3", "saida", "2026-11-12T11:05")
+    await c.msg("L3", "saida", "2026-11-12T11:10", autor="vendedor")  # vendedor: nao e da IA
+    await c.msg("L3", "saida", "2026-11-15T03:00")  # 15/11 00:00 em SP: fora do periodo
+    await s.flush()
+
+    a = await leitor.atividade_ia(c.loja_id, ATUAL)
+
+    ia = {(r.conversa_id, r.enviada_em): r for r in a.respostas}
+    esperadas = {
+        (c.conversas["L1"], _z("2026-11-09T12:06")): (c.leads["L1"], _z("2026-11-09T12:05")),
+        (c.conversas["L2"], _z("2026-11-10T02:45")): (c.leads["L2"], _z("2026-11-10T02:40")),
+        (c.conversas["L2"], _z("2026-11-10T03:00")): (c.leads["L2"], _z("2026-11-10T02:40")),
+        (c.conversas["L3"], _z("2026-11-12T11:05")): (c.leads["L3"], _z("2026-11-12T11:00")),
+    }
+    assert set(ia) == set(esperadas)
+    for chave, (lead_id, cliente_em) in esperadas.items():
+        assert ia[chave].lead_id == lead_id
+        assert ia[chave].cliente_em == cliente_em
+        assert ia[chave].enviada_em.utcoffset() is not None  # aware
+
+    # acordo = mesma regra de `acordos_fechados`: L1 (resumo com acordo e dono_mudou acordo_fechado)
+    assert a.leads_com_acordo == frozenset({c.leads["L1"]})
+    assert len(a.leads_com_acordo) == (await leitor.totais(c.loja_id, ATUAL)).acordos_fechados
+
+    # handoffs = dono_mudou com motivo (os sem motivo e a devolucao a IA nao contam)
+    assert {(h.lead_id, h.em) for h in a.handoffs} == {
+        (c.leads["L1"], _z("2026-11-09T12:20")),
+        (c.leads["L2"], _z("2026-11-10T13:10")),
+        (c.leads["L3"], _z("2026-11-12T10:00")),
+    }
+
+
+async def test_atividade_ia_resposta_sem_mensagem_do_cliente_antes(cenario) -> None:  # type: ignore[no-untyped-def]
+    c, leitor, s = cenario
+    await c.lead("L6", "2026-11-11T12:00", "novo_contato")
+    await c.msg("L6", "saida", "2026-11-11T12:01")  # a IA abriu a conversa (ex.: follow-up)
+    await s.flush()
+    a = await leitor.atividade_ia(c.loja_id, ATUAL)
+    r = next(r for r in a.respostas if r.conversa_id == c.conversas["L6"])
+    assert r.cliente_em is None
+
+
+async def test_atividade_ia_periodo_sem_dados_e_so_da_loja(cenario) -> None:  # type: ignore[no-untyped-def]
+    c, leitor, _ = cenario
+    vazio = await leitor.atividade_ia(c.loja_id, Periodo(date(2026, 12, 1), date(2026, 12, 7)))
+    assert (list(vazio.respostas), vazio.leads_com_acordo, list(vazio.handoffs)) == (
+        [],
+        frozenset(),
+        [],
+    )
+    a = await leitor.atividade_ia(c.loja_id, ATUAL)
+    assert all(r.lead_id in set(c.leads.values()) for r in a.respostas)  # a outra loja nao entra
+    assert len(a.respostas) == 1  # so a da L1 (a outra loja tem entrada, sem resposta da IA)
+
+
+async def test_leitor_horario_loja(cenario) -> None:  # type: ignore[no-untyped-def]
+    c, _, s = cenario
+    leitor = LeitorHorarioLojaSql(s)
+    assert await leitor.horarios(c.loja_id) == {}  # loja sem perfil
+    await s.execute(
+        text(
+            "INSERT INTO perfil_loja (loja_id, nome_exibicao, horarios) "
+            "VALUES (:loja, 'Loja', CAST(:h AS jsonb))"
+        ),
+        {"loja": c.loja_id, "h": '{"seg": "09:00-18:00", "sab": "09:00-13:00"}'},
+    )
+    assert await leitor.horarios(c.loja_id) == {"seg": "09:00-18:00", "sab": "09:00-13:00"}

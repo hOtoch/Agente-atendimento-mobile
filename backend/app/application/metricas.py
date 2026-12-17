@@ -17,6 +17,12 @@ from uuid import UUID
 
 from app.application.config.modelos import ErroCampo, ErrosDeValidacao, LojaNaoEncontrada
 from app.application.config.portas import RepositorioLojas
+from app.domain.fora_do_horario import (
+    HandoffIa,
+    RespostaIa,
+    ResumoForaDoHorario,
+    resumir_fora_do_horario,
+)
 from app.domain.kanban import Etapa
 from app.domain.metricas import (
     FUSO,
@@ -28,6 +34,7 @@ from app.domain.metricas import (
     variacao_pct,
 )
 from app.domain.precos import custo_usd
+from app.domain.retirada import HorarioFuncionamento
 
 DIAS_PADRAO = 30
 LIMITE_DIAS = 366
@@ -132,10 +139,27 @@ class DiaBruto:
     erros: int = 0
 
 
+@dataclass(frozen=True, slots=True)
+class AtividadeIa:
+    """Linhas cruas do periodo para as contas de "fora do horario" (o calculo e do dominio)."""
+
+    respostas: Sequence[RespostaIa]
+    leads_com_acordo: frozenset[UUID]
+    handoffs: Sequence[HandoffIa]
+
+
 class LeitorMetricas(Protocol):
     async def totais(self, loja_id: UUID, periodo: Periodo) -> TotaisPeriodo: ...
 
     async def dias(self, loja_id: UUID, periodo: Periodo) -> Sequence[DiaBruto]: ...
+
+    async def atividade_ia(self, loja_id: UUID, periodo: Periodo) -> AtividadeIa: ...
+
+
+class LeitorHorarioLoja(Protocol):
+    async def horarios(self, loja_id: UUID) -> Mapping[str, str]:
+        """`perfil_loja.horarios` como gravado (formato canonico `{"seg": "09:00-18:00"}`)."""
+        ...
 
 
 # --- o que o caso de uso devolve --------------------------------------------------------------
@@ -252,6 +276,21 @@ class PontoDiario:
 
 
 @dataclass(frozen=True, slots=True)
+class ForaDoHorarioResultado:
+    """O que a IA fez com a loja fechada (grade atual da loja nos dois periodos)."""
+
+    conversas: Indicador
+    acordos: Indicador
+    taxa_conversao: Indicador
+    """Acordos / conversas fora do horario."""
+    fatia: Indicador
+    """Conversas fora do horario / conversas ativas do periodo."""
+    espera_media_ms: Indicador
+    tempo_resposta_media_ms: Indicador
+    prontos_vendedor: Indicador
+
+
+@dataclass(frozen=True, slots=True)
 class MetricasResultado:
     periodo: Periodo
     periodo_anterior: Periodo
@@ -266,6 +305,8 @@ class MetricasResultado:
     modelos_procurados: tuple[ModeloProcurado, ...]
     mapa_horario: tuple[CelulaHorario, ...]
     series: tuple[PontoDiario, ...]
+    fora_do_horario: ForaDoHorarioResultado | None = None
+    """`None`: a loja ainda nao cadastrou a grade do horario (nao da para dizer o que e "fora")."""
 
 
 # --- calculo ----------------------------------------------------------------------------------
@@ -415,6 +456,41 @@ def _series(periodo: Periodo, brutos: Sequence[DiaBruto]) -> tuple[PontoDiario, 
     return tuple(pontos)
 
 
+_UM_MS = timedelta(milliseconds=1)
+
+
+def _ms(duracao: timedelta | None) -> Decimal | None:
+    return None if duracao is None else Decimal(duracao // _UM_MS)
+
+
+def _valores_fora(resumo: ResumoForaDoHorario, conversas_ativas: int) -> dict[str, Decimal | None]:
+    return {
+        "conversas": Decimal(resumo.conversas),
+        "acordos": Decimal(resumo.acordos),
+        "taxa_conversao": razao(resumo.acordos, resumo.conversas),
+        "fatia": razao(resumo.conversas, conversas_ativas),
+        "espera_media_ms": _ms(resumo.espera_media),
+        "tempo_resposta_media_ms": _ms(resumo.tempo_resposta_medio),
+        "prontos_vendedor": Decimal(resumo.prontos_vendedor),
+    }
+
+
+def _fora_do_horario(
+    horarios: HorarioFuncionamento,
+    atual: tuple[AtividadeIa, int],
+    anterior: tuple[AtividadeIa, int],
+) -> ForaDoHorarioResultado:
+    """Cada tupla: a atividade do periodo e as conversas ativas dele (denominador da fatia)."""
+    a, b = (
+        _valores_fora(
+            resumir_fora_do_horario(horarios, ativ.respostas, ativ.leads_com_acordo, ativ.handoffs),
+            ativas,
+        )
+        for ativ, ativas in (atual, anterior)
+    )
+    return ForaDoHorarioResultado(**{k: Indicador(a[k], b[k], variacao_pct(a[k], b[k])) for k in a})
+
+
 class MetricasAgente:
     """Metricas do agente de uma loja num periodo (padrao: ultimos 30 dias)."""
 
@@ -422,11 +498,13 @@ class MetricasAgente:
         self,
         lojas: RepositorioLojas,
         leitor: LeitorMetricas,
+        horarios: LeitorHorarioLoja,
         *,
         hoje: Callable[[], date] = _hoje,
     ) -> None:
         self._lojas = lojas
         self._leitor = leitor
+        self._horarios = horarios
         self._hoje = hoje
 
     def _periodo(self, de: date | None, ate: date | None) -> Periodo:
@@ -452,6 +530,7 @@ class MetricasAgente:
         atual = await self._leitor.totais(loja_id, periodo)
         antes = await self._leitor.totais(loja_id, anterior)
         dias = await self._leitor.dias(loja_id, periodo)
+        fora = await self._fora_do_horario(loja_id, periodo, anterior, atual, antes)
         return MetricasResultado(
             periodo=periodo,
             periodo_anterior=anterior,
@@ -466,4 +545,22 @@ class MetricasAgente:
             modelos_procurados=atual.modelos_procurados,
             mapa_horario=atual.mapa_horario,
             series=_series(periodo, dias),
+            fora_do_horario=fora,
+        )
+
+    async def _fora_do_horario(
+        self,
+        loja_id: UUID,
+        periodo: Periodo,
+        anterior: Periodo,
+        atual: TotaisPeriodo,
+        antes: TotaisPeriodo,
+    ) -> ForaDoHorarioResultado | None:
+        grade = HorarioFuncionamento.de_mapa(await self._horarios.horarios(loja_id))
+        if not grade.cadastrado:
+            return None
+        return _fora_do_horario(
+            grade,
+            (await self._leitor.atividade_ia(loja_id, periodo), atual.conversas_ativas),
+            (await self._leitor.atividade_ia(loja_id, anterior), antes.conversas_ativas),
         )
