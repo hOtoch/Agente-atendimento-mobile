@@ -71,22 +71,35 @@ def test_ordem_dos_ganchos_de_saida() -> None:
     ]
 
 
-async def test_caso_real_ola_tira_a_troca_e_mantem_a_apresentacao_da_ia() -> None:
-    texto = await _rodar(CASO_REAL)
-    assert "troca" not in texto.lower()
-    assert texto == (
-        "Olá! Sou da equipe da Loja Demo Celulares. Qual marca e modelo de aparelho você procura?"
+async def _falta(
+    texto: str,
+    *,
+    textos: tuple[str, ...] = ("ola",),
+    estado: EstadoAtendimento | None = None,
+) -> str | None:
+    est = estado or EstadoAtendimento(mensagens_cliente=1)
+    return await troca_presumida.falta(_ctx(textos), est, texto, [])
+
+
+async def test_caso_real_ola_pede_a_reescrita_sem_ditar_a_frase() -> None:
+    """Spec 054: o verificador pede a reescrita; o texto da IA nao e cortado pelo codigo."""
+    nota = await _falta(CASO_REAL)
+    assert nota is not None
+    assert "ainda não falou de troca" in nota
+    assert "não afirme nada sobre troca" in nota
+    assert CASO_REAL not in nota and "Qual marca" not in nota
+
+
+async def test_vou_te_ajudar_com_a_troca_sem_troca_na_conversa_pede_reescrita() -> None:
+    assert await _falta("Oi! Vou te ajudar com a troca. Qual modelo você quer?") is not None
+
+
+async def test_processar_nao_corta_mais_e_nao_grava_evento() -> None:
+    saida = await troca_presumida.processar(
+        _ctx(), EstadoAtendimento(mensagens_cliente=1), CASO_REAL, []
     )
-
-
-async def test_caso_real_com_todos_os_ganchos_nao_fala_de_troca_e_se_apresenta() -> None:
-    ctx = _ctx()
-    estado = EstadoAtendimento(mensagens_cliente=1)
-    texto = CASO_REAL
-    for gancho in ganchos_padrao().depois:
-        texto = (await gancho(ctx, estado, texto, [])).texto
-    assert "troca" not in texto.lower()
-    assert "Sou da equipe da Loja Demo Celulares" in texto
+    assert saida.texto == CASO_REAL
+    assert saida.eventos == ()
 
 
 @pytest.mark.parametrize(
@@ -94,47 +107,41 @@ async def test_caso_real_com_todos_os_ganchos_nao_fala_de_troca_e_se_apresenta()
     [
         "Oi! Vou te ajudar a trocar de aparelho. Qual modelo você quer?",
         "Olá! Aqui é a Ana, e posso cuidar da sua troca. Que aparelho você procura?",
+        "Vou te ajudar com a troca.",
     ],
 )
-async def test_frases_que_presumem_troca_saem(texto: str) -> None:
-    assert "troc" not in (await _rodar(texto)).lower()
+async def test_frases_que_presumem_troca_pedem_reescrita(texto: str) -> None:
+    assert await _falta(texto) is not None
+    saida = await troca_presumida.processar(
+        _ctx(), EstadoAtendimento(mensagens_cliente=1), texto, []
+    )
+    assert saida.texto == texto
 
 
-async def test_pergunta_sobre_troca_fica() -> None:
+async def test_pergunta_sobre_troca_nao_pede_reescrita() -> None:
     texto = "Ótima escolha! Você vai dar um aparelho na troca ou é compra completa?"
-    assert await _rodar(texto, textos=("quero o 15 pro",)) == texto
+    assert await _falta(texto, textos=("quero o 15 pro",)) is None
 
 
-async def test_cliente_que_citou_a_troca_nao_e_mexido() -> None:
+async def test_texto_sem_troca_nao_pede_reescrita() -> None:
+    assert await _falta("Oi! Qual modelo você quer?") is None
+    assert await _falta("   ") is None
+
+
+async def test_cliente_que_citou_a_troca_nao_pede_reescrita() -> None:
     texto = "Olá! Vou te ajudar com a troca do seu 11. Qual modelo você quer?"
-    assert await _rodar(texto, textos=("quero trocar meu iphone 11",)) == texto
+    assert await _falta(texto, textos=("quero trocar meu iphone 11",)) is None
 
 
-async def test_ficha_com_troca_nao_e_mexida() -> None:
+async def test_ficha_com_troca_nao_pede_reescrita() -> None:
     estado = EstadoAtendimento(mensagens_cliente=3)
     estado = replace(estado, ficha=replace(estado.ficha, tem_troca=True))
     texto = "Show! Agora a troca: qual o estado da tela do seu aparelho?"
     afirmacao = "Perfeito, a troca está anotada. Qual a saúde da bateria?"
-    assert await _rodar(texto, textos=("ok",), estado=estado) == texto
-    assert await _rodar(afirmacao, textos=("ok",), estado=estado) == afirmacao
+    assert await _falta(texto, textos=("ok",), estado=estado) is None
+    assert await _falta(afirmacao, textos=("ok",), estado=estado) is None
 
 
-async def test_nunca_esvazia_a_resposta() -> None:
-    texto = "Vou te ajudar com a troca."
-    assert await _rodar(texto) == texto
-
-
-async def test_grava_saida_corrigida_quando_tira_a_troca() -> None:
-    saida = await troca_presumida.processar(
-        _ctx(), EstadoAtendimento(mensagens_cliente=1), CASO_REAL, []
-    )
-    assert saida.eventos == (("saida_corrigida", {"tipo": "troca_presumida"}),)
-
-
-async def test_nao_grava_evento_quando_nada_muda() -> None:
-    estado = EstadoAtendimento(mensagens_cliente=1)
-    ok = await troca_presumida.processar(_ctx(), estado, "Oi! Qual modelo você quer?", [])
-    assert ok.eventos == ()
-    # sobra nada: a resposta fica como veio e nao ha correcao a registrar
-    sobra = await troca_presumida.processar(_ctx(), estado, "Vou te ajudar com a troca.", [])
-    assert sobra.texto == "Vou te ajudar com a troca." and sobra.eventos == ()
+async def test_troca_ja_perguntada_nao_pede_reescrita() -> None:
+    estado = replace(EstadoAtendimento(mensagens_cliente=3), troca_perguntada=True)
+    assert await _falta("Perfeito, vou cuidar da troca.", textos=("ok",), estado=estado) is None

@@ -1,14 +1,15 @@
 """Gancho `repeticao` (spec 010): a mesma pergunta nao sai em duas respostas seguidas.
 
 Caso real de 2026-12-05 (PRD 010): "Qual capacidade voce prefere?" 6 vezes seguidas, "Qual cor?"
-7 vezes: o cliente nao respondeu e a IA perguntou de novo. O codigo avisa o modelo na entrada e
-tira a frase repetida na saida.
+7 vezes: o cliente nao respondeu e a IA perguntou de novo. O codigo avisa o modelo na entrada e,
+na saida (spec 054), confere com `falta` e pede a reescrita: o `depois` nao corta mais.
 """
 
 from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, date, datetime
+from typing import Any
 from uuid import uuid4
 
 from app.application.agente.estado import EstadoAtendimento
@@ -145,66 +146,82 @@ async def test_condicao_respondida_nao_marca() -> None:
     assert r.estado.ficha.interesse.sem_preferencia == frozenset()
 
 
-async def test_saida_tira_a_pergunta_repetida() -> None:
+async def _falta(
+    ctx: ContextoTurno,
+    estado: EstadoAtendimento,
+    texto: str,
+    resultados: list[dict[str, Any]] | None = None,
+) -> str | None:
+    return await repeticao.falta(ctx, estado, texto, resultados or [])
+
+
+async def test_pergunta_repetida_pede_reescrita_e_o_depois_nao_corta() -> None:
     texto = "O iPhone 13 sai a partir de R$ 2.499 no Pix. Qual capacidade você prefere?"
 
+    nota = await _falta(_ctx("passa a visão"), _estado(CAP), texto)
     saida = await repeticao.depois(_ctx("passa a visão"), _estado(CAP), texto, [])
 
-    assert saida.texto == "O iPhone 13 sai a partir de R$ 2.499 no Pix."
-    assert saida.eventos == (("saida_corrigida", {"tipo": "pergunta_repetida"}),)
+    assert nota is not None
+    assert "capacidade" in nota
+    assert "Qual capacidade" not in nota  # a nota nao dita a frase
+    assert saida.texto == texto
+    assert saida.eventos == ()
 
 
-async def test_saida_mantem_a_pergunta_de_outro_assunto() -> None:
+async def test_pergunta_de_outro_assunto_nao_pede_reescrita() -> None:
+    texto = "Anotado. E você vai dar um usado na troca?"
+    assert await _falta(_ctx("passa a visão"), _estado(CAP), texto) is None
+
+
+async def test_pergunta_repetida_junto_de_outra_pede_reescrita_e_nada_e_cortado() -> None:
     texto = "Anotado. Qual capacidade você prefere? E você vai dar um usado na troca?"
 
+    assert await _falta(_ctx("passa a visão"), _estado(CAP), texto) is not None
     saida = await repeticao.depois(_ctx("passa a visão"), _estado(CAP), texto, [])
-
-    assert saida.texto == "Anotado. E você vai dar um usado na troca?"
+    assert saida.texto == texto
 
 
 async def test_respondida_depois_nao_conta() -> None:
     texto = "Ótimo, 256GB. Qual cor você prefere?"
 
+    assert await _falta(_ctx("256"), _estado(CAP), texto) is None
     saida = await repeticao.depois(_ctx("256"), _estado(CAP), texto, [])
-
     assert saida.texto == texto
 
 
-async def test_sem_pergunta_anterior_a_saida_nao_muda() -> None:
+async def test_sem_pergunta_anterior_nada_a_conferir() -> None:
     texto = "Qual capacidade você prefere?"
+    assert await _falta(_ctx("oi"), EstadoAtendimento(), texto) is None
     saida = await repeticao.depois(_ctx("oi"), EstadoAtendimento(), texto, [])
     assert saida.texto == texto
 
 
-async def test_texto_que_ficaria_vazio_mantem_o_original_e_registra_o_evento() -> None:
+async def test_texto_so_com_a_pergunta_repetida_tambem_pede_reescrita() -> None:
     texto = "Qual capacidade você prefere?"
 
+    assert await _falta(_ctx("passa a visão"), _estado(CAP), texto) is not None
     saida = await repeticao.depois(_ctx("passa a visão"), _estado(CAP), texto, [])
-
     assert saida.texto == texto
-    # nada foi corrigido: so o evento de aviso, sem `saida_corrigida`
-    assert saida.eventos == (("pergunta_repetida", {"assuntos": ["capacidade"]}),)
+    assert saida.eventos == ()  # o evento da conferencia que nao resolveu e do turno (T6)
 
 
-async def test_paragrafos_ficam_separados_depois_de_tirar_a_frase() -> None:
+async def test_paragrafos_ficam_como_a_ia_escreveu() -> None:
     texto = "Primeiro parágrafo. Qual cor você prefere?\n\nSegundo parágrafo."
 
-    saida = await repeticao.depois(_ctx("tanto faz o resto"), _estado(COR, CAP), texto, [])
+    # "tanto faz" responde os dois assuntos: nada a conferir
+    assert await _falta(_ctx("tanto faz o resto"), _estado(COR, CAP), texto) is None
 
-    # "tanto faz" responde os dois assuntos: nada muda
+    assert await _falta(_ctx("e aí"), _estado(COR), texto) is not None
+    saida = await repeticao.depois(_ctx("e aí"), _estado(COR), texto, [])
     assert saida.texto == texto
 
-    saida = await repeticao.depois(_ctx("e aí"), _estado(COR), texto, [])
-    assert saida.texto == "Primeiro parágrafo.\n\nSegundo parágrafo."
 
-
-async def test_sim_a_pergunta_da_tela_nao_corta_a_da_traseira() -> None:
+async def test_sim_a_pergunta_da_tela_nao_conta_a_da_traseira_como_repetida() -> None:
     """Revisao do PR #241 (rodada 1): o "sim" respondeu a tela; a pergunta seguinte do usado
-    (traseira) e outra pergunta e tem de sair inteira, sem nota de "nao respondeu"."""
+    (traseira) e outra pergunta, sem nota de "nao respondeu"."""
     usado = AssuntoPergunta.ESTADO_USADO
     texto = "Anotado! O vidro traseiro está trincado ou danificado?"
-    saida = await repeticao.depois(_ctx("sim"), _estado(usado), texto, [])
-    assert saida.texto == texto
+    assert await _falta(_ctx("sim"), _estado(usado), texto) is None
     entrada = await repeticao.antes(_ctx("sim"), _estado(usado))
     assert entrada.notas == ()
 
@@ -212,15 +229,13 @@ async def test_sim_a_pergunta_da_tela_nao_corta_a_da_traseira() -> None:
 async def test_numero_da_bateria_responde() -> None:
     usado = AssuntoPergunta.ESTADO_USADO
     texto = "Show! E tem algum risco na carcaça?"
-    saida = await repeticao.depois(_ctx("87"), _estado(usado), texto, [])
-    assert saida.texto == texto
+    assert await _falta(_ctx("87"), _estado(usado), texto) is None
 
 
 async def test_pergunta_nova_com_tem_no_comeco_nao_salva_a_repeticao() -> None:
     """Revisao do PR #241 (rodada 2): "tem desconto no pix?" e outra pergunta, nao a resposta."""
     texto = "No Pix sai por R$ 4.500. Qual cor você prefere?"
-    saida = await repeticao.depois(_ctx("tem desconto no pix?"), _estado(COR), texto, [])
-    assert saida.texto == "No Pix sai por R$ 4.500."
+    assert await _falta(_ctx("tem desconto no pix?"), _estado(COR), texto) is not None
     entrada = await repeticao.antes(_ctx("tem desconto no pix?"), _estado(COR))
     assert len(entrada.notas) == 1
 
@@ -251,40 +266,48 @@ def _depois_da(anterior: str | None) -> EstadoAtendimento:
     return EstadoAtendimento(ultima_resposta_ia=anterior)
 
 
-async def test_caso_real_2026_12_07_resposta_16_perde_as_frases_repetidas_da_14() -> None:
+async def test_caso_real_2026_12_07_resposta_16_pede_reescrita_sem_cortar() -> None:
     """Caso de 2026-12-07: a resposta 16 repetia a estimativa da 14 (valor e aviso de pré-análise,
-    com redação diferente). O gancho tira as frases e deixa a confirmação e a pergunta."""
+    com redação diferente). O verificador pede a reescrita; o gancho nao corta mais."""
+    nota = await _falta(_ctx("Nao"), _depois_da(RESPOSTA_14), RESPOSTA_16)
     saida = await repeticao.depois(_ctx("Nao"), _depois_da(RESPOSTA_14), RESPOSTA_16, [])
 
-    assert saida.texto == "Beleza, a tela tá sem danos. O vidro traseiro tá trincado ou danificado?"
-    assert ("frase_repetida", {"frases": 2}) in saida.eventos
-    assert ("saida_corrigida", {"tipo": "frase_repetida"}) in saida.eventos
+    assert nota is not None
+    assert "R$" not in nota  # a nota nao copia o valor nem dita a frase
+    assert saida.texto == RESPOSTA_16
+    assert saida.eventos == ()
+
+
+async def test_valor_repetido_sem_o_cliente_pedir_pede_reescrita() -> None:
+    anterior = "Pela tabela, seu iPhone 11 vale até R$ 1.050. Qual a saúde da bateria?"
+    texto = "Pela tabela, seu iPhone 11 vale até R$ 1.050. A tela está trincada?"
+
+    assert await _falta(_ctx("sim"), _depois_da(anterior), texto) is not None
+    # com o pedido do valor, o valor pode se repetir
+    assert await _falta(_ctx("quanto vale o meu?"), _depois_da(anterior), texto) is None
 
 
 async def test_grava_a_resposta_enviada_para_a_proxima_comparacao() -> None:
     saida = await repeticao.depois(_ctx("Nao"), _depois_da(RESPOSTA_14), RESPOSTA_16, [])
     assert saida.estado is not None
-    assert saida.estado.ultima_resposta_ia == saida.texto
+    assert saida.estado.ultima_resposta_ia == saida.texto == RESPOSTA_16
 
 
-async def test_sem_resposta_anterior_nada_e_retirado_mas_a_resposta_fica_gravada() -> None:
+async def test_sem_resposta_anterior_nada_a_conferir_mas_a_resposta_fica_gravada() -> None:
+    assert await _falta(_ctx("Nao"), _depois_da(None), RESPOSTA_14) is None
     saida = await repeticao.depois(_ctx("Nao"), _depois_da(None), RESPOSTA_14, [])
     assert saida.texto == RESPOSTA_14
     assert saida.estado is not None and saida.estado.ultima_resposta_ia == RESPOSTA_14
 
 
 async def test_cliente_que_pediu_o_preco_ouve_o_valor_de_novo() -> None:
-    saida = await repeticao.depois(
-        _ctx("quanto fica no pix?"), _depois_da(RESPOSTA_14), RESPOSTA_16, []
-    )
-    assert saida.texto == RESPOSTA_16
+    estado = _depois_da(RESPOSTA_14)
+    assert await _falta(_ctx("quanto fica no pix?"), estado, RESPOSTA_16) is None
 
 
 async def test_cliente_que_perguntou_quanto_vale_o_dele_ouve_o_valor_de_novo() -> None:
-    saida = await repeticao.depois(
-        _ctx("mas quanto vale o meu mesmo?"), _depois_da(RESPOSTA_14), RESPOSTA_16, []
-    )
-    assert saida.texto == RESPOSTA_16
+    estado = _depois_da(RESPOSTA_14)
+    assert await _falta(_ctx("mas quanto vale o meu mesmo?"), estado, RESPOSTA_16) is None
 
 
 async def test_resumo_do_pedido_repete_de_proposito() -> None:
@@ -300,13 +323,12 @@ async def test_resumo_do_pedido_repete_de_proposito() -> None:
         "saida": {"mensagem_ao_cliente": ficha},
         "erro": False,
     }
-    saida = await repeticao.depois(_ctx("sim"), _depois_da(RESPOSTA_14), ficha, [pronta])
-    assert saida.texto == ficha
+    assert await _falta(_ctx("sim"), _depois_da(RESPOSTA_14), ficha, [pronta]) is None
 
 
-async def test_estimativa_final_do_turno_nao_e_cortada_mesmo_com_o_maximo_dito_antes() -> None:
+async def test_estimativa_final_do_turno_nao_e_repeticao_mesmo_com_o_maximo_dito_antes() -> None:
     """O máximo sem avarias dito a pedido (R$ 1.050) e o valor estimado do fim da avaliação podem
-    ser o mesmo número: a estimativa final sai uma vez e nunca é retirada pelo gancho."""
+    ser o mesmo número: a estimativa final sai uma vez e nunca é apontada como repetição."""
     anterior = "Sem nenhuma avaria ele vale até R$ 1.050,00. Qual a saúde da bateria dele?"
     final = (
         "Pela tabela, seu iPhone 11 256GB sai por cerca de R$ 1.050,00. Quando você pretende "
@@ -318,22 +340,26 @@ async def test_estimativa_final_do_turno_nao_e_cortada_mesmo_com_o_maximo_dito_a
         "saida": {"estimativa_troca": {"texto_pronto": final}},
         "erro": False,
     }
-    saida = await repeticao.depois(_ctx("92%"), _depois_da(anterior), final, [usado])
-    assert saida.texto == final
+    assert await _falta(_ctx("92%"), _depois_da(anterior), final, [usado]) is None
 
 
-async def test_resposta_que_ficaria_so_com_a_repeticao_fica_inteira() -> None:
+async def test_resposta_so_com_a_repeticao_pede_reescrita_e_fica_inteira() -> None:
     anterior = "Pela tabela, seu iPhone vale até R$ 1.050,00."
+    assert await _falta(_ctx("ok"), _depois_da(anterior), anterior) is not None
     saida = await repeticao.depois(_ctx("ok"), _depois_da(anterior), anterior, [])
     assert saida.texto == anterior
 
 
-async def test_pergunta_ignorada_e_frase_repetida_nunca_deixam_a_resposta_vazia() -> None:
+async def test_pergunta_ignorada_e_frase_repetida_viram_uma_nota_e_o_texto_fica() -> None:
     texto = "Pela tabela, seu iPhone 11 vale até R$ 1.050,00. Qual capacidade você prefere?"
     estado = replace(_estado(CAP), ultima_resposta_ia="Seu iPhone 11 vale até R$ 1.050,00.")
+
+    nota = await _falta(_ctx("e aí"), estado, texto)
     saida = await repeticao.depois(_ctx("e aí"), estado, texto, [])
-    # a pergunta ignorada sai; a frase repetida seria tudo o que sobra, entao fica (nunca vazio)
-    assert saida.texto == "Pela tabela, seu iPhone 11 vale até R$ 1.050,00."
+
+    assert nota is not None
+    assert "capacidade" in nota and "valor" in nota
+    assert saida.texto == texto
 
 
 _SIMULACAO_10X = (
@@ -347,50 +373,42 @@ _ANTERIOR_COM_ESTIMATIVA = (
 )
 
 
-async def test_simulacao_pedida_depois_da_estimativa_mantem_os_valores() -> None:
+async def test_simulacao_pedida_depois_da_estimativa_nao_pede_reescrita() -> None:
     """Revisao do PR #302 (rodada 1, bloqueante): "simula em 10x" nao e reconhecido como pedido
-    de valor; com o corte por frase, a simulacao saia sem o preco e sem a troca descontada."""
+    de valor; a simulacao tem de sair com o preco e a troca descontada."""
     consulta = [{"nome": "consultar_preco", "saida": {"preco": "5000.00"}}]
-    saida = await repeticao.depois(
-        _ctx("simula em 10x"), _depois_da(_ANTERIOR_COM_ESTIMATIVA), _SIMULACAO_10X, consulta
-    )
-    assert saida.texto == _SIMULACAO_10X
+    estado = _depois_da(_ANTERIOR_COM_ESTIMATIVA)
+    assert await _falta(_ctx("simula em 10x"), estado, _SIMULACAO_10X, consulta) is None
 
 
-async def test_consulta_de_preco_no_turno_nao_corta_frase_repetida() -> None:
+async def test_consulta_de_preco_no_turno_nao_pede_reescrita_de_frase_repetida() -> None:
     for nome in ("consultar_preco", "calcular_proposta", "liberar_desconto"):
         resultados = [{"nome": nome, "saida": {"ok": True}}]
-        saida = await repeticao.depois(
-            _ctx("e no débito?"), _depois_da(RESPOSTA_14), RESPOSTA_16, resultados
-        )
-        assert saida.texto == RESPOSTA_16, nome
+        nota = await _falta(_ctx("e no débito?"), _depois_da(RESPOSTA_14), RESPOSTA_16, resultados)
+        assert nota is None, nome
 
 
 async def test_consulta_de_preco_com_erro_nao_libera_a_repeticao() -> None:
     resultados = [{"nome": "consultar_preco", "erro": "sem estoque"}]
-    saida = await repeticao.depois(_ctx("Nao"), _depois_da(RESPOSTA_14), RESPOSTA_16, resultados)
-    assert saida.texto != RESPOSTA_16
+    nota = await _falta(_ctx("Nao"), _depois_da(RESPOSTA_14), RESPOSTA_16, resultados)
+    assert nota is not None
 
 
-async def test_insistencia_da_cor_do_pedir_cor_nao_e_cortada() -> None:
+async def test_insistencia_da_cor_do_pedir_cor_nao_e_repeticao() -> None:
     """Spec 023 (2026-12-10): com cores de precos diferentes, `consultar_preco` devolve `pedir_cor`
-    e a IA insiste na cor (decisao do dono). O gancho nao pode tirar essa pergunta."""
+    e a IA insiste na cor (decisao do dono). A conferencia nao pode pedir para tirar a pergunta."""
     texto = "O valor muda conforme a cor. Temos:\n- Preto\n- Rosa\nQual cor você prefere?"
     resultados = [{"nome": "consultar_preco", "saida": {"status": "pedir_cor"}}]
 
-    saida = await repeticao.depois(_ctx("só me fala o preço"), _estado(COR), texto, resultados)
-
-    assert saida.texto == texto
+    assert await _falta(_ctx("só me fala o preço"), _estado(COR), texto, resultados) is None
 
 
-async def test_pergunta_da_data_sai_de_novo_quando_o_cliente_pede_o_preco() -> None:
-    """Spec 023 (2026-12-10): sem a data o preco nao sai; cortar a pergunta da data deixava o
-    cliente sem preco e sem saber o que falta."""
+async def test_pergunta_da_data_nao_e_repeticao_quando_o_cliente_pede_o_preco() -> None:
+    """Spec 023 (2026-12-10): sem a data o preco nao sai; pedir para tirar a pergunta da data
+    deixava o cliente sem preco e sem saber o que falta."""
     texto = (
         "Preciso saber para quando é a compra para passar o valor. Para quando pensa em comprar?"
     )
     data = AssuntoPergunta.DATA
 
-    saida = await repeticao.depois(_ctx("só me fala o preço"), _estado(data), texto, [])
-
-    assert saida.texto == texto
+    assert await _falta(_ctx("só me fala o preço"), _estado(data), texto) is None
