@@ -442,7 +442,7 @@ _ANTES_DO_ESTOQUE: Final = (
 
 
 def _detalhe_legivel(detalhe: Mapping[str, str]) -> str:
-    itens = [f"{k}: {v}" for k, v in detalhe.items() if k not in {"motivo", "pagamento"}]
+    itens = [f"{k}: {v}" for k, v in detalhe.items() if k not in {"motivo", "pagamento", "opcoes"}]
     return f" ({'; '.join(itens)})" if itens else ""
 
 
@@ -490,4 +490,10 @@ def texto_do_objetivo(o: Objetivo) -> str:
         cabeca = f"OBJETIVO DO TURNO: {_DESCRICAO[o.passo]}{_detalhe_legivel(o.detalhe)}."
     if o.consultar_estoque_antes:
         cabeca += f"\n{_ANTES_DO_ESTOQUE}"
+    if opcoes := o.detalhe.get("opcoes"):
+        # as sugestoes vem da ferramenta (horarios, modelos): a IA oferece todas, sem escolher
+        cabeca += (
+            f"\nAs opções que a loja tem: {opcoes}. "
+            "Ofereça todas estas opções, sem deixar nenhuma de fora."
+        )
     return f'{cabeca}\n{_COMO_PERGUNTAR}"{o.pergunta_modelo}"'

@@ -526,3 +526,21 @@ def test_passo_de_estoque_vindo_de_candidato_nao_manda_consultar() -> None:
     cap = Candidato(Passo.CAPACIDADE, "estoque")
     o = decidir(_situacao(candidatos=(cap,), estoque_consultado=False))
     assert "consultar_estoque" not in texto_do_objetivo(o)
+
+
+# --- opcoes sugeridas pela ferramenta (eval real de 2026-12-17) ------------------------------
+
+
+def test_opcoes_sugeridas_viram_orientacao_de_oferecer_todas() -> None:
+    """Eval real de 2026-12-17 (`cenario_retirada_loja_fechada_t4`): sem a orientacao "ofereca
+    estas opcoes" que o `agendar_retirada` dava antes, a IA omitiu uma das sugestoes da loja."""
+    c = Candidato(
+        Passo.HORARIO_RETIRADA,
+        "agendar_retirada",
+        {"opcoes": "sábado, 21/11; segunda, 23/11; terça, 24/11"},
+    )
+    o = decidir(_situacao(candidatos=(c,)))
+    texto = texto_do_objetivo(o)
+    assert o.passo is Passo.HORARIO_RETIRADA
+    assert "Ofereça todas estas opções" in texto
+    assert "terça, 24/11" in texto
