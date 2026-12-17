@@ -123,7 +123,7 @@ describe("AppShell por papel", () => {
 
   it("gerente: o menu completo de hoje", () => {
     render(<AppShell>x</AppShell>)
-    expect(links().map((l) => l[0])).toEqual(["Hoje", "Conversas", "Desempenho", "Erros apontados", "Ajustes"])
+    expect(links().map((l) => l[0])).toEqual(["Hoje", "Conversas", "Desempenho", "Estoque do ERP", "Erros apontados", "Ajustes"])
   })
 
   it("mostra o nome de quem está logado no menu; sem nome, o e-mail", () => {
