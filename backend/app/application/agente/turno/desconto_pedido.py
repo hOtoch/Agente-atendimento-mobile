@@ -11,11 +11,12 @@ regra e do codigo (CLAUDE.md 1.1), em duas camadas, a partir da fala (`domain/ne
 - pedido de desconto ("consegue melhorar esse valor?", "tem desconto?"), com preco mostrado:
   `liberar_desconto`;
 - cita o concorrente sem valor ("vi mais barato em outra loja"), com ou sem preco mostrado:
-  perguntar quanto estava, sem chamar nada.
+  pedir quanto estava (candidato `VALOR_CONCORRENTE`), sem chamar nada.
 
-1. `antes`: a nota ao LLM com a ferramenta (ou com a pergunta, no concorrente sem valor);
-2. `falta` (verificador, spec 017): se a rodada terminou sem a ferramenta (ou, sem valor, sem a
-   pergunta), a IA reescreve. Mensagem pronta de ferramenta (ficha, fechamento) nunca e tocada.
+1. `antes`: a nota ao LLM com a ferramenta (ou o fato do concorrente sem valor, com o candidato
+   `VALOR_CONCORRENTE`: spec 052, quem pergunta e o objetivo do turno);
+2. `falta` (verificador, spec 017): se a rodada terminou sem a ferramenta (ou, sem valor, sem pedir
+   o valor), a IA reescreve. Mensagem pronta de ferramenta (ficha, fechamento) nunca e tocada.
 
 O texto do degrau, da comparacao e da cor mais barata vem sempre da ferramenta; o gancho so garante
 que ela foi chamada. A ameaca de ir embora tem o gancho dela (`ameaca`).
@@ -40,6 +41,7 @@ from app.domain.negociacao_fala import (
     pede_desconto,
     valor_citado,
 )
+from app.domain.proximo_passo import Candidato, Passo
 
 _FERRAMENTAS_QUE_RESOLVEM = frozenset(
     {"liberar_desconto", "comparar_concorrente", "chamar_vendedor"}
@@ -57,7 +59,7 @@ def _nota_de_desconto() -> str:
     return (
         "O cliente pediu desconto e o preço do aparelho já foi mostrado: chame `liberar_desconto` "
         "(pedido `mais_desconto`) agora e responda com o `texto_pronto` que ela devolver (ou, se "
-        "passar ao vendedor, avise em uma frase). Não repita o preço, não ofereça outra cor que "
+        "passar ao vendedor, avise o cliente). Não repita o preço, não ofereça outra cor que "
         "não seja mais barata e não compare valores de bases diferentes (com e sem a troca)."
     )
 
@@ -66,15 +68,14 @@ def _nota_de_comparar(valor: Decimal) -> str:
     return (
         f"O cliente citou o valor {valor} (concorrente ou contraproposta) e o preço do aparelho "
         f"já foi mostrado: chame `comparar_concorrente` com valor {valor} agora e responda com o "
-        "`texto_pronto` que ela devolver (ou, se passar ao vendedor, avise em uma frase). Não "
+        "`texto_pronto` que ela devolver (ou, se passar ao vendedor, avise o cliente). Não "
         "invente desconto nem confirme o valor do cliente de cabeça."
     )
 
 
 _NOTA_SEM_VALOR = (
-    "O cliente disse que viu mais barato em outro lugar, mas não disse o valor: pergunte quanto "
-    "estava e não chame `comparar_concorrente` (sem o valor não há o que comparar). Não cite "
-    "desconto nem faça pergunta de cadastro nesta resposta."
+    "O cliente citou um concorrente sem dizer o valor: sem o valor não há o que comparar, então "
+    "não chame `comparar_concorrente`. Não cite desconto antes de chamar a ferramenta."
 )
 
 
@@ -135,7 +136,12 @@ async def antes(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoEntra
         nota = _nota_de_desconto()
     else:
         nota = _NOTA_SEM_VALOR
-    return ResultadoEntrada(estado=estado, notas=(nota,))
+    candidatos = (
+        (Candidato(Passo.VALOR_CONCORRENTE, origem="desconto_pedido"),)
+        if fala is _Fala.CONCORRENTE_SEM_VALOR
+        else ()
+    )
+    return ResultadoEntrada(estado=estado, notas=(nota,), candidatos=candidatos)
 
 
 async def falta(
@@ -155,8 +161,8 @@ async def falta(
         if _pergunta_o_valor(texto) and not _chamou(resultados, "comparar_concorrente"):
             return None
         return (
-            "o cliente disse que viu mais barato em outro lugar sem dizer o valor. Pergunte "
-            "quanto estava (uma pergunta só) e não chame `comparar_concorrente` sem o valor"
+            "o cliente disse que viu mais barato em outro lugar sem dizer o valor. A resposta "
+            "precisa pedir quanto estava, e `comparar_concorrente` não se chama sem o valor"
         )
     if _resolvida(resultados):
         return None

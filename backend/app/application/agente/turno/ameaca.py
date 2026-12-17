@@ -5,8 +5,8 @@ o preco do iPhone ja mostrado e a IA respondeu com outra pergunta de cadastro. A
 (CLAUDE.md 1.1), em tres camadas, sempre com `preco_mostrado` (spec 023) e o vendedor ainda nao
 chamado (`domain/negociacao_fala.ameaca_ir_embora` le a fala):
 
-1. `antes`: nota ao LLM para chamar `liberar_desconto` e responder com a contraproposta, sem
-   pergunta de cadastro (o `pergunta_final` tambem nao acrescenta nenhuma nesse turno);
+1. `antes`: nota ao LLM para chamar `liberar_desconto` e responder com a contraproposta, e o
+   candidato `NENHUM` (motivo `AMEACA`, spec 052): o decisor proibe pergunta nesse turno;
 2. `falta` (verificador, spec 017): se a rodada terminou sem `liberar_desconto`,
    `comparar_concorrente` ou `chamar_vendedor`, a IA reescreve chamando a ferramenta;
 3. `processar` (ultimo recurso, antes da `cor_mais_barata`): o proprio codigo roda o mesmo caminho
@@ -30,6 +30,7 @@ from app.application.agente.turno.tipos import ContextoTurno, ResultadoEntrada, 
 from app.application.estoque import EstoqueIndisponivel
 from app.domain.metricas import MOTIVO_NEGOCIACAO
 from app.domain.negociacao_fala import ameaca_ir_embora
+from app.domain.proximo_passo import Candidato, MotivoSemPergunta, Passo
 
 EVENTO = "contraproposta_acrescentada"
 _FERRAMENTAS_QUE_RESOLVEM = frozenset(
@@ -38,9 +39,9 @@ _FERRAMENTAS_QUE_RESOLVEM = frozenset(
 
 _NOTA = (
     "O cliente ameaçou ir embora se não baixar o preço e o preço do aparelho já foi mostrado: "
-    "chame `liberar_desconto` (pedido `mais_desconto`) agora e responda com a contraproposta que "
-    "ela devolver (ou, se passar ao vendedor, avise em uma frase). Nunca faça pergunta de "
-    "cadastro (modelo, capacidade, troca, data, pagamento) nesta resposta."
+    "chame `liberar_desconto` (pedido `mais_desconto`, ou `comparar_concorrente` se ele citou um "
+    "valor) agora e responda com a contraproposta que ela devolver (ou, se passar ao vendedor, "
+    "avise o cliente)."
 )
 
 
@@ -59,7 +60,8 @@ def _resolvida(resultados: Sequence[dict[str, Any]]) -> bool:
 async def antes(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoEntrada:
     if not _ameaca_com_preco(ctx, estado):
         return ResultadoEntrada(estado=estado)
-    return ResultadoEntrada(estado=estado, notas=(_NOTA,))
+    candidato = Candidato(Passo.NENHUM, origem="ameaca", motivo=MotivoSemPergunta.AMEACA)
+    return ResultadoEntrada(estado=estado, notas=(_NOTA,), candidatos=(candidato,))
 
 
 async def falta(
@@ -78,8 +80,7 @@ async def falta(
         return None
     return (
         "o cliente ameaçou ir embora se não baixar o preço. Chame `liberar_desconto` (pedido "
-        "`mais_desconto`) e responda com a contraproposta que ela devolver, sem nenhuma pergunta "
-        "de cadastro"
+        "`mais_desconto`) e responda com a contraproposta que ela devolver"
     )
 
 

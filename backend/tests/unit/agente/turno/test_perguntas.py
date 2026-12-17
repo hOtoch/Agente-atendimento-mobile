@@ -62,7 +62,8 @@ async def test_antes_grava_as_perguntas_e_lista_o_que_responder() -> None:
     nota = r.notas[0]
     assert "No domingo a loja não abre." in nota
     assert "liberar_desconto" in nota and "brinde_ou_beneficio" in nota
-    assert "uma pergunta" in nota  # a IA responde as do cliente mas segue com uma so
+    assert "também perguntou" in nota
+    assert "uma pergunta" not in nota  # a pergunta do turno e do objetivo (spec 052)
 
 
 async def test_antes_instrui_cada_tipo_sem_faq() -> None:
@@ -278,7 +279,8 @@ async def test_antes_valor_da_troca_manda_o_maximo_sem_avarias_uma_vez() -> None
     assert "maximo_sem_avarias" in nota
     assert "uma vez" in nota
     assert "sem o preço com troca" in nota
-    assert "pergunta pendente" in nota
+    assert "pergunta pendente" not in nota
+    assert "pergunte" not in nota.lower()
     assert "ficha completa" not in nota and "calcular_proposta" not in nota
 
 

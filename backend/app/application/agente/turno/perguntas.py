@@ -9,6 +9,10 @@ resposta pronta do FAQ (com os dados da loja) ou a ferramenta a chamar (brinde, 
 
 Nao ha mais gancho de saida (spec 017): o codigo nao cola a linha do FAQ no texto da IA; a nota
 manda responder e o estilo e dela. Campo da loja vazio: a nota manda dizer que o vendedor confirma.
+
+Spec 052: a nota so informa ("o cliente tambem perguntou; a resposta e Y"), sem ordem de pergunta
+nem de tamanho. Juros e debito sem aparelho na ficha devolvem o candidato `MODELO`; quem escolhe o
+passo do turno e o `decidir`.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ from app.domain.intencoes import (
     extrair_perguntas,
     responder_faq,
 )
+from app.domain.proximo_passo import Candidato, Passo
 
 _ROTULO = {
     TipoPergunta.HORARIO_DIA: "horário",
@@ -44,29 +49,27 @@ _INSTRUCAO_FERRAMENTA = {
     TipoPergunta.PRECO: (
         "preço → só com a ficha completa (`calcular_proposta`); senão diga o que falta"
     ),
-    TipoPergunta.TROCA: "troca → registre o aparelho com `registrar_usado` e siga a qualificação",
+    TipoPergunta.TROCA: "troca → registre o aparelho com `registrar_usado`",
     TipoPergunta.VALOR_TROCA: (
         "valor da troca → diga uma vez o `estimativa_troca.maximo_sem_avarias` de "
         "`registrar_usado` (chame com o que já sabe do usado) como o máximo sem avarias "
         '("sem nenhuma avaria ele vale até R$ X; o valor fecha depois das perguntas"), sem o '
-        "preço com troca, e volte à pergunta pendente da avaliação; sem modelo e capacidade do "
-        "usado, pergunte-os; com a avaliação já fechada, repita o `valor` que a ferramenta "
-        "devolver (ele pediu)"
+        "preço com troca; sem modelo e capacidade do usado o valor ainda não sai; com a "
+        "avaliação já fechada, repita o `valor` que a ferramenta devolver (ele pediu)"
     ),
     TipoPergunta.FOTO: (
         "foto → chame `enviar_foto` com o SKU da cor que ele pediu (vale antes de escolher o "
-        "aparelho); com `enviada` falso, diga que não tem foto dessa cor e siga, sem mandar "
+        "aparelho); com `enviada` falso, diga que não tem foto dessa cor, sem mandar "
         "outra"
     ),
     TipoPergunta.JUROS: (
         "juros → chame `consultar_preco` (com as `parcelas` que ele disse) e diga só o que "
         '`cartao` devolver: use a `cartao.frase_sem_juros` ("sem juros em até Nx de R$ X; acima '
-        'disso tem a taxa do cartão", N = `cartao.sem_juros_ate`), nunca "sem juros em até 1x"; '
-        "sem aparelho definido, pergunte qual é"
+        'disso tem a taxa do cartão", N = `cartao.sem_juros_ate`), nunca "sem juros em até 1x"'
     ),
     TipoPergunta.DEBITO: (
         "débito → chame `consultar_preco` com `forma='debito'` e diga só o `debito.valor`; "
-        "sem `debito` na resposta, o vendedor confirma; sem aparelho definido, pergunte qual é"
+        "sem `debito` na resposta, o vendedor confirma"
     ),
     TipoPergunta.PAGAMENTO_MISTO: (
         "pagamento dividido → chame `consultar_preco` com `forma='misto'` e `entrada_pct` "
@@ -74,6 +77,11 @@ _INSTRUCAO_FERRAMENTA = {
         "`misto_recusado`, explique que a loja não divide o pagamento e ofereça Pix ou cartão"
     ),
 }
+_SEM_APARELHO = (
+    "o cliente ainda não definiu o aparelho, então a conta não tem de onde sair (o modelo é o "
+    "próximo passo)"
+)
+_PEDEM_APARELHO = frozenset({TipoPergunta.JUROS, TipoPergunta.DEBITO})
 _OUTRAS_INFORMACOES = (
     'outra pergunta → veja "Outras informações" da loja no bloco de dados; se a resposta não '
     "estiver lá, diga que o vendedor confirma, sem inventar (preço, desconto e prazo dali não "
@@ -145,7 +153,15 @@ def _item_da_nota(p: Pergunta, ctx: ContextoTurno, estado: EstadoAtendimento) ->
         return f"{rotulo} → {resposta if resposta is not None else _SEM_DADO}"
     if p.tipo is TipoPergunta.OUTRA and (ctx.perfil.outras_informacoes or "").strip():
         return _OUTRAS_INFORMACOES
-    return _INSTRUCAO_FERRAMENTA.get(p.tipo)
+    instrucao = _INSTRUCAO_FERRAMENTA.get(p.tipo)
+    if instrucao is not None and _falta_o_aparelho(p, estado):
+        return f"{instrucao}; {_SEM_APARELHO}"
+    return instrucao
+
+
+def _falta_o_aparelho(p: Pergunta, estado: EstadoAtendimento) -> bool:
+    """Juros e debito dependem do aparelho: sem modelo na ficha, o passo e saber qual e."""
+    return p.tipo in _PEDEM_APARELHO and estado.ficha.interesse.modelo is None
 
 
 async def antes(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoEntrada:
@@ -157,7 +173,11 @@ async def antes(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoEntra
     if not itens:
         return ResultadoEntrada(estado=estado)
     nota = (
-        "O cliente também perguntou: responda TAMBÉM, na mesma mensagem, e siga com uma "
-        "pergunta só sua. " + "; ".join(itens) + "."
+        "O cliente também perguntou, e a resposta vai na mesma mensagem: " + "; ".join(itens) + "."
     )
-    return ResultadoEntrada(estado=estado, notas=(nota,))
+    candidatos = (
+        (Candidato(Passo.MODELO, origem="perguntas"),)
+        if any(_falta_o_aparelho(p, estado) for p in achadas)
+        else ()
+    )
+    return ResultadoEntrada(estado=estado, notas=(nota,), candidatos=candidatos)

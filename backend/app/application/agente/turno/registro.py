@@ -27,12 +27,6 @@ from app.domain.registro import (
     vocativo_da_resposta,
 )
 
-NOTA_PERGUNTAR_NOME = (
-    "Pergunte como pode chamar o cliente (uma vez só, curto, ex.: 'Como posso te chamar?'); "
-    "não tem o nome dele."
-)
-
-
 INSTRUCAO_NOME = (
     "Chame o cliente por esse nome, sem repetir em toda mensagem; se ele disser outro nome, "
     "registrar_cliente e use o que ele disse."
@@ -76,8 +70,6 @@ def _notas(
     indice_resposta: int,
     estilo: EstiloTurno | None,
     loja: EstiloLoja | None,
-    *,
-    pergunta_o_nome: bool = False,
 ) -> tuple[str, ...]:
     """`indice_resposta`: quantas respostas da IA ja houve desde que o vocativo foi detectado."""
     notas: list[str] = []
@@ -95,8 +87,6 @@ def _notas(
     if estado.nome_cliente:
         notas.append(f"Nome do cliente: {estado.nome_cliente}.")
         notas.append(INSTRUCAO_NOME)
-    elif pergunta_o_nome:
-        notas.append(NOTA_PERGUNTAR_NOME)
     if estilo is None:
         return tuple(notas)
     perfil = instrucao_perfil(_como_perfil(estado.perfil_cliente))
@@ -126,10 +116,7 @@ async def processar(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoE
         do_perfil = primeiro_nome_do_perfil(ctx.nome_perfil)
         if do_perfil is not None:
             novo = replace(novo, nome_cliente=do_perfil)
-    # sem nome valido, a IA pergunta uma vez: a flag vai para o estado junto com a nota
-    pergunta_o_nome = novo.nome_cliente is None and not novo.nome_perguntado
-    if pergunta_o_nome:
-        novo = replace(novo, nome_perguntado=True)
+    # perguntar o nome e o passo `NOME` do decisor (spec 052); o turno marca `nome_perguntado`
     if textos:
         vocativo_novo = next((v for t in reversed(textos) if (v := vocativo(t))), None)
         trocou = vocativo_novo is not None and vocativo_novo != estado.vocativo_cliente
@@ -147,7 +134,7 @@ async def processar(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoE
     estilo = _estilo(novo, loja)
     # esta resposta usa o contador atual; o estado salvo ja leva a proxima. Se a loja nao espelha o
     # jeito do cliente, o vocativo nem e usado: o contador fica parado
-    notas = _notas(novo, novo.respostas_com_vocativo, estilo, loja, pergunta_o_nome=pergunta_o_nome)
+    notas = _notas(novo, novo.respostas_com_vocativo, estilo, loja)
     if estilo is not None:
         novo = replace(
             novo,

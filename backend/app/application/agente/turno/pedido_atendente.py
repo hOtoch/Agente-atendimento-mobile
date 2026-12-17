@@ -15,10 +15,7 @@ from app.application.agente.turno.tipos import ContextoTurno, ResultadoEntrada
 from app.domain.metricas import MOTIVO_PEDIDO_DO_CLIENTE
 from app.domain.pedido_atendente import pede_atendente
 
-_NOTA_JA_AVISADO = (
-    "O cliente pediu uma pessoa de novo. O vendedor já foi avisado: diga isso em uma frase, "
-    "não transfira e siga ajudando com o que ele perguntar."
-)
+_NOTA_JA_AVISADO = "O cliente pediu uma pessoa de novo. O vendedor já foi avisado; não transfira."
 
 
 async def processar(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoEntrada:
