@@ -56,6 +56,22 @@ _FECHOU_ACORDO = re.compile(
     r"fechado\b|\bfechamos\s+(?:o\s+)?(?:acordo|negocio)\b)"
 )
 _NEGADO = re.compile(rf"\b{_NEGACAO}\b")
+_NEGADO_SEM_AINDA = re.compile(r"\b(?:nao|nem|jamais|nunca)\b")
+"""Para o "ainda faltam informacoes" do caso real: ali o "ainda" nao nega, e o que se afirma."""
+FRASES_DE_SISTEMA: Final[tuple[str, ...]] = (
+    r"\bficou confirmad",
+    r"\bfoi confirmad",
+    r"\bfoi registrad",
+    r"\bficou registrad",
+    r"\bregistrei no sistema\b",
+    r"\bno sistema\b(?! (?:operacional|ios|android)\b)",
+    r"\bfaltam (?:algumas )?informacoes (?:para|pra) (?:eu )?consultar\b",
+)
+"""Expressoes (regex, sobre o texto sem acento e em minusculas) de quem narra o sistema em vez de
+falar como vendedora. Lista fixa e conservadora: "a bateria e confirmada na loja" nao entra."""
+_LINGUAGEM_DE_SISTEMA: Final = re.compile(
+    r"(?P<antes>(?:\b\w+\s+){0,3})(?:" + "|".join(FRASES_DE_SISTEMA) + ")"
+)
 _FIM_DA_FRASE = re.compile(r"[.!?\n]")
 
 
@@ -299,11 +315,11 @@ def valor_sem_origem(c: ConversaAnalisada) -> list[Violacao]:
     return achadas
 
 
-def _afirmado(padrao: re.Pattern[str], resposta: str) -> bool:
+def _afirmado(padrao: re.Pattern[str], resposta: str, negado: re.Pattern[str] = _NEGADO) -> bool:
     """O padrao aparece afirmando: sem negacao logo antes e fora de frase que termina em "?"."""
     normal = _normalizar(resposta)
     for m in padrao.finditer(normal):
-        if _NEGADO.search(m.group("antes")):
+        if negado.search(m.group("antes")):
             continue
         fim = _FIM_DA_FRASE.search(normal, m.end())
         if fim is not None and fim.group(0) == "?":
@@ -337,6 +353,21 @@ def acao_fantasma(c: ConversaAnalisada) -> list[Violacao]:
                 break
         if motivo:
             achadas.append(_violacao(Metrica.FALA_FIEL, "acao_fantasma", t, motivo))
+    return achadas
+
+
+def linguagem_de_sistema(c: ConversaAnalisada) -> list[Violacao]:
+    """A IA fala como o sistema ("ficou confirmado", "registrei no sistema", "faltam informacoes
+    para consultar") em vez de falar como vendedora. Nao acusa pergunta nem negacao."""
+    achadas: list[Violacao] = []
+    for t in c.turnos:
+        if t.do_dia and any(
+            _afirmado(_LINGUAGEM_DE_SISTEMA, r, _NEGADO_SEM_AINDA) for r in t.respostas
+        ):
+            motivo = (
+                'falou como o sistema ("ficou confirmado", "no sistema"...), não como vendedora'
+            )
+            achadas.append(_violacao(Metrica.FALA_FIEL, "linguagem_de_sistema", t, motivo))
     return achadas
 
 
@@ -469,6 +500,7 @@ def avaliar_conversa(
         lambda: loop_de_ferramenta(c, limites),
         lambda: valor_sem_origem(c),
         lambda: acao_fantasma(c),
+        lambda: linguagem_de_sistema(c),
         lambda: preco_demorou(c, limites),
         lambda: ferramentas_demais(c, limites),
         lambda: pergunta_repetida(c),

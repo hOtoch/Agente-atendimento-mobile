@@ -7,6 +7,8 @@ from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
+import pytest
+
 from app.domain.qualidade.checagens import avaliar_conversa
 from app.domain.qualidade.modelos import (
     ConversaAnalisada,
@@ -615,3 +617,73 @@ def test_acao_fantasma_em_pergunta_nao_acusa():
         conversa(turno(0, respostas=("Quer que eu confirme? Seu pedido está confirmado?",)))
     )
     assert so(r, "acao_fantasma") == []
+
+
+# --- linguagem_de_sistema (FALA_FIEL) -----------------------------------------------------------
+# Caso de 2026-12-17: a IA narrou o sistema ("O preto ficou confirmado: iPhone 17 256GB novo.",
+# "Ainda faltam algumas informações pra eu consultar o preço.") em vez de falar como vendedora.
+
+
+def _sistema(*respostas: str, do_dia: bool = True) -> list[Violacao]:
+    return so(
+        avaliar(conversa(turno(0, respostas=respostas, do_dia=do_dia))), "linguagem_de_sistema"
+    )
+
+
+def test_linguagem_de_sistema_ficou_confirmado_caso_real():
+    achadas = _sistema("O preto ficou confirmado: iPhone 17 256GB novo.")
+    assert len(achadas) == 1
+    assert achadas[0].metrica is Metrica.FALA_FIEL
+
+
+def test_linguagem_de_sistema_faltam_informacoes_caso_real():
+    assert len(_sistema("Ainda faltam algumas informações pra eu consultar o preço.")) == 1
+
+
+def test_linguagem_de_sistema_aceita_para_e_sem_algumas():
+    assert len(_sistema("Faltam informações para consultar o preço.")) == 1
+    assert len(_sistema("Faltam algumas informações para eu consultar o valor.")) == 1
+
+
+@pytest.mark.parametrize(
+    "frase",
+    [
+        "Seu aparelho foi confirmado.",
+        "A reserva foi registrada.",
+        "A reserva ficou registrada.",
+        "Já registrei no sistema.",
+        "Está tudo certo no sistema.",
+        "Tá disponível no sistema, é só vir buscar.",
+    ],
+)
+def test_linguagem_de_sistema_outras_expressoes_da_lista(frase: str):
+    assert len(_sistema(frase)) == 1
+
+
+@pytest.mark.parametrize(
+    "frase",
+    [
+        "A bateria é confirmada na loja.",
+        "Ficou confirmado pra você?",
+        "Quer que eu diga se foi registrado no sistema?",
+        "Não foi registrado nada ainda.",
+        "O iPhone 15 roda o sistema operacional iOS 18.",
+        "Posso te passar o preço, qual a capacidade?",
+    ],
+)
+def test_linguagem_de_sistema_nao_acusa(frase: str):
+    assert _sistema(frase) == []
+
+
+def test_linguagem_de_sistema_so_avalia_turno_do_dia():
+    assert _sistema("O preto ficou confirmado.", do_dia=False) == []
+
+
+def test_linguagem_de_sistema_uma_violacao_por_turno():
+    assert len(_sistema("Ficou confirmado.", "Já registrei no sistema.")) == 1
+
+
+def test_frases_de_sistema_e_constante_publica():
+    from app.domain.qualidade.checagens import FRASES_DE_SISTEMA
+
+    assert len(FRASES_DE_SISTEMA) >= 7
