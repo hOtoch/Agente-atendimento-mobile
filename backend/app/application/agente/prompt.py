@@ -23,6 +23,7 @@ from app.domain.cores import cor_ao_cliente
 from app.domain.estilo import FRASE_EMOJI, FRASE_TOM
 from app.domain.ficha import Ficha, Pendencia, TipoPagamento, pendencias
 from app.domain.formas_pagamento import FormasAceitas
+from app.domain.horario_loja import texto_do_horario
 from app.domain.intencoes import garantias_da_loja
 from app.domain.perfil_atendimento import Diferencial, PerfilAtendimento, Ritmo
 from app.domain.relogio_turno import LojaAberta, LojaFechada, SituacaoLoja
@@ -223,7 +224,7 @@ def _bloco_loja(
     *,
     com_tom: bool = True,
 ) -> str:
-    horarios = "; ".join(f"{dia}: {faixa}" for dia, faixa in perfil.horarios.items())
+    horarios = texto_do_horario(perfil.horarios, perfil.horario_observacao)
     linhas = [
         "# Dados da loja",
         "",

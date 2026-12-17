@@ -72,6 +72,9 @@ EXTRA_M37_PALAVRAS = 160
 # bateria vem por cor no `texto_pronto`.
 EXTRA_050_BATERIA_CARACTERES = 150
 EXTRA_050_BATERIA_PALAVRAS = 30
+# Spec 053 (EQ-406): a linha "Horarios:" do bloco da loja sai em frase legivel (dias fechados e
+# observacao incluidos) em vez de `seg: 09:00-18:00`.
+EXTRA_053_HORARIO_CARACTERES = 100
 
 
 def ficha_com_so_a_bateria_faltando() -> Ficha:
@@ -107,6 +110,7 @@ def test_texto_de_sistema_cabe_em_120_por_cento_do_anterior_ao_m13() -> None:
         + EXTRA_M38_NEGOCIACAO_CARACTERES
         + EXTRA_M37_CARACTERES
         + EXTRA_050_BATERIA_CARACTERES
+        + EXTRA_053_HORARIO_CARACTERES
     )
     assert len(prefixo) + len(bloco) <= teto, (
         f"sistema com {len(prefixo) + len(bloco)} caracteres; teto {teto:.0f}"

@@ -66,6 +66,17 @@ async def test_antes_grava_as_perguntas_e_lista_o_que_responder() -> None:
     assert "uma pergunta" not in nota  # a pergunta do turno e do objetivo (spec 052)
 
 
+async def test_antes_passa_a_observacao_do_horario_ao_faq() -> None:
+    """EQ-406: a grade vira frase legivel e a observacao do horario chega na nota do turno."""
+    perfil = _perfil(
+        horarios={"seg": "09:00-18:00", "sab": "09:00-13:00"},
+        horario_observacao="Feriados: fechado",
+    )
+    r = await perguntas.antes(_ctx("que horas vocês abrem?", perfil=perfil), EstadoAtendimento())
+    assert "Segunda, das 9h às 18h" in r.notas[0]
+    assert "Feriados: fechado" in r.notas[0]
+
+
 async def test_antes_instrui_cada_tipo_sem_faq() -> None:
     r = await perguntas.antes(
         _ctx("tem desconto? quanto custa? aceita meu iphone 12 na troca?"), EstadoAtendimento()

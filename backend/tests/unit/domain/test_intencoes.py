@@ -120,7 +120,7 @@ def test_domingo_fechado() -> None:
 
 
 def test_sabado_aberto() -> None:
-    assert _faq(T.HORARIO_DIA, _perfil(), "sabado") == "No sábado nosso horário é 09:00-14:00."
+    assert _faq(T.HORARIO_DIA, _perfil(), "sabado") == "No sábado nosso horário é das 9h às 14h."
 
 
 @pytest.mark.parametrize(
@@ -148,7 +148,7 @@ def test_hoje_resolve_pelo_dia_da_semana() -> None:
     resposta = _faq(T.HORARIO_DIA, _perfil(), "hoje", hoje=domingo)
     assert resposta == "Hoje (domingo) a loja não abre."
     assert _faq(T.HORARIO_DIA, _perfil(), "amanha", hoje=domingo) == (
-        "Amanhã (segunda) nosso horário é 09:00-18:00."
+        "Amanhã (segunda) nosso horário é das 9h às 18h."
     )
     assert _faq(T.HORARIO_DIA, _perfil(), "hoje") is None
 
@@ -156,6 +156,55 @@ def test_hoje_resolve_pelo_dia_da_semana() -> None:
 def test_horario_geral_lista_os_dias() -> None:
     resposta = _faq(T.HORARIO_DIA, _perfil(horarios={"seg": "9h-18h", "sab": "9h-13h"}))
     assert resposta == "Nosso horário: seg: 9h-18h, sab: 9h-13h."
+
+
+GRADE_COM_OBSERVACAO = {
+    "seg": "09:00-18:00",
+    "ter": "09:00-18:00",
+    "qua": "09:00-18:00",
+    "qui": "09:00-18:00",
+    "sex": "09:00-18:00",
+    "sab": "09:00-13:00",
+}
+
+
+def test_horario_geral_da_grade_e_legivel_e_cita_a_observacao() -> None:
+    """EQ-406: o cliente le "Segunda a sexta, das 9h às 18h", nunca "seg: 09:00-18:00"."""
+    perfil = _perfil(horarios=GRADE_COM_OBSERVACAO, horario_observacao="Feriados: fechado")
+    assert _faq(T.HORARIO_DIA, perfil) == (
+        "Nosso horário: Segunda a sexta, das 9h às 18h; sábado, das 9h às 13h; domingo fechado. "
+        "Feriados: fechado."
+    )
+
+
+def test_horario_geral_da_grade_sem_observacao() -> None:
+    resposta = _faq(T.HORARIO_DIA, _perfil(horarios=GRADE_COM_OBSERVACAO))
+    assert resposta == (
+        "Nosso horário: Segunda a sexta, das 9h às 18h; sábado, das 9h às 13h; domingo fechado."
+    )
+
+
+def test_horario_do_sabado_na_grade_diz_9h_as_13h() -> None:
+    perfil = _perfil(horarios=GRADE_COM_OBSERVACAO, horario_observacao="Feriados: fechado")
+    assert _faq(T.HORARIO_DIA, perfil, "sabado") == "No sábado nosso horário é das 9h às 13h."
+    assert _faq(T.HORARIO_DIA, perfil, "domingo") == "No domingo a loja não abre."
+
+
+def test_horario_em_texto_antigo_continua_como_antes() -> None:
+    """Texto livre ainda nao convertido: a resposta nao muda (so a observacao, se houver)."""
+    perfil = _perfil(horarios={"Segunda a sexta": "9h às 18h", "Sábado": "9h às 13h"})
+    assert _faq(T.HORARIO_DIA, perfil) == (
+        "Nosso horário: Segunda a sexta: 9h às 18h, Sábado: 9h às 13h."
+    )
+    assert _faq(T.HORARIO_DIA, perfil, "sabado") == "No sábado nosso horário é 9h às 13h."
+
+
+def test_resposta_da_llm_com_as_horas_da_grade_cobre_a_pergunta() -> None:
+    perfil = _perfil(horarios=GRADE_COM_OBSERVACAO)
+    geral = Pergunta(T.HORARIO_DIA)
+    assert resposta_cobre(geral, perfil, "Abrimos de segunda a sexta das 9h às 18h.")
+    sab = Pergunta(T.HORARIO_DIA, "sabado")
+    assert resposta_cobre(sab, perfil, "No sábado abrimos das 9h às 13h.")
 
 
 def test_endereco_e_garantia() -> None:
