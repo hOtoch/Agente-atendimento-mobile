@@ -113,3 +113,4 @@ O downgrade remove o gatilho, a coluna e a tabela.
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
+| 2026-12-16 | Implementação da T1 (EQ-338). Desvios aceitos:<br>- migration `0032_vistos`, porque a `0031` é da 046;<br>- o `POST .../visto` fica num `router_visto` com a guarda `loja_autorizada_equipe_admin_altera`: o admin recebe 204 sem gravar;<br>- assumir e responder pelo painel marcam a conversa como vista pelo próprio login;<br>- o marco das não vistas é o maior entre o visto do login e `vendedor_atribuido_em`;<br>- o gatilho só grava quando `vendedor_id` passa a um vendedor não nulo;<br>- o caso de uso se chama `CasosPainel.pendencias` e devolve `ResumoPendencias(total, leads)`;<br>- só o `GET /leads` calcula a `pendencia` do card; os outros cards a trazem vazia. |
