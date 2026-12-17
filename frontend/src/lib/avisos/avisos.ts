@@ -163,3 +163,12 @@ export function notificar(titulo: string, corpo: string): boolean {
     return false
   }
 }
+
+/** Evento do navegador: a Lista gravou um visto e o número do menu e da aba precisa ser recontado (spec 047). */
+export const EVENTO_VISTO_GRAVADO = "equaitor:visto-gravado"
+
+/** Avisa o `PendenciasProvider` de que um visto foi gravado no servidor (o visto não passa pelo SSE). */
+export function avisarVistoGravado(): void {
+  if (typeof window === "undefined") return
+  window.dispatchEvent(new Event(EVENTO_VISTO_GRAVADO))
+}

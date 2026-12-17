@@ -17,6 +17,7 @@ import { api, assinarEventosLoja, type EventoPainel } from "@/lib/api"
 import {
   criarBipe,
   decidirAviso,
+  EVENTO_VISTO_GRAVADO,
   gravarSilenciado,
   lerSilenciado,
   notificar,
@@ -168,7 +169,17 @@ export function PendenciasProvider({
       }
     }
 
+    // O visto da Lista não passa pelo SSE: recontar na hora, sem esperar a rajada.
+    function aoVisto() {
+      if (temporizador) {
+        clearTimeout(temporizador)
+        temporizador = null
+      }
+      void recarregar()
+    }
+
     void recarregar()
+    window.addEventListener(EVENTO_VISTO_GRAVADO, aoVisto)
     const fechar = assinar(lojaId, aoEvento, {
       onErro: () => {
         offline = true
@@ -178,6 +189,7 @@ export function PendenciasProvider({
     return () => {
       sequencia++
       if (temporizador) clearTimeout(temporizador)
+      window.removeEventListener(EVENTO_VISTO_GRAVADO, aoVisto)
       pararDeObservar()
       fechar()
     }
