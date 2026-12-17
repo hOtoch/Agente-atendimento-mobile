@@ -1,6 +1,6 @@
 # API do painel (kanban, handoff, tempo real e métricas)
 
-> Código: `backend/app/application/painel/`, `backend/app/application/metricas.py`, `backend/app/adapters/inbound/http/{painel,sse,metricas,schemas_painel,schemas_metricas,openapi,erros}.py`, `backend/app/adapters/outbound/barramento/`, `backend/scripts/{popular_metricas_demo,exportar_openapi}.py`. Persistência usada: `backend/app/adapters/outbound/db/painel.py` e `backend/app/adapters/outbound/db/metricas.py` (documentados em [nucleo-backend.md](nucleo-backend.md) e [../database.md](../database.md)).
+> Código: `backend/app/application/painel/`, `backend/app/application/metricas.py`, `backend/app/adapters/inbound/http/{painel,sse,metricas,schemas_painel,schemas_metricas,openapi,erros}.py`, `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/db/vistos.py` (spec 047), `backend/scripts/{popular_metricas_demo,exportar_openapi}.py`. Persistência usada: `backend/app/adapters/outbound/db/painel.py` e `backend/app/adapters/outbound/db/metricas.py` (documentados em [nucleo-backend.md](nucleo-backend.md) e [../database.md](../database.md)).
 
 ## Visão geral (para quem não é técnico)
 
@@ -9,6 +9,7 @@ O painel é a "mesa" do vendedor da loja. Ele mostra:
 - **Kanban**: cinco colunas (Novo contato, Interesse identificado, Interesse qualificado, Com o vendedor, Venda fechada) com um cartão por cliente/lead.
 - **Inbox**: a conversa de cada cliente (mensagens do cliente, da IA e do vendedor), a ficha de qualificação, a proposta, o resumo que a IA escreveu quando passou o cliente a um vendedor.
 - **Papéis (spec 046)**: o login da loja é **gerente** (vê todas as conversas) ou **vendedor** (só as dele, as da IA sem vendedor e as aguardando sem vendedor). Quem assume vem do login, não de um campo "Atendendo como".
+- **Quem precisa de quem (spec 047)**: cada cartão da Lista diz se a conversa está **esperando por quem está logado** (Nova, mensagens que ele ainda não viu, aguardando vendedor) e a hora da última mensagem. O servidor guarda **por login** a última vez que cada pessoa abriu cada conversa (o "visto"), e uma rota devolve só o número e a lista das que pedem atenção, para o menu e a aba do navegador.
 - **Ações do vendedor**: mover o cartão de coluna, **assumir** a conversa (a IA fica em silêncio), **devolver** para a IA, **mandar mensagem** como vendedor e **resetar** a conversa (apagar o cliente de teste).
 - **Tempo real**: quando chega mensagem, a IA responde, o cliente muda de etapa ou o dono da conversa muda, a tela atualiza sozinha, sem recarregar.
 - **Desempenho da IA**: uma tela com números do período (conversas, handoffs, acordos, custo em dólar, tempo de resposta...) comparados ao período anterior.
@@ -27,6 +28,7 @@ Conceitos importantes:
 
 ## Responsabilidades
 
+- **Calcular a pendência humana por login** (spec 047): `CasosPainel` monta a `Pendencia` de cada card (função pura `pendencia_de` do domínio), grava o visto (`marcar_visto`; assumir e responder contam como ter visto) e resume as conversas que pedem atenção (`pendencias`).
 - Expor leitura (kanban, detalhe do lead) e as ações do vendedor (mover etapa, assumir, devolver, enviar mensagem, resetar).
 - **Recortar por papel** (spec 046): `CasosPainel` recebe o `Solicitante` e aplica `pode_ver_lead` (404 para conversa alheia), assume em nome do login e filtra o SSE do vendedor.
 - Aplicar a regra de movimento do kanban **delegando ao domínio** (`mover_manual_com_evento`, `backend/app/domain/kanban.py:97-127`).
@@ -48,10 +50,12 @@ Conceitos importantes:
 | `backend/app/application/painel/eventos.py` | Os 4 eventos SSE (dataclasses) e `para_dict()` (contrato do payload); união `EventoPainel` |
 | `backend/app/application/painel/publicador.py` | Porta `PublicadorPainel`, `PublicadorPainelNulo`, `publicar_sem_falhar` |
 | `backend/app/application/painel/pausar_ia.py` | `PausarIAProvisorio`: pausa a IA quando o vendedor fala pelo celular da loja (`fromMe`) |
-| `backend/app/application/painel/memoria.py` | `RepositorioPainel` e publicador em memória para testes |
+| `backend/app/application/painel/memoria.py` | `RepositorioPainel` e publicador em memória para testes; `VistosEmMemoria` (porta `VistosLead` em memória, spec 047) |
 | `backend/app/application/metricas.py` | `MetricasAgente` (caso de uso), porta `LeitorMetricas`, tipos brutos e de resultado (`TotaisPeriodo`, `Kpis`, `Indicador`, `MetricasResultado`...) |
 | `backend/app/domain/metricas.py`, `backend/app/domain/precos.py` | Regras puras: `Periodo` (fuso), `razao`, `variacao_pct`, `taxa_cache`, `classificar_motivo_handoff`; tabela de preços por modelo e `custo_usd` ([dominio.md](dominio.md)) |
-| `backend/app/adapters/inbound/http/painel.py` | Router `/lojas/{loja_id}` com as 7 rotas do painel + SSE |
+| `backend/app/adapters/inbound/http/painel.py` | Router `/lojas/{loja_id}` com as rotas do painel + SSE e, desde a spec 047, `GET /leads/pendencias` e o `router_visto` (só `POST /leads/{lead_id}/visto`, guarda `loja_autorizada_equipe_admin_altera`) |
+| `backend/app/adapters/outbound/db/vistos.py` | `VistosLeadSql` (spec 047): `marcar_visto` (upsert com `GREATEST`) e `dados_de_pendencia` (uma consulta por tipo de dado, por loja) |
+| `backend/app/domain/pendencia.py` | `Pendencia`, `pendencia_de`, `precisa_de_voce` ([dominio.md](dominio.md#40-pendência-humana-da-conversa-pendenciapy-spec-047)) |
 | `backend/app/adapters/inbound/http/sse.py` | `eventos_sse`: converte mensagens do barramento em blocos SSE com heartbeat; `SSE_HEADERS` |
 | `backend/app/adapters/inbound/http/metricas.py` | `GET /lojas/{loja_id}/metricas` |
 | `backend/app/adapters/inbound/http/schemas_painel.py` | Schemas do painel e dos 4 eventos SSE (união discriminada `EventoPainelSchema`) |
@@ -73,7 +77,9 @@ Registros de aplicação (`portas.py`):
 
 | Registro | Campos principais |
 |---|---|
-| `LeadRegistro` | `id`, `loja_id`, `conversa_id`, `nome`, `telefone`, `canal`, `etapa`, `etapa_desde`, `dono`, `vendedor_id`, `vendedor_nome`, `criado_em`, `estado` (`EstadoAtendimento` com ficha, proposta, desconto, handoff) |
+| `LeadRegistro` | `id`, `loja_id`, `conversa_id`, `nome`, `telefone`, `canal`, `etapa`, `etapa_desde`, `dono`, `vendedor_id`, `vendedor_nome`, `criado_em`, `estado` (`EstadoAtendimento` com ficha, proposta, desconto, handoff) e, desde a spec 047, `vendedor_atribuido_em` e `ultima_mensagem_em` (ambos nulos por padrão) |
+| `DadosPendencia` | O que a pendência de um login precisa além do lead (spec 047): `vendedor_do_login` (lido do banco), `vistos_do_login`, `vistos_dos_donos` e `vendedores_com_login` (só o gerente), `mensagens_cliente` (instantes depois do visto/atribuição, só nas conversas do vendedor do login) |
+| `CardLead` / `ResumoPendencias` | O card ganha `ultima_mensagem_em` e `pendencia`; `ResumoPendencias(total, leads)` é o retorno de `CasosPainel.pendencias` |
 | `MensagemRegistro` | `id`, `conversa_id`, `direcao` (`entrada`/`saida`), `autor` (`cliente`/`ia`/`vendedor`), `tipo` (`texto`/`audio`/`imagem`), `texto`, `midia_url`, `transcricao`, `criada_em` |
 | `EventoRegistro` | `id`, `tipo`, `payload`, `criado_em` |
 
@@ -99,7 +105,9 @@ As rotas do painel estão num router com `dependencies=[Depends(loja_autorizada_
 
 | Método | Rota | Handler | Caso de uso | O que faz | Resposta / erros |
 |---|---|---|---|---|---|
-| GET | `/lojas/{loja_id}/leads` | `listar_leads` (`painel.py`) | `CasosPainel.kanban` | Leads agrupados nas 5 etapas, sempre as 5 em ordem; em cada coluna, quem está há mais tempo vem primeiro. Vendedor: só os que vê | 200 `KanbanSchema`; 404 loja |
+| GET | `/lojas/{loja_id}/leads` | `listar_leads` (`painel.py`) | `CasosPainel.kanban` | Leads agrupados nas 5 etapas, sempre as 5 em ordem; em cada coluna, quem está há mais tempo vem primeiro. Vendedor: só os que vê. Cada card leva `ultima_mensagem_em` e a `pendencia` de quem pediu (spec 047) | 200 `KanbanSchema`; 404 loja |
+| GET | `/lojas/{loja_id}/leads/pendencias` | `pendencias` (`painel.py`) | `CasosPainel.pendencias` | As conversas que "precisam de você" para o login (Nova, não vistas, aguardando sem vendedor), da última mensagem mais recente para a mais antiga; o admin geral recebe a lista vazia. Declarada **antes** de `/leads/{lead_id}` para o `pendencias` não virar um `lead_id` | 200 `PendenciasSchema` (`total`, `leads`); 404 loja |
+| POST | `/lojas/{loja_id}/leads/{lead_id}/visto` | `marcar_visto` (`router_visto`) | `CasosPainel.marcar_visto` | Marca que o login abriu a conversa (upsert, nunca volta no tempo). O admin geral recebe 204 **sem gravar** | 204; 404 lead (vendedor numa conversa que não vê) |
 | GET | `/lojas/{loja_id}/leads/{lead_id}` | `detalhe_lead` | `detalhe` | Cartão, ficha, pendências, mensagens, eventos, proposta, flags de handoff e resumo do handoff | 200 `DetalheLeadSchema`; 404 lead |
 | POST | `/lojas/{loja_id}/leads/{lead_id}/etapa` | `mover_etapa` | `mover_etapa` | Movimento **manual** (ator vendedor). Grava etapa + evento e publica `EtapaMudou` | 200 `CardLeadSchema`; 404 lead; 409 movimento recusado |
 | POST | `/lojas/{loja_id}/leads/{lead_id}/assumir` | `assumir` | `assumir` (-> `CasosHandoff.assumir`) | Quem está logado assume (corpo `{vendedor_id?}` opcional e ignorado em sessão de loja); IA fica em silêncio. Idempotente para o mesmo vendedor; aceita a conversa "aguardando vendedor". Publica `DonoMudou` | 200 `CardLeadSchema`; 404 lead (inclusive o que o vendedor não vê)/vendedor (outra loja conta); 409 já com outro vendedor; 422 sem vendedor para assumir |
@@ -116,6 +124,42 @@ Notas das rotas:
 - O `dono` do cartão é a string de exibição (`dono_exibicao`): `ia`, `vendedor:<uuid>` ou `vendedor`.
 - `enviar_mensagem` aceita `texto` com 1 a 4000 caracteres (após `strip`) e **entrega primeiro, registra depois**: se o canal falhar (`ErroGateway` -> 502), a mensagem não é registrada.
 - `mover_etapa` aceita qualquer etapa de destino, inclusive `venda_fechada` e `com_o_vendedor`. As recusas (409) são só: mesma etapa ("O lead ja esta nesta etapa.") e sair de `venda_fechada` ("Venda fechada e uma etapa final.").
+
+### Pendência humana e visto (spec 047)
+
+**Visão leiga:** a Lista de conversas ordena pela **última mensagem** e destaca o que espera uma pessoa. Cada login tem o seu "visto" por conversa, como a marca de "lida" do WhatsApp: abrir no celular vale no computador, e o gerente abrir a conversa da Ana **não** a tira do "Nova" dela. O número ao lado de "Conversas" no menu e no título da aba vem de `GET /leads/pendencias`.
+
+**Como é calculado (técnico):**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant UI as Painel
+    participant R as painel.py
+    participant C as CasosPainel
+    participant V as VistosLeadSql
+    participant D as pendencia_de (domínio)
+    UI->>R: GET /leads ou GET /leads/pendencias
+    R->>C: kanban / pendencias (solicitante)
+    C->>C: _visiveis (pode_ver_lead)
+    C->>V: dados_de_pendencia(loja, usuario, gerente) (4 consultas por loja)
+    V-->>C: DadosPendencia
+    loop cada lead visível
+        C->>D: pendencia_de(papel, vendedor_do_login, dono, atribuido_em, vistos, mensagens)
+        D-->>C: Pendencia
+    end
+    C-->>R: cards com pendencia / ResumoPendencias
+    UI->>R: POST /leads/ID/visto (ao abrir a conversa)
+    R->>C: marcar_visto (404 se não vê; admin não grava)
+    C->>V: marcar_visto (upsert GREATEST)
+```
+
+- **Sem consulta por card.** `VistosLeadSql.dados_de_pendencia` lê o vendedor do login (do banco: a sessão do gerente pode estar velha, e `CasosPainel` usa `solicitante.vendedor_id` só como reserva), os vistos do login, para o gerente os vistos dos logins dos vendedores donos e os vendedores com login ativo, e as mensagens do cliente depois do marco (`COALESCE(visto, vendedor_atribuido_em)`), **só das conversas do vendedor do login**. A última mensagem vem de uma subconsulta correlacionada em `RepositorioPainelSql._consulta_leads` (`max(mensagens.criado_em)`, qualquer autor).
+- **`vendedor_atribuido_em`** é gravado por um **gatilho do banco** (`leads_atribuicao`, migration 0032) sempre que `vendedor_id` passa a um vendedor diferente; pega distribuição, assumir, avisar sem transferir e o celular da loja sem mexer em cada caminho. Nulo = atribuição antiga, que conta como vista.
+- **Quem grava o visto:** a rota `POST .../visto` (o painel chama ao abrir a conversa e quando chega mensagem do cliente com ela aberta) e, sem ser pela rota, `assumir` e `enviar_mensagem` (`_visto_de_quem_atua`: quem assume ou responde está com a conversa aberta; o admin nunca grava).
+- **Só o `GET /leads` calcula a `pendencia` do card.** Os cards devolvidos por assumir, devolver e mover etapa a trazem **vazia** (`card_de(lead)` sem pendência); o painel preserva a pendência da lista (`mesclarCard` em `features/inbox/regras.ts`).
+- **Guarda do `visto`.** `loja_autorizada_equipe_admin_altera` (`infra/dependencias.py`) deixa passar gerente, vendedor e o admin geral que também escreve (`Escrita.ADMIN_ALTERA`, `Area.EQUIPE`). O router principal recusa toda escrita do admin; por isso o `visto` mora num `router_visto` à parte (incluído em `main.py` logo depois do `painel_router`). No teste de varredura, a rota está em `ESCRITAS_DO_ADMIN_DE_EQUIPE` **e** em `ROTAS_DE_EQUIPE`.
+- Sem evento SSE novo: o painel recarrega a pendência em `DonoMudou` e `MensagemNova` do cliente (ver [frontend.md](frontend.md)).
 
 ### Eventos SSE (nome → payload → quem emite → quem consome)
 
@@ -365,6 +409,7 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 | `backend/tests/unit/application/test_metricas.py` | KPIs, variação, período, custo sem preço, séries completas |
 | `backend/tests/unit/test_openapi.py` | Rotas no OpenAPI, união de eventos SSE, `openapi.json` do frontend em dia |
 | `backend/tests/unit/application/painel/test_casos_painel.py`, `backend/tests/unit/test_filtro_sse.py` | Recorte por papel, 404, assumir pelo login, vendedor do gerente com 0% e o filtro do SSE (cache, `DonoMudou`, evento desconhecido) |
+| `backend/tests/unit/application/painel/test_pendencias.py`, `backend/tests/integration/test_painel_vistos.py`, `test_migration_0032.py` | Pendência por papel e por login com a porta em memória; `visto` e `pendencias` com Postgres (visto por login, admin não grava, 404 do vendedor, última mensagem, cada caminho que atribui e o gatilho, upgrade/downgrade da 0032) |
 | `backend/tests/integration/test_painel_papeis.py`, `test_apontamentos_vendedor.py` | Rotas do painel e dos apontamentos com Postgres, como vendedor e como gerente |
 | `backend/tests/unit/test_rotas_protegidas.py` | 401/403 em toda rota `/lojas/{loja_id}` e a lista `ROTAS_DE_EQUIPE` ([auth.md](auth.md)) |
 | `backend/tests/integration/test_painel_api.py`, `test_painel_sql.py` | Rotas e repositório do painel com Postgres |
@@ -394,6 +439,11 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 - **O gerente "sem vendedor" só ganha vínculo no primeiro assumir** (e a sessão dele continua com `vendedor_id` nulo até o próximo login): por isso `_vendedor_de` lê o vínculo do banco, e o painel recarrega a identidade (`recarregarIdentidade`) depois do primeiro assumir. Um vendedor com 0% fica fora do rodízio de distribuição, mas aparece em Minha loja > Vendedores e nas listas de dono.
 - **O filtro do SSE usa cache de 30 s por lead.** Uma conversa que passa a ser do vendedor por outro caminho que não emita `DonoMudou` (ex.: edição direta no banco) pode demorar até 30 s para o stream dele a mostrar; o `DonoMudou` normal invalida na hora.
 - **A docstring do `eventos` continua listando só 3 eventos** e não cita o filtro por papel.
+- **A `pendencia` do card só vem preenchida no `GET /leads` (spec 047).** `assumir`, `devolver`, `mover_etapa` e o card do detalhe usam `card_de(lead)` sem pendência: ela vem **vazia** (e o `assumir`/`devolver` passam pelo `CasosHandoff`, cujo `LeadRegistro` pode não trazer `ultima_mensagem_em`); quem consome precisa preservar o que já tinha na lista, como faz `mesclarCard`.
+- **O visto grava com `commit` próprio (spec 047).** `VistosLeadSql.marcar_visto` faz `commit` na sessão; `assumir` e `enviar_mensagem` chamam depois da operação principal, então uma falha ao gravar o visto não desfaz o assumir/responder (a pendência fica "não vista" até o próximo `POST .../visto`).
+- **`dados_de_pendencia` assume um login por vendedor (spec 047).** O visto do dono, para o "Nova (Ana)" do gerente, junta `leads_vistos` com `usuarios.vendedor_id = leads.vendedor_id`; vale porque `uq_usuarios_vendedor_id` garante um login por vendedor. Dois logins para o mesmo vendedor quebrariam essa junção.
+- **Marco das mensagens não vistas (spec 047).** O servidor conta as mensagens do cliente depois de `COALESCE(visto, vendedor_atribuido_em)`, mas o domínio usa o **maior** dos dois (`pendencia_de`): a consulta traz instantes a mais (as anteriores à atribuição, quando há visto antigo) e o domínio descarta o excesso. Mudar um lado sem o outro desalinha o contador.
+- **O gerente sem vendedor ligado não tem "minhas" (spec 047).** `vendedor_do_login` nulo: ele não recebe `nova` nem `nao_vistas`, só `aguardando_sem_vendedor` (vale para todos) e `nova_do_vendedor`. O vínculo nasce no primeiro "assumir" dele.
 
 ## Specs relacionadas
 
@@ -404,3 +454,4 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 - [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md) — os motivos `midia_nao_suportada` e `turno_falhou` entram em `falha_tecnica` em `domain/metricas.py` ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).
 - [033-erros-apontados](../specs/033-erros-apontados/prd.md) — handlers 422, 409 (com `codigo`) e 404 dos apontamentos e das regras da equipe em `erros.py` ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).
 - [046-logins-papeis](../specs/046-logins-papeis/prd.md) — `CasosPainel` com `Solicitante` (recorte, 404, assumir pelo login, vendedor do gerente), `filtro_eventos.py`, rotas do painel e dos apontamentos em `loja_autorizada_equipe`, `AssumirIn.vendedor_id` opcional (EQ-333, EQ-335) ([tech-spec](../specs/046-logins-papeis/tech-spec.md)).
+- [047-conversas-atendente](../specs/047-conversas-atendente/prd.md) — `GET /leads/pendencias`, `POST /leads/{id}/visto` (`router_visto`, `loja_autorizada_equipe_admin_altera`), `CardLead.ultima_mensagem_em` e `pendencia`, porta `VistosLead`/`VistosLeadSql`, `leads_vistos` e `vendedor_atribuido_em` (migration 0032) ([tech-spec](../specs/047-conversas-atendente/tech-spec.md)).

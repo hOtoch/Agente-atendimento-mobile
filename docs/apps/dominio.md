@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (62 arquivos sem o `__init__.py`, mais o pacote `qualidade/`; entre eles `credencial_erp.py` e `taxas_erp.py`, documentados em [estoque-erp.md](estoque-erp.md), e `cadastro_erp.py`, `cadastro_erp_traducao.py` e `cadastro_erp_validacao.py`, documentados em [cadastro-erp.md](cadastro-erp.md)) · Testes: `backend/tests/unit/domain/` (65 arquivos sem o `__init__.py`, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (64 arquivos sem o `__init__.py`, mais o pacote `qualidade/`; entre eles `pendencia.py`, da spec 047; entre eles `credencial_erp.py` e `taxas_erp.py`, documentados em [estoque-erp.md](estoque-erp.md), e `cadastro_erp.py`, `cadastro_erp_traducao.py` e `cadastro_erp_validacao.py`, documentados em [cadastro-erp.md](cadastro-erp.md)) · Testes: `backend/tests/unit/domain/` (67 arquivos sem o `__init__.py`, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -32,6 +32,7 @@ Pense no domínio como a **calculadora e o livro de regras da loja**. A IA pergu
 | "O cliente mandou vídeo, localização, contato, figurinha ou reação: o que faço?" | `midia.py` (`acao_para_midia`, `marcador`) |
 | "A loja apontou um erro da IA: pode editar? a equipe pode decidir? cabe mais uma regra?" | `apontamentos.py` (`decidir`, `pode_editar`, `conferir_limite_regras`) |
 | "A IA atende neste horário? Desde quando o horário está fechado? (spec 034)" | `horario_ia.py` (`ia_no_horario`, `inicio_do_fechamento`) |
+| "Esta conversa está esperando por mim? É nova para o vendedor? Quantas mensagens ele ainda não viu? (spec 047)" | `pendencia.py` (`pendencia_de`, `precisa_de_voce`) |
 
 Fluxo resumido de uma venda, do ponto de vista do domínio:
 
@@ -113,6 +114,7 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/qualidade/{modelos,checagens,agregacao}.py` | Qualidade da IA nas conversas reais (M25): tipos (`Metrica`, `ConversaAnalisada`, `TurnoAnalisado`, `Violacao`, `Limites`), as checagens das 4 métricas e a agregação em % por metrica; ver a seção 24 e [qualidade-ia.md](qualidade-ia.md) |
 | `backend/app/domain/acesso.py` | Quem passa numa rota de loja (M26): `Escrita` (`SO_LOJA`, `ADMIN_ALTERA`), `decidir_acesso_loja` e, desde a spec 046, `Papel` e `Area`; ver a seção 25 |
 | `backend/app/domain/equipe.py` | Regras da equipe da loja (spec 046): `pode_ver_lead` e `pode_remover_gerente`; ver a seção 25 |
+| `backend/app/domain/pendencia.py` | O que espera um humano numa conversa, para quem está logado (spec 047): `Pendencia`, `pendencia_de`, `precisa_de_voce`; ver a seção 40 |
 | `backend/app/domain/__init__.py` | Vazio |
 
 ## Entidades e dados (resumo + link para ../database.md quando houver tabela)
@@ -928,6 +930,18 @@ Cada loja escreve o cadastro do ERP do seu jeito; o domínio decide, **com as re
 
 `domain/estoque.py` importa `catalogo` e `cores` **dentro** de `baterias_por_cor` (eles importam `estoque`; no topo fecharia o ciclo). Quem monta os textos e grava o estado é a camada de aplicação: ver [agente.md](agente.md#voz-da-loja-nas-perguntas-prontas-seminovo-só-quando-escolhido-e-bateria-por-cor-spec-050).
 
+### 40. Pendência humana da conversa (`pendencia.py`, spec 047)
+
+**Visão leiga:** quem atende deixa a aba Conversas aberta o dia todo e precisa ver, sem procurar, **o que está esperando por ele**. O domínio responde, para cada conversa e **para quem está olhando**, três perguntas: ela é **nova** para mim (me atribuíram e eu ainda não abri)? Quantas mensagens do cliente chegaram **depois** da última vez que a abri? A IA chamou um vendedor e **ninguém assumiu**? É como a caixa de entrada do e-mail: o número e o selo são de cada pessoa, não da conversa. Se o gerente abre a conversa da Ana, ela continua "Nova" para a Ana.
+
+| Item | O que faz |
+|---|---|
+| `Pendencia` (`frozen dataclass`) | `nova` (bool), `nao_vistas` (int), `aguardando_sem_vendedor` (bool) e `nova_do_vendedor` (bool, só para o gerente). `Pendencia.vazia()` é tudo falso/zero |
+| `pendencia_de(*, papel, vendedor_do_login, dono, vendedor_do_lead, atribuido_em, visto_do_login, visto_do_dono, dono_tem_login, mensagens_cliente, admin=False) -> Pendencia` | `admin`: sempre vazia. `aguardando_sem_vendedor` = `dono == "vendedor"` e nenhum vendedor atribuído (vale para todos). `minha` = o vendedor do login é o do lead; só nas minhas: `nova` = há `atribuido_em` e o login não abriu depois dele (`visto` nulo ou anterior); `nao_vistas` = mensagens do cliente **depois do maior** entre `atribuido_em` e o visto do login (sem nenhum dos dois, nada conta). `nova_do_vendedor` = gerente, conversa de outro vendedor **com login ativo**, e esse login ainda não abriu depois da atribuição |
+| `precisa_de_voce(p) -> bool` | `nova` ou `nao_vistas > 0` ou `aguardando_sem_vendedor`. A `nova_do_vendedor` **não** entra (é informação do gerente, não tarefa dele): fica de fora do bloco "Precisa de você" e do número do menu |
+
+Regras de borda: `atribuido_em` nulo (atribuição anterior à migration 0032, sem backfill) conta como **vista**, para ninguém começar o dia com dezenas de "Nova" do passado; o visto do login nunca é de outro login; o admin geral nunca tem pendência. O papel entra como `Papel` de [`acesso.py`](#25-acesso-às-rotas-de-loja-acessopy-m26). Quem alimenta a função (consultas por loja) e os endpoints estão em [painel-api.md](painel-api.md#pendência-humana-e-visto-spec-047); o desenho do visto no banco, em [database.md](../database.md).
+
 ## Fluxos principais (com diagramas)
 
 ### Como as funções de domínio se encadeiam até a proposta
@@ -1101,6 +1115,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_chave_pix.py`, `test_conexao_erp.py` | normalizações e validações, vencimento da sincronização |
 | `test_cadastro_erp_{tipos,traducao,validacao}.py` | Cadastro do ERP por loja (spec 042): tipos e regras padrão, cada regra da tradução, `chave_modelo`, `aplicar_decisao`, regressão do caso real da Laviola (2026-12-15), validação da sugestão, teto e alertas |
 | `test_taxas_erp.py` | `montar_taxas_erp` (spec 038): classificação pelo nome, bandeira, maior taxa entre duplicadas, preenchimento das 5 bandeiras, parcelas inválidas e avisos |
+| `test_pendencia.py` | `pendencia_de` (spec 047): tabela da Nova (sem visto, visto antes e depois da atribuição, atribuição antiga), contagem das mensagens do cliente depois do marco, "Sem vendedor", `nova_do_vendedor` só para o gerente com login, visto de outro login não conta, admin vazio, `precisa_de_voce` |
 | `test_acesso.py`, `test_equipe.py` | `decidir_acesso_loja` (com a tabela papel × área × método), `pode_ver_lead` e `pode_remover_gerente`; `decidir_acesso_loja`: dono da própria loja e de outra, admin lendo, admin escrevendo em `ADMIN_ALTERA` e `SO_LOJA`, sessão sem loja que não é admin, `HEAD` e métodos em minúsculas |
 | `test_anonimizar.py`, `qualidade/test_checagens.py`, `qualidade/test_agregacao.py` | Anonimização (CPF validado, nomes sem acento, `R$` preservado) e as checagens da qualidade da IA (positivos, negativos, recusa de negócio, saída indisponível, limites), agregação e mediana |
 
@@ -1171,6 +1186,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - **`texto_da_pergunta` e as constantes antigas coexistem (spec 050).** `domain/perguntas.py` guarda a pergunta da condição de hoje em `_CONDICAO_DE_HOJE`, igual a `pergunta_pendente.PERGUNTA_CONDICAO`, que o código de produção não usa mais (só testes e a regressão de 2026-12-16): mudar a frase exige mudar os dois lugares. O `_leve` também existe duas vezes (`domain/perguntas.py` sobre o `Registro`; `ferramentas/preco.py` sobre o estado, ainda usado por `usado.py`).
 - **`escolheu_condicao` é heurística de fala (spec 050).** Lê só palavras ("seminov*", "usad*", "novo", "lacrad*"), verbos de escolha e palavras de pergunta; "seminovo tem?" no sentido de "quero seminovo, tem?" cai em `False` de propósito. A tabela de falas de `test_repeticao.py` fixa os casos conhecidos.
 - **Os emojis das perguntas são fixos (spec 050).** Um por pergunta (`_EMOJI`), sem variação; trocar exige mexer no código.
+- **`DONO_VENDEDOR` repete o literal do dono (spec 047).** `domain/pendencia.py` define `DONO_VENDEDOR = "vendedor"`, a mesma string que `leads.dono` guarda (o domínio não importa a camada de aplicação); renomear o dono exige mexer nos dois lugares.
 
 ## Specs relacionadas
 
@@ -1204,3 +1220,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [042-cadastro-erp-por-loja](../specs/042-cadastro-erp-por-loja/prd.md): `domain/cadastro_erp*.py` (tradução pelas regras da loja, `aplicar_decisao`, validação da sugestão e alertas) e `ACESSORIOS`/`CORES_RE` públicos em `parser_sku` ([tech-spec](../specs/042-cadastro-erp-por-loja/tech-spec.md)).
 - [046-logins-papeis](../specs/046-logins-papeis/prd.md): `domain/equipe.py` (`pode_ver_lead`, `pode_remover_gerente`) e `Papel`/`Area` em `domain/acesso.py` (seção 25) ([tech-spec](../specs/046-logins-papeis/tech-spec.md)).
 - [050-voz-e-bateria](../specs/050-voz-e-bateria/prd.md): `domain/perguntas.py` (`texto_da_pergunta`), `escolheu_condicao`, `baterias_por_cor` e `decidir_preco(perguntar_uso=)` com `FaltaDado("uso")` (seção 39) ([tech-spec](../specs/050-voz-e-bateria/tech-spec.md)).
+- [047-conversas-atendente](../specs/047-conversas-atendente/prd.md): `domain/pendencia.py` (`Pendencia`, `pendencia_de`, `precisa_de_voce`; seção 40) ([tech-spec](../specs/047-conversas-atendente/tech-spec.md)).

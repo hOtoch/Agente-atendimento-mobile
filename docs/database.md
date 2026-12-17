@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0031), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0032), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-33 tabelas de negócio descritas aqui (a migration 0031 não criou tabela: só 3 colunas em `usuarios`, os papéis gerente/vendedor; a migration 0030 não criou tabela: reformou `perfis_atendimento` e acrescentou `mensagens.perfil_versao_id`; a migration 0029 criou `cadastro_erp_regras` e `cadastro_erp_pendentes`; a 0028 não criou tabela: só a coluna `lojas.ia_pausada`; a migration 0027 também não: só 4 colunas em `conexao_erp`; as 4 `eval_*` vieram na migration 0026, `horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+34 tabelas de negócio descritas aqui (a migration 0032 criou `leads_vistos` e acrescentou `leads.vendedor_atribuido_em` com um gatilho; a migration 0031 não criou tabela: só 3 colunas em `usuarios`, os papéis gerente/vendedor; a migration 0030 não criou tabela: reformou `perfis_atendimento` e acrescentou `mensagens.perfil_versao_id`; a migration 0029 criou `cadastro_erp_regras` e `cadastro_erp_pendentes`; a 0028 não criou tabela: só a coluna `lojas.ia_pausada`; a migration 0027 também não: só 4 colunas em `conexao_erp`; as 4 `eval_*` vieram na migration 0026, `horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -71,6 +71,8 @@ erDiagram
     usuarios |o--o{ apontamentos : "apontou / decidiu (SET NULL)"
     apontamentos |o--o{ regras_equipe : "originou (SET NULL)"
     vendedores |o--o{ leads : "atende (SET NULL)"
+    leads ||--o{ leads_vistos : "visto por login (CASCADE)"
+    usuarios ||--o{ leads_vistos : "abriu (CASCADE)"
     leads ||--o| conversas : "tem uma (indice unico)"
     conversas ||--o{ mensagens : "contem"
     leads ||--o{ fichas : "versoes da ficha"
@@ -123,8 +125,14 @@ erDiagram
         string etapa
         string dono
         uuid vendedor_id FK
+        timestamptz vendedor_atribuido_em "gatilho; nulo = antes da 0032"
         bigint erp_cliente_id
         bigint erp_orcamento_id
+    }
+    leads_vistos {
+        uuid lead_id PK,FK
+        uuid usuario_id PK,FK
+        timestamptz visto_em
     }
     conversas {
         uuid id PK
@@ -388,7 +396,7 @@ Agrupamento lógico:
 | Grupo | Tabelas |
 |---|---|
 | Raiz (tenant) | `lojas` (inclui a situação do agente: liberado ou não) |
-| Atendimento (dados "vivos") | `leads`, `conversas`, `mensagens`, `fichas`, `eventos` |
+| Atendimento (dados "vivos") | `leads`, `conversas`, `mensagens`, `fichas`, `eventos`, `leads_vistos` (quando cada login abriu cada conversa; **sem `loja_id`**) |
 | Equipe | `vendedores`, `usuarios` |
 | Onboarding guiado | `onboarding_lojas` (respostas de "Sobre o seu negócio" e abas deixadas para a reunião) |
 | Perfil de atendimento | `perfis_atendimento` (versões do perfil de voz da loja; o liga/desliga fica em `lojas`) |
@@ -463,6 +471,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `etapa` | varchar(32) | não | `'novo_contato'` | Etapa do kanban, **texto livre no banco** (veja seção 8). Valores do domínio: `novo_contato`, `interesse_identificado`, `interesse_qualificado`, `com_o_vendedor`, `venda_fechada` (`app/domain/kanban.py:13`). |
 | `dono` | varchar(16) | não | `'ia'` | Quem atende: `ia` ou `vendedor`. |
 | `vendedor_id` | uuid | sim | | FK para `vendedores`; só preenchido quando um vendedor foi atribuído/assumiu. |
+| `vendedor_atribuido_em` | timestamptz | sim | | Quando o vendedor do lead **mudou para um vendedor** (migration 0032, spec 047). Gravada pelo gatilho `leads_atribuicao`, nunca pelo código. Nulo = atribuição anterior à 0032 (sem backfill), que a pendência trata como vista. Voltar ao `NULL` (devolver para a IA) **não** apaga a hora. |
 | `erp_cliente_id` | bigint | sim | | Id do cliente no ERP após a exportação do handoff (0007). |
 | `erp_orcamento_id` | bigint | sim | | Id do orçamento no ERP (0007). |
 | `criado_em` | timestamptz | não | `now()` | Criação. |
@@ -470,13 +479,14 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 
 - **Constraints:** `UNIQUE contato (loja_id, canal, telefone)`; `ck_leads_dono_valido` (`dono IN ('ia','vendedor')`).
 - **Índices:** `pk_leads`; `ix_leads_loja_id_etapa (loja_id, etapa)` (kanban por etapa).
+- **Gatilho (0032):** `leads_atribuicao`, `BEFORE UPDATE OF vendedor_id ON leads FOR EACH ROW`, chama `leads_grava_atribuicao()` (plpgsql): se `NEW.vendedor_id IS NOT NULL` e `IS DISTINCT FROM OLD.vendedor_id`, faz `NEW.vendedor_atribuido_em = now()`. Pega todos os caminhos que atribuem (distribuição, assumir, avisar sem transferir, celular da loja) sem mexer em cada um.
 - **FKs:** `loja_id` -> `lojas.id` **CASCADE**; `vendedor_id` -> `vendedores.id` **SET NULL** (apagar vendedor não apaga o lead).
 - **Quem escreve:**
   - `RepositorioConversasSql.obter_ou_criar` (`db/conversas.py`): `INSERT ... ON CONFLICT DO NOTHING` em `(loja_id, canal, telefone)` para tolerar duas primeiras mensagens simultâneas; `definir_nome_se_vazio`.
   - `RepositorioProcessamentoSql.atualizar_etapa` (worker/IA).
   - `RepositorioPainelSql.mover_etapa`, `definir_dono`, `apagar_lead` (painel).
   - `AtribuicoesLeadSql.atribuir` (distribuição), `VinculosErpLeadSql.gravar` (ids do ERP).
-- **Quem lê:** `RepositorioProcessamentoSql.obter_conversa`, `RepositorioPainelSql._consulta_leads` (kanban/inbox), `RepositorioFollowupSql.listar_candidatos`, `AtribuicoesLeadSql`, `VinculosErpLeadSql.obter`, `LeitorMetricasSql` (novos leads e funil por `etapa`).
+- **Quem lê:** `RepositorioProcessamentoSql.obter_conversa`, `RepositorioPainelSql._consulta_leads` (kanban/inbox; desde a 0032 traz também `vendedor_atribuido_em` e a mensagem mais recente do lead, `max(mensagens.criado_em)`), `VistosLeadSql` (pendência), `RepositorioFollowupSql.listar_candidatos`, `AtribuicoesLeadSql`, `VinculosErpLeadSql.obter`, `LeitorMetricasSql` (novos leads e funil por `etapa`).
 - **Pegadinha `atualizado_em`:** o `onupdate=func.now()` é do SQLAlchemy ORM; os repositórios usam `update(Lead)...values(...)` (Core) e **não** o ORM, e não há trigger no banco. Na prática `atualizado_em` só vale o instante da criação. Não confie nele como "última atividade" (use a última `mensagens.criado_em`).
 
 ### 3.4 `conversas`
@@ -1119,6 +1129,23 @@ As colunas `tentativas_teste` (padrão 0) e `conta_no_limite` (padrão `true`) d
 - **Lê:** a sincronização (regras), a conferência ao vivo (regras, em sessão curta), os casos de uso e o job de sugestão (`pendentes_para_sugerir`: status nulo, `erro` ou `teto`, mais antigos primeiro).
 - A migration 0029 também adiciona `ultimo_bom_importados` e `ultimo_bom_em` a `conexao_erp` (seção 3.16). Tabelas novas e colunas nulas: o código antigo as ignora (rollback do CD seguro). O `downgrade` apaga as duas tabelas **com os dados** e as duas colunas.
 
+### 3.27 `leads_vistos`
+
+**Para que serve:** guarda, **por login**, a última vez que a pessoa abriu cada conversa (spec 047). É o "lida" do painel: dele saem o selo "Nova" e o contador de mensagens não vistas da Lista de conversas e o número ao lado de "Conversas" no menu. É por login (e não por loja) porque abrir no celular tem de valer no computador, e porque o gerente abrir a conversa da Ana não pode tirar o "Nova" dela.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `lead_id` | uuid | não | | PK (parte 1) e FK para `leads`. |
+| `usuario_id` | uuid | não | | PK (parte 2) e FK para `usuarios`. |
+| `visto_em` | timestamptz | não | | Último instante em que o login abriu a conversa (o servidor grava com o relógio do caso de uso). |
+
+- **Chaves/índices:** `pk_leads_vistos (lead_id, usuario_id)`; `ix_leads_vistos_usuario_id (usuario_id)` (a pendência de um login lê todos os vistos dele).
+- **FKs:** `lead_id` -> `leads.id` **CASCADE** (o reset da conversa apaga os vistos); `usuario_id` -> `usuarios.id` **CASCADE** (apagar o login apaga os vistos dele).
+- **Escreve:** `VistosLeadSql.marcar_visto` (`db/vistos.py`): `INSERT ... ON CONFLICT (lead_id, usuario_id) DO UPDATE SET visto_em = GREATEST(visto_em, novo)`, com `commit` próprio; **nunca volta no tempo**. Chamado pela rota `POST /leads/{lead}/visto` e por `assumir` e `enviar_mensagem` do painel. O admin geral nunca grava.
+- **Lê:** `VistosLeadSql.dados_de_pendencia` (vistos do login; para o gerente, o visto do login do vendedor dono, juntando por `usuarios.vendedor_id = leads.vendedor_id`).
+- **Sem `loja_id` (exceção à regra da seção 4):** a loja é a do lead (`leads.loja_id`); toda consulta junta com `leads` e filtra por ele. Apagar a loja continua levando os vistos, pelas cascatas do lead e do usuário.
+- A migration 0032 também acrescenta `leads.vendedor_atribuido_em` e o gatilho `leads_atribuicao` (seção 3.3). Só aditiva: o código antigo ignora a tabela e a coluna (rollback do CD seguro) e o gatilho segue gravando a hora. O `downgrade` remove o gatilho, a função, a coluna e a tabela **com os dados**.
+
 ---
 
 ## 4. Multi-loja: como o isolamento por `loja_id` funciona no schema
@@ -1135,7 +1162,7 @@ graph TD
 
 Regras do schema:
 
-1. **Todas as tabelas de negócio têm `loja_id` NOT NULL**, com FK `ON DELETE CASCADE` para `lojas.id`. Apagar uma loja remove tudo dela.
+1. **Todas as tabelas de negócio têm `loja_id` NOT NULL**, com FK `ON DELETE CASCADE` para `lojas.id`. Apagar uma loja remove tudo dela. Exceção: `leads_vistos` (spec 047) herda a loja pelo lead e pelo usuário; apagar a loja a leva pelas cascatas deles.
 2. **Tabelas "uma linha por loja"** (`perfil_loja`, `regras_preco`, `pagamento_loja`, `config_followup`, `conexao_erp`, `credencial_erp`, `cadastro_erp_regras`, `troca_loja`, `onboarding_lojas`) usam o próprio `loja_id` como PK: o banco impede duas configurações da mesma loja.
 3. **Unicidades são sempre escopadas por loja** quando fazem sentido: `leads (loja_id, canal, telefone)`, `taxas (loja_id, chave, bandeira)`, `tabela_troca (loja_id, marca, modelo, capacidade_gb)`, `estoque_local (loja_id, sku)`, `mapeamento_sku (loja_id, sku_externo)`, `perfis_atendimento (loja_id, numero)`. Exceções deliberadas: `usuarios.email` (global, porque o login é só por e-mail) e `mensagens (canal, id_externo)` (global, veja seção 8).
 4. **O isolamento não é feito por Row Level Security**: não há RLS nem schema por loja. Quem garante é a **aplicação**: cada repositório recebe `loja_id` e o coloca no `WHERE` (por exemplo `Lead.id == lead_id AND Lead.loja_id == loja_id`), e as rotas `/lojas/{loja_id}` exigem `Depends(loja_autorizada)` (a sessão do usuário só vale para a própria loja; um teste de varredura quebra se uma rota ficar aberta). Os testes `tests/integration/test_isolamento_lojas.py` cobrem o vazamento entre lojas.
@@ -1181,6 +1208,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0029 | `0029_cadastro_erp.py` | Cadastro do ERP por loja (spec 042), só aditiva: cria `cadastro_erp_regras` (PK/FK `loja_id` CASCADE, `regras` jsonb, `vistos`/`vistos_em`, contador diário `sugestoes_dia`/`sugestoes_qtd`) e `cadastro_erp_pendentes` (PK `id`, FK `loja_id` CASCADE, `UNIQUE loja_produto`, índice `loja_id`, CHECK de `status_sugestao`); `conexao_erp` ganha `ultimo_bom_importados` (integer) e `ultimo_bom_em` (timestamptz), ambas nulas, **preenchidas a partir do relatório** de quem está com `ultimo_status = 'ok'`. Loja sem linha em `cadastro_erp_regras` usa as regras padrão (nada a migrar). O `downgrade` remove as colunas e as duas tabelas |
 | 0030 | `0030_perfil_sem_teste.py` | Perfil vale na hora, sem teste (spec 045). `perfis_atendimento` ganha `enviado_por` (FK `usuarios` **SET NULL**), `aceite_em` e `aceite_texto` (nulas) ; **só aditiva**: `tentativas_teste`, `conta_no_limite` e `teste` ficam sem uso e a CHECK de `situacao` continua com as 5 situações, para o rollback do CD. **Promove as pendentes** (uma instrução só, por loja): a versão de maior `numero` entre as `em_teste`, as `em_revisao` e as `recusado` pelo teste automático (`aprovado_em IS NULL` e `teste->'quebrados'` não vazio), se for mais nova que a `aprovado` mais recente, vira `aprovado` (`aprovado_em = decidido_em = now()`, `motivo_recusa = NULL`) e a aprovada anterior vira `substituido`; as `em_teste` e `em_revisao` que sobrarem viram `substituido`; recusas da equipe **não** são promovidas. `mensagens` ganha `perfil_versao_id` (uuid nulo, FK `perfis_atendimento` **SET NULL**, sem índice). O `downgrade` remove as colunas novas; a promoção **não** é desfeita. O código anterior roda sobre o banco migrado (rollback do CD sem `downgrade`) |
 | 0031 | `0031_papeis.py` | Logins da loja com papel (spec 046), **só aditiva**: `usuarios` ganha `papel` (text nulo, CHECK `ck_usuarios_papel_valido`: nulo ou `gerente`/`vendedor`), `vendedor_id` (uuid nulo, FK `vendedores.id` **SET NULL**, índice único parcial `uq_usuarios_vendedor_id`) e `nome` (text nulo). **Backfill:** `UPDATE usuarios SET papel = 'gerente' WHERE NOT admin` (o dono de hoje continua podendo tudo). O código anterior ignora as colunas e ainda cria login sem papel (que vale gerente na leitura), então o rollback do CD é seguro. As sessões abertas no Redis, sem `papel`, valem gerente até expirar. O `downgrade` remove o CHECK, o índice, a FK e as 3 colunas. Renumerada de 0030 para 0031 porque a spec 045 entrou antes na `main` |
+| 0032 | `0032_vistos.py` | Visto por login e hora da atribuição (spec 047), **só aditiva**: cria `leads_vistos` (PK `(lead_id, usuario_id)`, FKs **CASCADE** para `leads` e `usuarios`, índice `ix_leads_vistos_usuario_id`), `leads` ganha `vendedor_atribuido_em` (timestamptz nulo, **sem backfill**: o antigo conta como visto) e nasce o gatilho `leads_atribuicao` (função plpgsql `leads_grava_atribuicao`) que grava a hora quando `vendedor_id` passa a um vendedor diferente. O código anterior ignora a tabela e a coluna, então o rollback do CD é seguro. O `downgrade` remove o gatilho, a função, a coluna e a tabela |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -1339,3 +1367,6 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **`papel` nulo num login de loja vale gerente (spec 046).** A CHECK `ck_usuarios_papel_valido` aceita nulo (o código anterior à 0031, no rollback do CD, cria login sem papel); toda leitura trata nulo de loja como gerente (`_papel_de`, `gerentes_ativos`). Quem filtrar `WHERE papel = 'gerente'` à mão perde esses logins.
 - **O índice `uq_usuarios_vendedor_id` conta o login inativo (spec 046).** Um vendedor com login tirado ainda ocupa o vínculo; `dar_acesso` o solta (`liberar_vendedor`) antes de ligar outro login ao mesmo vendedor. Um vendedor desativado em Minha loja mantém o `vendedor_id` do login (que é desativado junto, se de papel `vendedor`).
 - **O gerente cria um `vendedores` com `peso_percentual = 0` no primeiro "assumir" (spec 046).** Essa linha aparece na lista de vendedores da loja e some do rodízio (0% não entra); se o dono a remover de Minha loja > Vendedores, ela só é desativada e o login de gerente continua ligado a ela.
+- **`leads_vistos` não tem `loja_id` (spec 047).** Diferente do resto, a loja vem do lead; consulta nova sobre a tabela precisa juntar com `leads` e filtrar `leads.loja_id`, senão lê vistos de outras lojas.
+- **`vendedor_atribuido_em` é do gatilho e fica no banco mesmo se o vendedor sair (spec 047).** O gatilho só grava quando `vendedor_id` passa a um valor **não nulo** e diferente; devolver para a IA (`vendedor_id` nulo) não limpa a hora, e atribuir o mesmo vendedor de novo não a renova. Quem testa a regra precisa de Postgres (o gatilho não existe na porta em memória).
+- **O visto de quem assume vem do relógio da aplicação, a atribuição do `now()` do banco (spec 047).** `assumir` grava a atribuição (gatilho) e o visto (`_agora()` do caso de uso) logo depois; uma diferença de relógio entre API e Postgres pode deixar a conversa recém-assumida como "Nova" por instantes.
