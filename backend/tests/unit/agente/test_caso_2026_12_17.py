@@ -252,3 +252,52 @@ async def test_primeiro_turno_diz_o_mais_proximo_e_so_pergunta_o_nome() -> None:
     assert "a única pergunta é o nome" in objetivo
     assert '"Como posso te chamar?"' in objetivo
     assert "Quer conferir" not in objetivo
+
+
+# --- o passo adiado ja resolvido pela ficha nao vira o objetivo (revisao do PR #490) ------------
+
+
+async def test_cor_adiada_ja_escolhida_nao_volta_como_objetivo() -> None:
+    """Revisao do PR #490, 2026-12-17: turno 1 "quero o iphone 17 pro 256" (a etapa das cores deu o
+    candidato COR, que perdeu para o nome e ficou em `passo_adiado`); turno 2 "Ana, o azul": o
+    item unico saiu confirmado (`sku_confirmado`, cor Azul) e, mesmo assim, o objetivo que voltou
+    ao LLM era "saber qual cor o cliente prefere". Pela ficha o que falta e a data."""
+    c = await _cenario(
+        [
+            RespostaRoteirizada(
+                chamadas=[
+                    chamada(
+                        "t1",
+                        "consultar_estoque",
+                        {"modelo": "iPhone 17 Pro", "capacidade": "256GB", "cor": None},
+                    )
+                ]
+            ),
+            texto("Boa noite! O 17 Pro 256 GB tem nas cores Branco e Azul. Como posso te chamar?"),
+            RespostaRoteirizada(
+                chamadas=[
+                    chamada(
+                        "t2",
+                        "consultar_estoque",
+                        {"modelo": "iPhone 17 Pro", "capacidade": "256GB", "cor": "Azul"},
+                    )
+                ]
+            ),
+            texto("Perfeito, Ana! O azul ficou separado. Para quando pensa em comprar?"),
+        ]
+    )
+    await c.turno("boa noite, quero o iphone 17 pro 256")
+    e1 = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert e1.passo_adiado is not None
+    assert e1.passo_adiado["passo"] == "cor"  # a cor ficou guardada atras do nome
+
+    await c.turno("Ana, o azul")
+
+    (resultado,) = resultados_json(c.llm.chamadas[3].mensagens[-1])
+    assert resultado["confirmado"] is True
+    objetivo = resultado["objetivo"]
+    assert "qual cor" not in objetivo, objetivo
+    assert "saber para quando o cliente pensa em comprar" in objetivo, objetivo
+    e2 = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert e2.ficha.interesse.sku_estoque_confirmado == "IP17P-256-AZUL"
+    assert e2.passo_adiado is None  # nada resolvido fica guardado

@@ -14,10 +14,12 @@ import pytest
 
 from app.domain import proximo_passo as modulo
 from app.domain.estilo import EstiloTurno, FonteEstilo, PoliticaEmoji
+from app.domain.estoque import Condicao
 from app.domain.ficha import Ficha, Pendencia, TipoPagamento
 from app.domain.perfil_atendimento import Ritmo
 from app.domain.pergunta_pendente import NUNCA_PERGUNTADAS
 from app.domain.perguntas import Pergunta, texto_da_pergunta
+from app.domain.preferencia import CampoPreferencia
 from app.domain.proximo_passo import (
     Candidato,
     ModoResposta,
@@ -214,7 +216,8 @@ def test_ultimo_candidato_do_turno_vale() -> None:
 
 
 def test_candidato_vence_a_pendencia_da_ficha() -> None:
-    sit = _situacao(ficha=_ficha_so_falta_data(), candidatos=(EQUIVALENTE,))
+    # sem aparelho na ficha: o equivalente ainda e a pergunta (com modelo escolhido ele cai)
+    sit = _situacao(ficha=Ficha().com(tem_troca=False), candidatos=(EQUIVALENTE,))
     o = decidir(sit)
     assert o.passo is Passo.OFERECER_EQUIVALENTE
     assert o.detalhe == {"modelo": "iPhone 17 Pro"}
@@ -409,7 +412,7 @@ def test_candidato_que_perdeu_para_o_valor_do_concorrente_vira_adiado() -> None:
 
 def test_adiado_do_turno_anterior_volta_quando_nao_ha_candidato_novo() -> None:
     """O cliente respondeu "Rafael" e nenhuma ferramenta rodou: segue de onde estava."""
-    o = decidir(_situacao(adiado=EQUIVALENTE, ficha=_ficha_so_falta_data()))
+    o = decidir(_situacao(adiado=EQUIVALENTE, ficha=Ficha().com(tem_troca=False)))
     assert o.passo is Passo.OFERECER_EQUIVALENTE
     assert o.detalhe == {"modelo": "iPhone 17 Pro"}
     assert o.pergunta_modelo == "Quer conferir o iPhone 17 Pro?"
@@ -544,3 +547,141 @@ def test_opcoes_sugeridas_viram_orientacao_de_oferecer_todas() -> None:
     assert o.passo is Passo.HORARIO_RETIRADA
     assert "Ofereça todas estas opções" in texto
     assert "terça, 24/11" in texto
+
+
+# --- o que a ficha ja resolveu nao vira objetivo (EQ-389, revisao do PR #490, 2026-12-17) ---------
+
+_CAPACIDADE = Candidato(Passo.CAPACIDADE, "estoque")
+_COR = Candidato(Passo.COR, "estoque", {"cores": "Branco, Azul"})
+
+
+def _ficha_com(**interesse: object) -> Ficha:
+    return Ficha().com_interesse(**interesse)
+
+
+@pytest.mark.parametrize(
+    ("candidato", "ficha"),
+    [
+        (_COR, _ficha_com(sku_estoque_confirmado="IP17P-256-AZUL", cor="Azul")),
+        (
+            Candidato(Passo.ESCOLHER_OPCAO, "estoque", {"opcoes": "a, b"}),
+            _ficha_com(sku_estoque_confirmado="IP17P-256-AZUL"),
+        ),
+        (_CAPACIDADE, _ficha_com(capacidade=Capacidade(256))),
+        (
+            _CAPACIDADE,
+            _ficha_com(sem_preferencia=frozenset({CampoPreferencia.CAPACIDADE})),
+        ),
+        (Candidato(Passo.CONDICAO, "estoque"), _ficha_com(condicao=Condicao.SEMINOVO)),
+        (Candidato(Passo.CONDICAO, "estoque"), _ficha_com(sku_estoque_confirmado="X")),
+        (EQUIVALENTE, _ficha_com(modelo=ModeloAparelho.de("iPhone 16"))),
+        (Candidato(Passo.USO, "gancho"), Ficha().com(uso="trabalho")),
+        (Candidato(Passo.MODELO, "ficha"), _ficha_com(modelo=ModeloAparelho.de("iPhone 16"))),
+        (Candidato(Passo.DATA, "estoque"), Ficha().com(data_prevista_compra=date(2026, 12, 20))),
+        (Candidato(Passo.TROCA, "estoque"), Ficha().com(tem_troca=False)),
+        (Candidato(Passo.USADO_MODELO, "ficha"), Ficha().com(tem_troca=False)),
+        (
+            Candidato(Passo.USADO_BATERIA, "ficha"),
+            Ficha().com(tem_troca=True).com_usado(bateria_pct=88),
+        ),
+        (
+            Candidato(Passo.PAGAMENTO_TIPO, "ficha"),
+            Ficha().com_pagamento(tipo=TipoPagamento.PIX),
+        ),
+        (
+            Candidato(Passo.PAGAMENTO_PARCELAS, "ficha"),
+            Ficha().com_pagamento(tipo=TipoPagamento.PIX),
+        ),
+        (
+            Candidato(Passo.PAGAMENTO_ENTRADA, "ficha"),
+            Ficha().com_pagamento(tipo=TipoPagamento.PIX),
+        ),
+    ],
+)
+def test_ja_resolvido_pela_ficha(candidato: Candidato, ficha: Ficha) -> None:
+    assert modulo.ja_resolvido(candidato, ficha) is True
+
+
+@pytest.mark.parametrize(
+    "candidato",
+    [
+        _COR,
+        _CAPACIDADE,
+        Candidato(Passo.CONDICAO, "estoque"),
+        EQUIVALENTE,
+        Candidato(Passo.USO, "gancho"),
+        Candidato(Passo.DATA, "estoque"),
+        Candidato(Passo.TROCA, "estoque"),
+        Candidato(Passo.PAGAMENTO_TIPO, "ficha"),
+    ],
+)
+def test_nao_resolvido_com_a_ficha_vazia(candidato: Candidato) -> None:
+    assert modulo.ja_resolvido(candidato, Ficha()) is False
+
+
+@pytest.mark.parametrize(
+    "passo",
+    [
+        Passo.ACEITA_OFERTA,
+        Passo.HORARIO_RETIRADA,
+        Passo.FICHA_CORRETA,
+        Passo.VALOR_CONCORRENTE,
+        Passo.ACEITA_COR,
+        Passo.ENTREGA,
+        Passo.NENHUM,
+    ],
+)
+def test_passo_sem_relacao_com_a_ficha_nunca_e_resolvido(passo: Passo) -> None:
+    assert modulo.ja_resolvido(Candidato(passo, "x"), _ficha_completa()) is False
+
+
+def test_adiado_resolvido_pela_ficha_cai_e_o_decisor_segue() -> None:
+    """Caso da revisao: a cor adiada atras do nome; o cliente escolheu e o sku saiu confirmado."""
+    ficha = _ficha_so_falta_data()
+    o = decidir(_situacao(adiado=_COR, ficha=ficha))
+    assert o.passo is Passo.DATA
+    assert o.adiado is None
+
+
+def test_adiado_resolvido_nao_fica_guardado_atras_do_nome() -> None:
+    ficha = _ficha_so_falta_data()
+    o = decidir(_situacao(adiado=_COR, ficha=ficha, nome_conhecido=False, primeira_resposta=True))
+    assert o.passo is Passo.NOME
+    assert o.adiado is None
+
+
+def test_equivalente_adiado_cai_quando_o_cliente_escolhe_outro_modelo() -> None:
+    ficha = _ficha_com(modelo=ModeloAparelho.de("iPhone 16"))
+    o = decidir(_situacao(adiado=EQUIVALENTE, ficha=ficha))
+    assert o.passo is not Passo.OFERECER_EQUIVALENTE
+    assert o.adiado is None
+
+
+def test_regra_4_ignora_candidato_de_ferramenta_ja_resolvido_na_mesma_rodada() -> None:
+    """Duas ferramentas na rodada: a 1a deu CAPACIDADE, a 2a gravou a capacidade na ficha. O
+    ultimo candidato util (a cor) vale; CAPACIDADE nao volta."""
+    ficha = _ficha_com(capacidade=Capacidade(256))
+    o = decidir(_situacao(ficha=ficha, candidatos=(_COR, _CAPACIDADE)))
+    assert o.passo is Passo.COR
+    o2 = decidir(_situacao(ficha=ficha, candidatos=(_CAPACIDADE,)))
+    assert o2.passo is not Passo.CAPACIDADE
+
+
+def test_candidato_resolvido_nao_vira_adiado_do_nome() -> None:
+    ficha = _ficha_com(capacidade=Capacidade(256))
+    o = decidir(
+        _situacao(
+            ficha=ficha, nome_conhecido=False, primeira_resposta=True, candidatos=(_CAPACIDADE,)
+        )
+    )
+    assert o.passo is Passo.NOME
+    assert o.adiado is None
+
+
+def test_parada_continua_valendo_mesmo_com_candidato_resolvido() -> None:
+    parada = Candidato(Passo.NENHUM, "handoff", motivo=MotivoSemPergunta.HANDOFF)
+    o = decidir(
+        _situacao(ficha=_ficha_com(capacidade=Capacidade(256)), candidatos=(parada, _CAPACIDADE))
+    )
+    assert o.passo is Passo.NENHUM
+    assert o.motivo is MotivoSemPergunta.HANDOFF
