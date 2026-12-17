@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from app.application.metricas import (
     CustoModelo,
     ErrosPeriodo,
+    ForaDoHorarioResultado,
     Indicador,
     Kpis,
     MetricasResultado,
@@ -184,6 +185,25 @@ class PontoDiarioSchema(BaseModel):
     erros: int
 
 
+class ForaDoHorarioSchema(BaseModel):
+    """O que a IA fez com a loja fechada (pela grade de horario atual da loja)."""
+
+    conversas: IndicadorSchema
+    """Conversas com ao menos uma resposta da IA fora do horario da loja."""
+    acordos: IndicadorSchema
+    """Dessas conversas, os leads com acordo fechado."""
+    taxa_conversao: IndicadorSchema
+    """Acordos / conversas fora do horario (0 a 1); `null` sem conversas."""
+    fatia: IndicadorSchema
+    """Conversas fora do horario / conversas ativas do periodo (0 a 1)."""
+    espera_media_ms: IndicadorSchema
+    """Da primeira resposta fora do horario ate a loja abrir, media em ms."""
+    tempo_resposta_media_ms: IndicadorSchema
+    """Da mensagem do cliente a resposta da IA nessas conversas, media em ms."""
+    prontos_vendedor: IndicadorSchema
+    """Clientes que a IA deixou prontos para o vendedor (handoff) fora do horario."""
+
+
 class MetricasSchema(BaseModel):
     periodo: PeriodoSchema
     kpis: KpisSchema
@@ -199,6 +219,8 @@ class MetricasSchema(BaseModel):
     mapa_horario: list[CelulaHorarioSchema]
     series: list[PontoDiarioSchema] = Field(min_length=1)
     """Um ponto por dia do periodo, em ordem, inclusive os dias sem atividade (zeros)."""
+    fora_do_horario: ForaDoHorarioSchema | None
+    """`null`: a loja ainda nao cadastrou a grade do horario."""
 
 
 # --- dominio -> schema ------------------------------------------------------------------------
@@ -295,6 +317,18 @@ def _ponto(p: PontoDiario) -> PontoDiarioSchema:
     )
 
 
+def _fora_do_horario(f: ForaDoHorarioResultado) -> ForaDoHorarioSchema:
+    return ForaDoHorarioSchema(
+        conversas=_ind(f.conversas),
+        acordos=_ind(f.acordos),
+        taxa_conversao=_ind(f.taxa_conversao),
+        fatia=_ind(f.fatia),
+        espera_media_ms=_ind(f.espera_media_ms),
+        tempo_resposta_media_ms=_ind(f.tempo_resposta_media_ms),
+        prontos_vendedor=_ind(f.prontos_vendedor),
+    )
+
+
 def metricas_para_schema(r: MetricasResultado) -> MetricasSchema:
     return MetricasSchema(
         periodo=PeriodoSchema(
@@ -348,4 +382,5 @@ def metricas_para_schema(r: MetricasResultado) -> MetricasSchema:
             for c in r.mapa_horario
         ],
         series=[_ponto(p) for p in r.series],
+        fora_do_horario=None if r.fora_do_horario is None else _fora_do_horario(r.fora_do_horario),
     )

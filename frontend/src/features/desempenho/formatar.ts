@@ -46,6 +46,12 @@ export function formatarDuracao(ms: number | null): string {
   return `${minutos} min ${Math.round(segundos - minutos * 60)} s`
 }
 
+/** ms → horas com 1 casa: "27,5 h", "12 h" (esperas de horas; abaixo de 1 h vira "0,5 h"). */
+export function formatarHoras(ms: number | null): string {
+  if (ms === null) return TRACO
+  return `${formatarDecimal(ms / 3_600_000, 1)} h`
+}
+
 /** "+12,5%", "-3%", "0%"; `null` quando não há comparação. */
 export function formatarVariacao(pct: number | null): string | null {
   if (pct === null) return null

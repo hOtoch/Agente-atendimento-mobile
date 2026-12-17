@@ -50,6 +50,37 @@ beforeEach(() => {
   responder(metricasCompletas())
 })
 
+describe("Desempenho: faixa fora do horário", () => {
+  it("aparece no topo, acima da Visão geral, com os números e as setas", async () => {
+    await abrir()
+
+    const faixa = screen.getByRole("region", { name: "Enquanto sua loja estava fechada" })
+    const visao = screen.getByRole("region", { name: "Visão geral" })
+    expect(faixa.compareDocumentPosition(visao) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(within(faixa).getByRole("group", { name: "Espera evitada" })).getByText("27,5 h")).toBeInTheDocument()
+    expect(within(within(faixa).getByRole("group", { name: "Viraram venda" })).getByText("6 (15%)")).toBeInTheDocument()
+    expect(within(faixa).getByText("40")).toBeInTheDocument()
+  })
+
+  it("loja sem grade (fora_do_horario nulo) vê o convite com link para o ajuste", async () => {
+    responder(metricasCompletas({ fora_do_horario: null }))
+    await abrir()
+
+    const faixa = screen.getByRole("region", { name: "Enquanto sua loja estava fechada" })
+    expect(within(faixa).getByRole("link", { name: "Cadastrar horário da loja" })).toHaveAttribute(
+      "href",
+      "/configuracoes?ajuste=horario-loja",
+    )
+  })
+
+  it("sem dados no período, não mostra a faixa", async () => {
+    responder(metricasVazias())
+    render(<Desempenho lojaId={LOJA} hoje={HOJE} />)
+    await screen.findByText("Ainda não há dados neste período")
+    expect(screen.queryByRole("region", { name: "Enquanto sua loja estava fechada" })).toBeNull()
+  })
+})
+
 describe("Desempenho: visão geral", () => {
   it("mostra 5 números à vista, formatados em pt-BR e com variação contra o período anterior", async () => {
     await abrir()

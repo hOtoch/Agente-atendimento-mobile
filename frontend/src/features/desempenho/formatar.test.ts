@@ -6,6 +6,7 @@ import {
   formatarDataCurta,
   formatarDecimal,
   formatarDuracao,
+  formatarHoras,
   formatarInteiro,
   formatarIntervalo,
   formatarPercentual,
@@ -68,5 +69,19 @@ describe("formatação pt-BR do desempenho", () => {
   it("datas curtas e intervalos em dia/mês/ano", () => {
     expect(formatarDataCurta("2026-11-05")).toBe("05/11")
     expect(formatarIntervalo("2026-10-24", "2026-11-22")).toBe("24/10/2026 a 22/11/2026")
+  })
+})
+
+describe("formatarHoras", () => {
+  it("mostra horas com vírgula e uma casa, sem casa quando é inteiro", () => {
+    expect(n(formatarHoras(99_000_000))).toBe("27,5 h")
+    expect(n(formatarHoras(43_200_000))).toBe("12 h")
+    expect(n(formatarHoras(0))).toBe("0 h")
+    expect(n(formatarHoras(1_800_000))).toBe("0,5 h")
+    expect(n(formatarHoras(1_234_567_000))).toBe("342,9 h")
+  })
+
+  it("sem valor devolve o traço", () => {
+    expect(formatarHoras(null)).toBe(TRACO)
   })
 })

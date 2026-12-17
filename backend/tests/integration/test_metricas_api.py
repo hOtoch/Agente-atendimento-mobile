@@ -63,6 +63,7 @@ async def test_padrao_sao_os_ultimos_30_dias_e_loja_vazia_devolve_zeros(client) 
     assert corpo["ferramentas"] == [] and corpo["mapa_horario"] == []
     assert [e["etapa"] for e in corpo["funil"]][0] == "novo_contato"
     assert len(corpo["handoffs"]["por_motivo"]) == 5
+    assert corpo["fora_do_horario"] is None  # sem grade de horario cadastrada
 
 
 async def test_periodo_informado_traz_numeros_e_comparacao(client) -> None:  # type: ignore[no-untyped-def]
@@ -147,3 +148,57 @@ async def test_hoje_aparece_no_ultimo_ponto_da_serie_padrao(client) -> None:  # 
     ultimo = date.fromisoformat(corpo["series"][-1]["dia"])
     assert abs((ultimo - datetime.now(UTC).date()).days) <= 1
     assert ultimo - timedelta(days=29) == date.fromisoformat(corpo["series"][0]["dia"])
+
+
+_ABERTO = {"aberto": True, "inicio": "09:00", "fim": "18:00"}
+_FECHADO = {"aberto": False, "inicio": None, "fim": None}
+
+
+async def test_loja_com_grade_traz_o_bloco_fora_do_horario(client) -> None:  # type: ignore[no-untyped-def]
+    """Spec 053 (EQ-404): com a grade cadastrada o JSON traz os 7 indicadores de fora do horario."""
+    from uuid import UUID
+
+    http, factory = client
+    loja = await _loja(http)
+    r = await http.put(
+        f"/lojas/{loja}/config/horario-loja",
+        json={"dias": [_ABERTO] * 5 + [_FECHADO] * 2, "observacao": ""},
+    )
+    assert r.status_code == 200
+    async with factory() as s:
+        lead = Lead(loja_id=UUID(loja), telefone="1", canal="webchat", etapa="novo_contato")
+        s.add(lead)
+        await s.flush()
+        conversa = Conversa(loja_id=UUID(loja), lead_id=lead.id, canal="webchat")
+        s.add(conversa)
+        await s.flush()
+        # Terca 10/11, 21:30 em Brasilia (00:30 UTC): loja fechada; a IA responde 1 min depois.
+        for direcao, autor, quando in (
+            ("entrada", "cliente", datetime(2026, 11, 11, 0, 30, tzinfo=UTC)),
+            ("saida", "ia", datetime(2026, 11, 11, 0, 31, tzinfo=UTC)),
+        ):
+            s.add(
+                Mensagem(
+                    loja_id=UUID(loja), conversa_id=conversa.id, canal="webchat",
+                    direcao=direcao, autor=autor, conteudo="x", criado_em=quando,
+                )
+            )  # fmt: skip
+        await s.commit()
+
+    r = await http.get(f"/lojas/{loja}/metricas", params={"de": "2026-11-08", "ate": "2026-11-14"})
+    assert r.status_code == 200
+    fora = r.json()["fora_do_horario"]
+    assert set(fora) == {
+        "conversas", "acordos", "taxa_conversao", "fatia", "espera_media_ms",
+        "tempo_resposta_media_ms", "prontos_vendedor",
+    }  # fmt: skip
+    for indicador in fora.values():
+        assert set(indicador) == {"valor", "anterior", "variacao_pct"}
+    assert fora["conversas"]["valor"] == 1
+    assert fora["acordos"]["valor"] == 0
+    assert fora["taxa_conversao"]["valor"] == 0
+    assert fora["fatia"]["valor"] == 1
+    assert fora["tempo_resposta_media_ms"]["valor"] == 60_000
+    # Da resposta (21:31) ate abrir na quarta 09:00: 11 h 29 min.
+    assert fora["espera_media_ms"]["valor"] == (11 * 60 + 29) * 60_000
+    assert fora["prontos_vendedor"]["valor"] == 0
