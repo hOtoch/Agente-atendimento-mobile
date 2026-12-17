@@ -7,7 +7,6 @@ repassa o que `conteudo_para_ia` devolve; nunca inventa nada disso.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from typing import Any
@@ -16,6 +15,7 @@ from app.application.agente.estado import EstadoAtendimento, descrever_troca
 from app.application.config.modelos import PagamentoLoja, PerfilLoja
 from app.domain.cores import cor_ao_cliente
 from app.domain.ficha import TipoPagamento
+from app.domain.horario_loja import texto_do_horario
 from app.domain.valores import Dinheiro
 
 MOTIVO_ACORDO_FECHADO = "acordo_fechado"
@@ -100,77 +100,26 @@ def _data_br(iso: str | None) -> str | None:
     return None if iso is None else date.fromisoformat(iso).strftime("%d/%m/%Y")
 
 
-_DIAS = {
-    "seg": "segunda",
-    "ter": "terça",
-    "qua": "quarta",
-    "qui": "quinta",
-    "sex": "sexta",
-    "sab": "sábado",
-    "dom": "domingo",
-}
-_ORDEM_DIAS = list(_DIAS)
-_FAIXA = re.compile(r"^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$")
-
-
 def _hora(h: str, m: str) -> str:
     return f"{int(h)}h" if m == "00" else f"{int(h)}h{m}"
-
-
-def _faixa_legivel(faixa: str) -> str:
-    casou = _FAIXA.match(faixa.strip())
-    if casou is None:
-        return faixa.strip()
-    h1, m1, h2, m2 = casou.groups()
-    return f"das {_hora(h1, m1)} às {_hora(h2, m2)}"
-
-
-def _dias_legiveis(dias: list[str]) -> str:
-    nomes = [_DIAS.get(d, d) for d in dias]
-    if len(nomes) == 1:
-        return nomes[0]
-    if len(nomes) == 2:
-        return f"{nomes[0]} e {nomes[1]}"
-    return f"{nomes[0]} a {nomes[-1]}"
-
-
-def _maiuscula(texto: str) -> str:
-    return texto[:1].upper() + texto[1:]
 
 
 def horarios_legiveis(horarios: str | None) -> str | None:
     """`seg: 09:00-18:00; ...; sab: 09:00-14:00` -> `Segunda a sexta, das 9h às 18h; sábado, ...`.
 
-    Junta dias seguidos com a mesma faixa. O que nao estiver no formato padrao sai como veio.
+    Delega a `texto_do_horario` (a regra vive no dominio). O que nao estiver no formato padrao
+    sai como a loja escreveu. Mensagem ao cliente nao leva ponto e virgula (a limpeza de saida o
+    troca por ponto): cada trecho vira uma frase curta.
     """
     if not horarios or not horarios.strip():
         return None
-    itens: list[tuple[str, str]] = []
+    mapa: dict[str, str] = {}
     for item in horarios.split(";"):
         dia, sep, faixa = item.partition(":")
         if sep:
-            itens.append((dia.strip(), faixa.strip()))
-    # o banco pode devolver os dias fora de ordem (jsonb reordena as chaves): ordem da semana
-    fim = len(_ORDEM_DIAS)
-    itens.sort(key=lambda par: _ORDEM_DIAS.index(par[0]) if par[0] in _ORDEM_DIAS else fim)
-    grupos: list[tuple[list[str], str]] = []
-    for dia, faixa in itens:
-        anterior = grupos[-1] if grupos else None
-        seguido = (
-            anterior is not None
-            and anterior[1] == faixa
-            and dia in _ORDEM_DIAS
-            and anterior[0][-1] in _ORDEM_DIAS
-            and _ORDEM_DIAS.index(dia) == _ORDEM_DIAS.index(anterior[0][-1]) + 1
-        )
-        if anterior is not None and seguido:
-            anterior[0].append(dia)
-        else:
-            grupos.append(([dia], faixa))
-    if not grupos:
-        return None
-    texto = ". ".join(_maiuscula(f"{_dias_legiveis(d)}, {_faixa_legivel(f)}") for d, f in grupos)
-    return texto[0].upper() + texto[1:]
+            mapa[dia.strip()] = faixa.strip()
+    trechos = [t.strip() for t in texto_do_horario(mapa).split(";") if t.strip()]
+    return ". ".join(t[:1].upper() + t[1:] for t in trechos) or None
 
 
 _NOMES_DIA = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")

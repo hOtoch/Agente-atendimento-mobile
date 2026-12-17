@@ -250,13 +250,33 @@ def test_prefixo_sem_data_e_sem_nome_de_loja() -> None:
     assert not re.search(r"R\$\s*\d", prefixo)
 
 
+def test_linha_de_horarios_e_legivel_e_traz_a_observacao() -> None:
+    """EQ-406: "Segunda a sexta, das 9h às 18h", nunca "seg: 09:00-18:00"; cita a observacao."""
+    grade = {"seg": "09:00-18:00", "ter": "09:00-18:00", "sab": "09:00-13:00"}
+    perfil = replace(perfil_demo(), horarios=grade, horario_observacao="Feriados: fechado")
+    bloco = montar_sistema(perfil, config_demo())[1]
+    assert (
+        "Horários: Segunda e terça, das 9h às 18h; quarta a sexta fechado; sábado, das 9h às 13h; "
+        "domingo fechado. Feriados: fechado" in bloco
+    )
+    assert "seg: 09:00" not in bloco
+
+
+def test_linha_de_horarios_em_texto_antigo_continua_como_antes() -> None:
+    perfil = replace(
+        perfil_demo(), horarios={"Segunda a sexta": "9h às 18h", "Sábado": "9h às 13h"}
+    )
+    bloco = montar_sistema(perfil, config_demo())[1]
+    assert "Horários: Segunda a sexta: 9h às 18h; Sábado: 9h às 13h\n" in bloco
+
+
 def test_bloco_da_loja_tem_dados_e_pagamentos_sem_taxas() -> None:
     bloco = montar_sistema(perfil_demo(), config_demo())[1]
     for trecho in (
         "Loja Demo Celulares",
         "Amigável e direto",
         "Rua das Palmeiras",
-        "09:00-18:00",
+        "das 9h às 18h",
         "+55 11 90000-0000",
         "18",
         "Pix",

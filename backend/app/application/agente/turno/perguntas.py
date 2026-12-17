@@ -110,6 +110,10 @@ class _PerfilDoTurno:
         return self.perfil.horarios
 
     @property
+    def horario_observacao(self) -> str:
+        return self.perfil.horario_observacao
+
+    @property
     def garantia(self) -> str | None:
         return self.perfil.garantia
 

@@ -22,6 +22,7 @@ from enum import StrEnum
 from typing import Protocol
 
 from app.domain.estoque import Condicao
+from app.domain.horario_loja import GradeLoja, _faixa_legivel, texto_do_horario
 
 
 class TipoPergunta(StrEnum):
@@ -72,6 +73,8 @@ class PerfilFaq(Protocol):
     def endereco(self) -> str: ...
     @property
     def horarios(self) -> Mapping[str, str]: ...
+    @property
+    def horario_observacao(self) -> str: ...
     @property
     def garantia(self) -> str | None: ...
     @property
@@ -338,8 +341,13 @@ def _responder_horario(pergunta: Pergunta, perfil: PerfilFaq, hoje: date | None)
     horarios = {k: v for k, v in perfil.horarios.items() if k.strip() and v.strip()}
     if not horarios:
         return None
+    grade = GradeLoja.de_mapa(horarios)
+    observacao = perfil.horario_observacao.strip()
     if pergunta.dia is None:
-        return "Nosso horário: " + ", ".join(f"{k}: {v}" for k, v in horarios.items()) + "."
+        if grade is not None:  # grade canonica: frase legivel + observacao (spec 053)
+            return "Nosso horário: " + _frase(texto_do_horario(horarios, observacao))
+        corpo = ", ".join(f"{k}: {v}" for k, v in horarios.items()) + "."
+        return f"Nosso horário: {corpo}" + (f" {_frase(observacao)}" if observacao else "")
     achado = _dia_da_semana(pergunta.dia, hoje)
     if achado is None:
         return None
@@ -352,7 +360,9 @@ def _responder_horario(pergunta: Pergunta, perfil: PerfilFaq, hoje: date | None)
         rotulo = f"{_ARTIGO_DIA[dia]} {_NOME_DIA[dia]}"
     if situacao is _FECHADO:
         return f"{rotulo} a loja não abre."
-    return f"{rotulo} nosso horário é {situacao}."
+    faixa = grade.dias[indice] if grade is not None else None
+    legivel = _faixa_legivel(faixa) if faixa is not None else situacao
+    return f"{rotulo} nosso horário é {legivel}."
 
 
 _NOME_MOEDA = {"dolar": "dólar", "guarani": "guarani", "peso": "peso"}

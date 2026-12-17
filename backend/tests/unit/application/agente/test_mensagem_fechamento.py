@@ -59,7 +59,7 @@ def test_pix_sem_troca_em_paragrafos_com_poucos_emojis() -> None:
         "Favorecido: Loja Demo Celulares\n"
         "\n"
         f"📍 {ENDERECO}\n"
-        "🕘 Segunda a sexta, das 9h às 18h. Sábado, das 9h às 14h\n"
+        "🕘 Segunda a sexta, das 9h às 18h. Sábado, das 9h às 14h. Domingo fechado\n"
         "\n"
         "Obrigado pela preferência! Um vendedor vai continuar o atendimento com você na loja.\n"
         "\n"
@@ -231,11 +231,14 @@ def test_sem_chave_sem_endereco_e_sem_horario_nao_inventa() -> None:
 
 
 def test_horarios_legiveis_agrupa_dias_seguidos_e_respeita_o_que_nao_entende() -> None:
-    assert horarios_legiveis(HORARIOS) == "Segunda a sexta, das 9h às 18h. Sábado, das 9h às 14h"
-    assert horarios_legiveis("seg: 09:30-18:00; ter: 09:30-18:00") == (
-        "Segunda e terça, das 9h30 às 18h"
+    assert horarios_legiveis(HORARIOS) == (
+        "Segunda a sexta, das 9h às 18h. Sábado, das 9h às 14h. Domingo fechado"
     )
-    assert horarios_legiveis("sab: 9 às 13") == "Sábado, 9 às 13"
+    assert horarios_legiveis("seg: 09:30-18:00; ter: 09:30-18:00") == (
+        "Segunda e terça, das 9h30 às 18h. Quarta a domingo fechado"
+    )
+    # fora do padrao (texto antigo): sai como a loja escreveu
+    assert horarios_legiveis("sab: 9 às 13") == "Sab: 9 às 13"
     assert horarios_legiveis("") is None and horarios_legiveis(None) is None
 
 
@@ -246,7 +249,7 @@ def test_horarios_fora_de_ordem_saem_na_ordem_da_semana() -> None:
         "sex: 09:00-18:00; ter: 09:00-18:00"
     )
     assert horarios_legiveis(fora_de_ordem) == (
-        "Segunda a sexta, das 9h às 18h. Sábado, das 9h às 14h"
+        "Segunda a sexta, das 9h às 18h. Sábado, das 9h às 14h. Domingo fechado"
     )
 
 
