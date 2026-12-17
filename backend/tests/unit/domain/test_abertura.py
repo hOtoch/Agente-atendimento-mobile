@@ -1,104 +1,127 @@
-"""`separar_abertura`: cumprimento e apresentacao do comeco do texto (dominio puro).
+"""Abertura fixa da conversa (spec 056, PRD "Abertura fixa"): texto escrito pelo codigo.
 
-Caso real (eval real de 2026-12-04, roteiro `formal`): "Boa tarde. Sou Lucas, especialista em
-iPhone da Loja Demo Celulares. O iPhone 15 Pro Max ..." — o elogio do codigo entrou antes do
-"Boa tarde".
+Caso real que motivou a spec (2026-12-16): cada conversa comecava de um jeito, porque a
+apresentacao e a pergunta do nome passavam pela IA. A funcao e pura: mesmos dados, mesmo texto.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from app.domain.abertura import separar_abertura
+from app.domain.abertura import EMOJI_DE_CUMPRIMENTO, e_pergunta_de_cumprimento, texto_da_abertura
 
-NOMES = ("Loja Demo Celulares", "Lucas")
-APRESENTACAO = "Boa tarde. Sou Lucas, especialista em iPhone da Loja Demo Celulares."
-CORPO = (
-    "O *iPhone 15 Pro Max seminovo de 256 GB*, na cor Titânio Azul, está entre as últimas "
-    "unidades. Você vai dar um aparelho usado na troca?"
-)
+LOJA = "Conecta Cell"
+PAPEL = "consultora de vendas"
 
 
-def test_cumprimento_e_apresentacao() -> None:
-    assert separar_abertura(f"{APRESENTACAO} {CORPO}", NOMES) == (APRESENTACAO, CORPO)
+def _abertura(**mudancas: object) -> str:
+    dados: dict[str, object] = {
+        "saudacao": "boa tarde",
+        "loja": LOJA,
+        "atendente": "Bia",
+        "papel": PAPEL,
+        "nome_cliente": None,
+        "com_emoji": False,
+    }
+    dados.update(mudancas)
+    return texto_da_abertura(**dados)  # type: ignore[arg-type]
 
 
-def test_so_o_cumprimento() -> None:
-    assert separar_abertura("Boa tarde! O iPhone 15 sai por R$ 4.000,00.") == (
-        "Boa tarde!",
-        "O iPhone 15 sai por R$ 4.000,00.",
+def test_sem_nome_termina_perguntando_o_nome() -> None:
+    assert _abertura() == (
+        "Boa tarde! Meu nome é Bia, consultora de vendas da Conecta Cell. Como posso te chamar?"
     )
 
 
-def test_so_a_apresentacao() -> None:
-    assert separar_abertura("Aqui é a Ana, da Loja X. Qual modelo você procura?") == (
-        "Aqui é a Ana, da Loja X.",
-        "Qual modelo você procura?",
+def test_com_nome_chama_pelo_nome_e_nao_pergunta() -> None:
+    assert _abertura(saudacao="bom dia", nome_cliente="Hugo") == (
+        "Bom dia, Hugo! Meu nome é Bia, consultora de vendas da Conecta Cell."
     )
 
 
-def test_quebra_de_linha_entre_as_frases() -> None:
-    texto = "Oi!\n\nMe chamo Ana, da Loja X.\n\nQual modelo você procura?"
-    assert separar_abertura(texto) == (
-        "Oi!\n\nMe chamo Ana, da Loja X.",
-        "Qual modelo você procura?",
+def test_sem_atendente_e_sem_papel_e_da_equipe_da_loja() -> None:
+    assert _abertura(atendente=None, papel=None) == (
+        "Boa tarde! Aqui é da equipe da Conecta Cell. Como posso te chamar?"
     )
 
 
-def test_apresentacao_pelo_nome_da_loja_ou_do_atendente() -> None:
-    assert separar_abertura("Lucas na Loja Demo Celulares. Qual modelo?", NOMES) == (
-        "Lucas na Loja Demo Celulares.",
-        "Qual modelo?",
+@pytest.mark.parametrize("vazio", ["", "   ", None])
+def test_atendente_vazio_vale_como_sem_atendente(vazio: str | None) -> None:
+    assert _abertura(atendente=vazio, papel=vazio) == (
+        "Boa tarde! Aqui é da equipe da Conecta Cell. Como posso te chamar?"
     )
+
+
+def test_sem_atendente_ignora_o_papel() -> None:
+    # "Aqui é consultora de vendas" nao soa bem e o codigo nao adivinha o genero.
+    assert _abertura(atendente=None) == (
+        "Boa tarde! Aqui é da equipe da Conecta Cell. Como posso te chamar?"
+    )
+
+
+def test_atendente_sem_papel_e_da_equipe_da_loja() -> None:
+    assert _abertura(papel=None) == (
+        "Boa tarde! Meu nome é Bia, da equipe da Conecta Cell. Como posso te chamar?"
+    )
+
+
+def test_papel_que_ja_cita_a_loja_nao_repete_a_loja() -> None:
+    assert _abertura(papel="consultora de vendas da Conecta Cell") == (
+        "Boa tarde! Meu nome é Bia, consultora de vendas da Conecta Cell. Como posso te chamar?"
+    )
+    assert _abertura(papel="consultora da CONECTA CELL") == (
+        "Boa tarde! Meu nome é Bia, consultora da CONECTA CELL. Como posso te chamar?"
+    )
+
+
+def test_nunca_poe_artigo_antes_do_nome_da_atendente() -> None:
+    assert " a Bia" not in _abertura()
+    assert "Meu nome é Bia," in _abertura()
 
 
 @pytest.mark.parametrize(
-    "texto",
-    [
-        "O iPhone 15 Pro Max sai por R$ 6.499,00. Para quando você pensa em comprar?",
-        "Boa tarde, gostaria de saber se o senhor prefere seminovo ou novo para hoje a tarde.",
-        "A Loja Demo Celulares tem o iPhone 15 por R$ 4.000,00 à vista no Pix hoje mesmo.",
-        "",
-    ],
+    ("saudacao", "esperado"),
+    [("bom dia", "Bom dia!"), ("boa tarde", "Boa tarde!"), ("boa noite", "Boa noite!")],
 )
-def test_sem_abertura(texto: str) -> None:
-    assert separar_abertura(texto, NOMES) == ("", texto)
+def test_saudacao_da_hora(saudacao: str, esperado: str) -> None:
+    assert _abertura(saudacao=saudacao).startswith(esperado)
+
+
+def test_com_emoji_entra_um_emoji_fixo_no_fim_da_apresentacao_antes_da_pergunta() -> None:
+    texto = _abertura(com_emoji=True)
+    assert texto == (
+        f"Boa tarde! Meu nome é Bia, consultora de vendas da Conecta Cell. "
+        f"{EMOJI_DE_CUMPRIMENTO} Como posso te chamar?"
+    )
+    assert texto.count(EMOJI_DE_CUMPRIMENTO) == 1
+
+
+def test_com_emoji_e_nome_o_emoji_fecha_o_texto() -> None:
+    assert _abertura(com_emoji=True, nome_cliente="Hugo") == (
+        f"Boa tarde, Hugo! Meu nome é Bia, consultora de vendas da Conecta Cell. "
+        f"{EMOJI_DE_CUMPRIMENTO}"
+    )
+
+
+def test_sem_emoji_o_texto_nao_tem_emoji() -> None:
+    assert EMOJI_DE_CUMPRIMENTO not in _abertura(com_emoji=False)
+
+
+def test_nome_do_cliente_so_com_espacos_vale_como_sem_nome() -> None:
+    assert _abertura(nome_cliente="  ").endswith("Como posso te chamar?")
 
 
 @pytest.mark.parametrize(
-    ("texto", "abertura", "resto"),
-    [
-        # abertura informal ensinada pelo prompt (`sistema_base.md`): "Oi, <nome>, tudo certo?
-        # Sou <atendente>, especialista da <loja>." (revisao 1 do PR #208)
-        (
-            f"Oi, tudo certo? Sou Lucas, especialista da Loja Demo Celulares. {CORPO}",
-            "Oi, tudo certo? Sou Lucas, especialista da Loja Demo Celulares.",
-            CORPO,
-        ),
-        (
-            f"Boa tarde! Tudo bem? Sou Lucas, especialista da Loja Demo Celulares. {CORPO}",
-            "Boa tarde! Tudo bem? Sou Lucas, especialista da Loja Demo Celulares.",
-            CORPO,
-        ),
-        ("Oi, tudo bem? Qual modelo você procura?", "Oi, tudo bem?", "Qual modelo você procura?"),
-        ("Olá, tudo bem com você? Qual modelo?", "Olá, tudo bem com você?", "Qual modelo?"),
-    ],
+    "frase",
+    ["Tudo bem?", "Oi, tudo certo?", "Olá, tudo bem com você?", "Como vai?"],
 )
-def test_pergunta_de_cumprimento_faz_parte_da_abertura(
-    texto: str, abertura: str, resto: str
-) -> None:
-    assert separar_abertura(texto, NOMES) == (abertura, resto)
+def test_pergunta_de_cumprimento(frase: str) -> None:
+    assert e_pergunta_de_cumprimento(frase)
 
 
-def test_pergunta_que_nao_e_cumprimento_encerra_a_abertura() -> None:
-    texto = "Oi! Qual modelo você procura? Sou Lucas."
-    assert separar_abertura(texto, NOMES) == ("Oi!", "Qual modelo você procura? Sou Lucas.")
-
-
-def test_so_as_frases_do_comeco_contam() -> None:
-    texto = "Boa tarde! O iPhone 15 é ótimo. Sou fã dele."
-    assert separar_abertura(texto) == ("Boa tarde!", "O iPhone 15 é ótimo. Sou fã dele.")
-
-
-def test_texto_so_de_abertura_deixa_o_resto_vazio() -> None:
-    assert separar_abertura("Boa noite! Sou a Ana.") == ("Boa noite! Sou a Ana.", "")
+@pytest.mark.parametrize(
+    "frase",
+    ["Qual modelo você procura?", "Você vai dar um aparelho na troca?", "Boa tarde!"],
+)
+def test_pergunta_que_nao_e_de_cumprimento(frase: str) -> None:
+    assert not e_pergunta_de_cumprimento(frase)
