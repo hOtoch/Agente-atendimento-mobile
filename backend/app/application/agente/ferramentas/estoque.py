@@ -554,7 +554,7 @@ async def _consultar_estoque(
         # a loja nao trabalha com esse modelo: diz que nao tem e oferece um equivalente
         pedido = ModeloAparelho.de(texto_modelo, inferir_marca(texto_modelo) or "Outra")
         sem_modelo = {"status": "ok", "total_opcoes": 0, "confirmado": False}
-        fatos, oferta = await _nao_tem(pedido, texto_modelo, ctx)
+        fatos, oferta = await _nao_tem(pedido, texto_modelo, ctx, estado.ficha.interesse.modelo)
         sem_modelo.update(fatos)
         return _Saida(sem_modelo, replace(estado, estoque_consultado=True), oferta)
     else:
@@ -673,7 +673,9 @@ async def _consultar_estoque(
     # do consultivo fica para a consulta seguinte, para nao calar a resposta (revisao 2 do PR 487)
     tem_resposta = bool(aviso_condicao) or bateria_pedida or aviso_bateria is not None
     if not todos:
-        etapa, passo = await _nao_tem(modelo, _nome_exibicao(modelo), ctx)
+        etapa, passo = await _nao_tem(
+            modelo, _nome_exibicao(modelo), ctx, estado.ficha.interesse.modelo
+        )
     elif aviso_condicao:
         etapa = _etapa_capacidades(filtrar(todos, modelo), aviso_condicao)
     elif capacidade is not None and not any(i.capacidade == capacidade for i in todos):
@@ -956,10 +958,15 @@ def _como_item(linha: Any) -> ItemEstoque:
 
 
 async def _nao_tem(
-    pedido: ModeloAparelho, citado: str, ctx: ContextoFerramentas
+    pedido: ModeloAparelho,
+    citado: str,
+    ctx: ContextoFerramentas,
+    na_ficha: ModeloAparelho | None = None,
 ) -> tuple[dict[str, Any], Candidato]:
     """A loja nao tem o modelo: `nao_tem` + ate 3 equivalentes (sem preco), so fatos e proibicoes,
-    e o passo: oferecer o primeiro equivalente (ou, sem ele, saber o orcamento)."""
+    e o passo: oferecer o primeiro equivalente (ou, sem ele, saber o orcamento). `na_ficha` e o
+    aparelho que a ficha tinha antes da consulta: vai no passo para o decisor nao confundi-lo com
+    uma escolha feita depois da oferta (revisao do PR #490)."""
     try:
         linhas = await ctx.config.obter_estoque(ctx.loja_id)
     except LojaNaoEncontrada:
@@ -972,11 +979,10 @@ async def _nao_tem(
             "equivalente (mesmo nível) listado em `equivalentes`. Não fale de preço agora; se o "
             "cliente topar, chame consultar_estoque com o modelo equivalente."
         )
-        passo = Candidato(
-            Passo.OFERECER_EQUIVALENTE,
-            "estoque",
-            {"modelo": lista[0]["modelo"], "pedido": pedido.nome},
-        )
+        detalhe = {"modelo": lista[0]["modelo"], "pedido": pedido.nome}
+        if na_ficha is not None and na_ficha.nome.casefold() != pedido.nome.casefold():
+            detalhe["na_ficha"] = na_ficha.nome
+        passo = Candidato(Passo.OFERECER_EQUIVALENTE, "estoque", detalhe)
     else:
         instrucao = (
             f"A loja não tem {citado} e não há aparelho do mesmo nível no estoque agora. Diga "

@@ -273,7 +273,7 @@ async def _nao_tem_o_modelo(
     from .estoque import _nao_tem  # estoque importa deste modulo
 
     pedido = ModeloAparelho.de(texto_modelo, inferir_marca(texto_modelo) or "Outra")
-    fatos, passo = await _nao_tem(pedido, texto_modelo, ctx)
+    fatos, passo = await _nao_tem(pedido, texto_modelo, ctx, estado.ficha.interesse.modelo)
     return _Saida({"status": "nao_tem", **fatos}, estado, passo)
 
 
