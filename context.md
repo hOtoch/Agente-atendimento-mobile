@@ -286,6 +286,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | EQ-377 | QR do WhatsApp que aparece, se renova e desvincula | `task/051-qr-whatsapp` | 2026-12-16 | ✅ implementado (spec `docs/specs/051-qr-whatsapp/`, subtarefas EQ-378 e EQ-379; PR em revisão, merge depois da avaliação local) |
 | EQ-389 | Próximo passo único: o código decide o quê, a IA decide como (etapa 1) | `task/052-proximo-passo-unico` | 2026-12-17 | ✅ implementado (spec `docs/specs/052-proximo-passo-unico/`, subtarefas EQ-390 a EQ-395; PR em revisão, merge depois da avaliação local) |
 | EQ-346 | Telas do cadastro do ERP: revisar pendentes, regras e aparelhos importados | `task/049-telas-cadastro-erp` | 2026-12-16 | ✅ implementado (spec `docs/specs/049-telas-cadastro-erp/`, subtarefas EQ-347 a EQ-353; continua a 042, mesmo PRD de negócio; PR em revisão, merge depois da avaliação local) |
+| EQ-401 | Ganho fora do horário no Desempenho e horário da loja em grade | `task/053-ganho-fora-do-horario` | 2026-12-17 | 🟡 planejado (spec `docs/specs/053-ganho-fora-do-horario/`; onda 1: EQ-402 horário da loja no backend e EQ-403 métricas fora do horário; onda 2: EQ-404 faixa no Desempenho, EQ-405 grade em Ajustes e Onboarding, EQ-406 IA informa o horário da grade) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
