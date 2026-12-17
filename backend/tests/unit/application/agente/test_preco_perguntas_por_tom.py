@@ -41,6 +41,8 @@ def _estado(
         capacidade=None if capacidade is None else Capacidade(capacidade),
         condicao=condicao,
     )
+    # o nome conhecido: a trava do nome (spec 048) nao e o que estes testes medem
+    campos.setdefault("nome_cliente", "Ana")
     return EstadoAtendimento(ficha=ficha, **campos)  # type: ignore[arg-type]
 
 
@@ -121,6 +123,7 @@ async def test_pergunta_do_fim_do_preco_no_tom_da_loja() -> None:
     ficha = _estado().ficha.com(tem_troca=False)
     estado = EstadoAtendimento(
         ficha=ficha.com_interesse(capacidade=Capacidade(128), condicao=Condicao.NOVO),
+        nome_cliente="Ana",
         **_loja("formal", "nunca"),  # type: ignore[arg-type]
     )
     r = await amb.rodar("consultar_preco", pedido, estado)
