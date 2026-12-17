@@ -99,3 +99,4 @@ Loja de exemplo: seg a sex 09:00–18:00, sáb 09:00–13:00, domingo fechado. H
 | Data | Mudança |
 |---|---|
 | 2026-12-17 | Rascunho inicial (entrevista: grade nova substitui o texto, conversão automática, observação para feriados, destaque no topo com 5 números e comparação) |
+| 2026-12-17 | Implementada (EQ-402 a EQ-406): convite e nomes dos números da faixa encurtados pela regra de textos curtos ("Viraram venda", "Das conversas atendidas", "Espera evitada", "Resposta da IA", "Prontos para o vendedor"); a mensagem de fechamento do acordo passa a citar os dias fechados |
