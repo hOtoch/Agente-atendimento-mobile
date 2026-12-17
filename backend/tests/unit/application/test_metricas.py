@@ -379,6 +379,20 @@ async def test_grade_ilegivel_tambem_e_sem_grade() -> None:
     assert r.fora_do_horario is None
 
 
+async def test_grade_parcialmente_legivel_nao_e_grade() -> None:
+    """Revisão do PR #491 (2026-12-17): um texto antigo não convertido com faixas `HH:MM-HH:MM`
+    em chaves livres não pode virar uma grade parcial (terça a sexta contariam como fechadas);
+    a regra de "cadastrado" é a mesma da tela de Ajustes (`GradeLoja.de_mapa`)."""
+    horarios = {
+        "Segunda a sexta": "09:00-18:00",
+        "Sábado": "09:00-13:00",
+        "Domingo e feriados": "Consultar",
+    }
+    leitor = LeitorFalso(atividade={ATUAL: AtividadeIa((_fora(NOITE),), frozenset(), ())})
+    r = await _caso(leitor, horarios=horarios).executar(LOJA, ATUAL.de, ATUAL.ate)
+    assert r.fora_do_horario is None
+
+
 async def test_fora_do_horario_taxas() -> None:
     leads = [uuid4() for _ in range(40)]
     respostas = [_fora(NOITE, lead) for lead in leads]

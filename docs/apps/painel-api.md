@@ -324,7 +324,7 @@ sequenceDiagram
     UI->>R: GET /lojas/{id}/metricas?de=&ate=
     R->>M: executar(loja_id, de, ate)
     M->>H: horarios(loja_id) (perfil_loja.horarios)
-    alt sem grade (HorarioFuncionamento.cadastrado = false)
+    alt sem grade (GradeLoja.de_mapa = None)
         M-->>R: fora_do_horario = None
     else com grade
         M->>L: atividade_ia(periodo) e atividade_ia(anterior)
@@ -478,7 +478,7 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 - **`dados_de_pendencia` assume um login por vendedor (spec 047).** O visto do dono, para o "Nova (Ana)" do gerente, junta `leads_vistos` com `usuarios.vendedor_id = leads.vendedor_id`; vale porque `uq_usuarios_vendedor_id` garante um login por vendedor. Dois logins para o mesmo vendedor quebrariam essa junção.
 - **Marco das mensagens não vistas (spec 047).** O servidor conta as mensagens do cliente depois de `COALESCE(visto, vendedor_atribuido_em)`, mas o domínio usa o **maior** dos dois (`pendencia_de`): a consulta traz instantes a mais (as anteriores à atribuição, quando há visto antigo) e o domínio descarta o excesso. Mudar um lado sem o outro desalinha o contador.
 - **O gerente sem vendedor ligado não tem "minhas" (spec 047).** `vendedor_do_login` nulo: ele não recebe `nova` nem `nao_vistas`, só `aguardando_sem_vendedor` (vale para todos) e `nova_do_vendedor`. O vínculo nasce no primeiro "assumir" dele.
-- **A grade de hoje lê o passado (spec 053).** O ganho fora do horário aplica o `perfil_loja.horarios` atual aos até 366 dias do período e do anterior; mudar o expediente muda o resultado de períodos antigos. O bloco é `null` quando o `HorarioFuncionamento.de_mapa` do salvo não tem nenhum dia legível (só `HH:MM-HH:MM` conta, `HorarioFuncionamento.cadastrado`); um mapa misto (alguns dias no formato canônico, outros em texto livre) conta como cadastrado só com os dias legíveis, e os demais viram "fechado".
+- **A grade de hoje lê o passado (spec 053).** O ganho fora do horário aplica o `perfil_loja.horarios` atual aos até 366 dias do período e do anterior; mudar o expediente muda o resultado de períodos antigos. O bloco é `null` quando a grade não é canônica inteira (`GradeLoja.de_mapa` devolve `None`, a mesma regra de "cadastrado" da tela de Ajustes): um mapa misto (alguns dias no formato canônico, outros em texto livre) não vira grade parcial, mostra o convite (revisão do PR #491).
 - **`atividade_ia` traz uma linha por resposta da IA do período (spec 053).** Com o período máximo (366 dias, duas vezes) o volume pode ser grande; a conta roda em memória no `fora_do_horario`. O índice `ix_mensagens_conversa_id_criado_em` sustenta o `LATERAL`, mas não há medição de produção registrada.
 - **Aberta só pelo relógio, sem feriado (spec 053).** `fora_do_horario` não olha a observação nem feriados; "fechado por feriado" não entra na contagem.
 
