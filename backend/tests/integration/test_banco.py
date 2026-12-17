@@ -49,6 +49,7 @@ TABELAS = {
     "eval_decisoes_caso",
     "cadastro_erp_regras",
     "cadastro_erp_pendentes",
+    "leads_vistos",
 }
 
 

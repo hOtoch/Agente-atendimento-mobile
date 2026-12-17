@@ -19,10 +19,12 @@ from app.application.painel.casos_de_uso import (
     DetalheLead,
     EnvioMensagem,
     IndicacaoLead,
+    ResumoPendencias,
     RetiradaLead,
 )
 from app.application.painel.portas import EventoRegistro, MensagemRegistro
 from app.domain.kanban import Etapa
+from app.domain.pendencia import Pendencia
 
 CanalLiteral = Literal["webchat", "whatsapp", "instagram"]
 AutorLiteral = Literal["cliente", "ia", "vendedor"]
@@ -40,6 +42,46 @@ class ErrosSchema(BaseModel):
     """Corpo uniforme de 404, 409 e 422."""
 
     erros: list[ErroCampoSchema]
+
+
+class PendenciaSchema(BaseModel):
+    """O que espera um humano nesta conversa, para o login que pediu (spec 047)."""
+
+    nova: bool = Field(
+        description="Atribuida ao vendedor do login e ele ainda nao a abriu (selo Nova)."
+    )
+    nao_vistas: int = Field(
+        description="Mensagens do cliente depois do ultimo visto do login (so nas conversas dele)."
+    )
+    aguardando_sem_vendedor: bool = Field(
+        description="A IA chamou um vendedor e ninguem assumiu ainda (vale para todos)."
+    )
+    nova_do_vendedor: bool = Field(
+        description=(
+            "So para o gerente: o vendedor dono (com login) ainda nao abriu (Nova (Ana)); nao "
+            "entra no numero do menu."
+        )
+    )
+
+    @classmethod
+    def de(cls, p: Pendencia) -> PendenciaSchema:
+        return cls(
+            nova=p.nova,
+            nao_vistas=p.nao_vistas,
+            aguardando_sem_vendedor=p.aguardando_sem_vendedor,
+            nova_do_vendedor=p.nova_do_vendedor,
+        )
+
+
+class PendenciasSchema(BaseModel):
+    total: int
+    leads: list[UUID] = Field(
+        description='As conversas que "precisam de voce", da mais recente para a mais antiga.'
+    )
+
+    @classmethod
+    def de(cls, r: ResumoPendencias) -> PendenciasSchema:
+        return cls(total=r.total, leads=r.leads)
 
 
 class CardLeadSchema(BaseModel):
@@ -60,6 +102,13 @@ class CardLeadSchema(BaseModel):
     aparelho_desejado: str | None
     valor_estimado: Decimal | None
     criado_em: datetime
+    ultima_mensagem_em: datetime | None = Field(
+        description=(
+            "Mensagem mais recente de qualquer autor (cliente, IA ou vendedor); a Lista ordena "
+            "por ela (`?? criado_em`). Nulo = conversa sem mensagem."
+        )
+    )
+    pendencia: PendenciaSchema
 
     @classmethod
     def de(cls, c: CardLead) -> CardLeadSchema:
@@ -76,6 +125,8 @@ class CardLeadSchema(BaseModel):
             aparelho_desejado=c.aparelho_desejado,
             valor_estimado=c.valor_estimado,
             criado_em=c.criado_em,
+            ultima_mensagem_em=c.ultima_mensagem_em,
+            pendencia=PendenciaSchema.de(c.pendencia),
         )
 
 

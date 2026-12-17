@@ -1048,6 +1048,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lojas/{loja_id}/leads/pendencias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Conversas que "precisam de voce" (menu e aba do navegador)
+         * @description As conversas com pendencia humana para o login: Nova (atribuida a ele e nunca aberta), mensagens do cliente nao vistas e aguardando vendedor sem ninguem definido. O admin geral recebe a lista vazia. Da mais recente para a mais antiga.
+         */
+        get: operations["pendencias_lojas__loja_id__leads_pendencias_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lojas/{loja_id}/leads/{lead_id}": {
         parameters: {
             query?: never;
@@ -1151,6 +1171,26 @@ export interface paths {
         get: operations["rastro_do_lead_lojas__loja_id__leads__lead_id__rastro_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/leads/{lead_id}/visto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marca a conversa como vista por quem esta logado
+         * @description O visto e por login (abrir no celular vale no computador). O admin geral recebe 204 sem gravar: abrir a conversa da Ana "vendo como loja" nao a tira do Nova dela. Conversa que o vendedor nao ve: 404.
+         */
+        post: operations["marcar_visto_lojas__loja_id__leads__lead_id__visto_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1776,8 +1816,14 @@ export interface components {
             id: string;
             /** Nome */
             nome: string | null;
+            pendencia: components["schemas"]["PendenciaSchema"];
             /** Telefone */
             telefone: string;
+            /**
+             * Ultima Mensagem Em
+             * @description Mensagem mais recente de qualquer autor (cliente, IA ou vendedor); a Lista ordena por ela (`?? criado_em`). Nulo = conversa sem mensagem.
+             */
+            ultima_mensagem_em: string | null;
             /** Valor Estimado */
             valor_estimado: string | null;
             /** Vendedor Id */
@@ -3580,6 +3626,42 @@ export interface components {
         PausaIn: {
             /** Pausada */
             pausada: boolean;
+        };
+        /**
+         * PendenciaSchema
+         * @description O que espera um humano nesta conversa, para o login que pediu (spec 047).
+         */
+        PendenciaSchema: {
+            /**
+             * Aguardando Sem Vendedor
+             * @description A IA chamou um vendedor e ninguem assumiu ainda (vale para todos).
+             */
+            aguardando_sem_vendedor: boolean;
+            /**
+             * Nao Vistas
+             * @description Mensagens do cliente depois do ultimo visto do login (so nas conversas dele).
+             */
+            nao_vistas: number;
+            /**
+             * Nova
+             * @description Atribuida ao vendedor do login e ele ainda nao a abriu (selo Nova).
+             */
+            nova: boolean;
+            /**
+             * Nova Do Vendedor
+             * @description So para o gerente: o vendedor dono (com login) ainda nao abriu (Nova (Ana)); nao entra no numero do menu.
+             */
+            nova_do_vendedor: boolean;
+        };
+        /** PendenciasSchema */
+        PendenciasSchema: {
+            /**
+             * Leads
+             * @description As conversas que "precisam de voce", da mais recente para a mais antiga.
+             */
+            leads: string[];
+            /** Total */
+            total: number;
         };
         /** PendentesSchema */
         PendentesSchema: {
@@ -7334,6 +7416,48 @@ export interface operations {
             };
         };
     };
+    pendencias_lojas__loja_id__leads_pendencias_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendenciasSchema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     detalhe_lead_lojas__loja_id__leads__lead_id__get: {
         parameters: {
             query?: never;
@@ -7662,6 +7786,47 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RastroLeadSchema"];
                 };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    marcar_visto_lojas__loja_id__leads__lead_id__visto_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+                lead_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not Found */
             404: {

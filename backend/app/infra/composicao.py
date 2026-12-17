@@ -58,6 +58,7 @@ from app.adapters.outbound.db.session import unidade_de_trabalho
 from app.adapters.outbound.db.transcricao import RepositorioTranscricaoSql
 from app.adapters.outbound.db.varredura import LeituraSemRespostaSql
 from app.adapters.outbound.db.vinculo_erp import VinculosErpLeadSql
+from app.adapters.outbound.db.vistos import VistosLeadSql
 from app.adapters.outbound.estoque.banco import FonteEstoqueLocalSql
 from app.adapters.outbound.estoque.planilha import PlanilhaAdapter
 from app.adapters.outbound.mercadophone.cliente import ProvedorCliente
@@ -446,6 +447,7 @@ def montar_casos_painel(
         handoff=montar_casos_handoff(session, publicador=publicador),
         canais=canais,
         config_followup=RepositorioConfigFollowupSql(session),
+        vistos=VistosLeadSql(session),
     )
 
 

@@ -29,6 +29,7 @@ from app.application.painel.portas import (
     LeadRegistro,
     MensagemRegistro,
     RepositorioPainel,
+    VistosLead,
 )
 from app.application.painel.publicador import PublicadorPainel, publicar_sem_falhar
 from app.domain.acesso import Papel
@@ -36,6 +37,7 @@ from app.domain.equipe import pode_ver_lead
 from app.domain.ficha import pendencias
 from app.domain.followup import ConfigFollowup, FatosFollowup, data_do_recontato
 from app.domain.kanban import Ator, Etapa, MovimentoInvalido, mover_manual_com_evento
+from app.domain.pendencia import Pendencia, pendencia_de, precisa_de_voce
 
 
 class MovimentoEtapaInvalido(Exception):
@@ -63,6 +65,19 @@ class CardLead:
     aparelho_desejado: str | None
     valor_estimado: Decimal | None
     criado_em: datetime
+    ultima_mensagem_em: datetime | None = None
+    """Mensagem mais recente de qualquer autor; a Lista ordena por ela (`?? criado_em`)."""
+    pendencia: Pendencia = field(default_factory=Pendencia.vazia)
+    """O que espera um humano, para o login que pediu (vazia fora da Lista/kanban)."""
+
+
+@dataclass(frozen=True, slots=True)
+class ResumoPendencias:
+    """As conversas que "precisam de voce" para o login: alimenta o menu e a aba (spec 047)."""
+
+    total: int
+    leads: list[UUID]
+    """Da mensagem mais recente para a mais antiga."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,7 +176,7 @@ def dono_exibicao(lead: LeadRegistro) -> str:
     return DONO_IA
 
 
-def card_de(lead: LeadRegistro) -> CardLead:
+def card_de(lead: LeadRegistro, pendencia: Pendencia | None = None) -> CardLead:
     return CardLead(
         id=lead.id,
         nome=lead.nome,
@@ -175,6 +190,8 @@ def card_de(lead: LeadRegistro) -> CardLead:
         aparelho_desejado=aparelho_desejado(lead.estado),
         valor_estimado=valor_estimado(lead.estado),
         criado_em=lead.criado_em,
+        ultima_mensagem_em=lead.ultima_mensagem_em,
+        pendencia=Pendencia.vazia() if pendencia is None else pendencia,
     )
 
 
@@ -251,6 +268,7 @@ class CasosPainel:
         canais: Mapping[Canal, CanalPort],
         agora: Callable[[], datetime] = _agora,
         config_followup: RepositorioConfigFollowup | None = None,
+        vistos: VistosLead | None = None,
     ) -> None:
         self._repo = repo
         self._publicador = publicador
@@ -258,6 +276,7 @@ class CasosPainel:
         self._canais = canais
         self._agora = agora
         self._config_followup = config_followup
+        self._vistos = vistos
 
     async def _lead(
         self, loja_id: UUID, lead_id: UUID, solicitante: Solicitante | None = None
@@ -282,16 +301,79 @@ class CasosPainel:
     ) -> list[ColunaKanban]:
         """Sempre as cinco etapas, em ordem; em cada uma, quem esta ha mais tempo vem primeiro.
 
-        O vendedor so recebe as conversas que `pode_ver_lead` permite.
+        O vendedor so recebe as conversas que `pode_ver_lead` permite. Cada card leva a pendencia
+        de quem pediu (spec 047).
         """
         por_etapa: dict[Etapa, list[CardLead]] = {etapa: [] for etapa in Etapa}
-        for lead in await self._repo.listar_leads(loja_id):
-            if _visivel_para(solicitante, lead):
-                por_etapa[lead.etapa].append(card_de(lead))
+        visiveis = await self._visiveis(loja_id, solicitante)
+        pendencias = await self._pendencias(loja_id, solicitante, visiveis)
+        for lead in visiveis:
+            por_etapa[lead.etapa].append(card_de(lead, pendencias.get(lead.id)))
         return [
             ColunaKanban(etapa, sorted(cards, key=lambda c: c.etapa_desde))
             for etapa, cards in por_etapa.items()
         ]
+
+    async def _visiveis(self, loja_id: UUID, solicitante: Solicitante | None) -> list[LeadRegistro]:
+        return [
+            lead
+            for lead in await self._repo.listar_leads(loja_id)
+            if _visivel_para(solicitante, lead)
+        ]
+
+    async def _pendencias(
+        self, loja_id: UUID, solicitante: Solicitante | None, leads: list[LeadRegistro]
+    ) -> dict[UUID, Pendencia]:
+        """A pendencia de cada conversa para o login. Admin, chamada interna ou sem a porta dos
+        vistos: vazia (o card sai sem selo)."""
+        if solicitante is None or solicitante.admin or self._vistos is None:
+            return {}
+        dados = await self._vistos.dados_de_pendencia(
+            loja_id,
+            usuario_id=solicitante.usuario_id,
+            gerente=solicitante.papel is Papel.GERENTE,
+        )
+        vendedor_do_login = dados.vendedor_do_login or solicitante.vendedor_id
+        return {
+            lead.id: pendencia_de(
+                papel=solicitante.papel,
+                vendedor_do_login=vendedor_do_login,
+                dono=lead.dono,
+                vendedor_do_lead=lead.vendedor_id,
+                atribuido_em=lead.vendedor_atribuido_em,
+                visto_do_login=dados.vistos_do_login.get(lead.id),
+                visto_do_dono=dados.vistos_dos_donos.get(lead.id),
+                dono_tem_login=lead.vendedor_id in dados.vendedores_com_login,
+                mensagens_cliente=dados.mensagens_cliente.get(lead.id, ()),
+            )
+            for lead in leads
+        }
+
+    async def pendencias(
+        self, loja_id: UUID, *, solicitante: Solicitante | None = None
+    ) -> ResumoPendencias:
+        """As conversas que "precisam de voce" para o login, da mais recente para a mais antiga."""
+        visiveis = await self._visiveis(loja_id, solicitante)
+        por_lead = await self._pendencias(loja_id, solicitante, visiveis)
+        pedem = [x for x in visiveis if precisa_de_voce(por_lead.get(x.id, Pendencia.vazia()))]
+        pedem.sort(key=lambda x: x.ultima_mensagem_em or x.criado_em, reverse=True)
+        return ResumoPendencias(total=len(pedem), leads=[x.id for x in pedem])
+
+    async def _visto_de_quem_atua(
+        self, loja_id: UUID, lead_id: UUID, solicitante: Solicitante | None
+    ) -> None:
+        """Assumir e responder contam como ter visto a conversa (o admin nunca grava)."""
+        if solicitante is None or solicitante.admin or self._vistos is None:
+            return
+        await self._vistos.marcar_visto(loja_id, lead_id, solicitante.usuario_id, self._agora())
+
+    async def marcar_visto(
+        self, loja_id: UUID, lead_id: UUID, *, solicitante: Solicitante | None = None
+    ) -> None:
+        """Marca que o login abriu a conversa (404 se nao a ve). O admin geral nao grava: abrir a
+        conversa da Ana "vendo como loja" nao a tira do Nova dela."""
+        await self._lead(loja_id, lead_id, solicitante)
+        await self._visto_de_quem_atua(loja_id, lead_id, solicitante)
 
     async def _recontato_em(
         self, loja_id: UUID, lead: LeadRegistro, mensagens: list[MensagemRegistro]
@@ -438,7 +520,11 @@ class CasosPainel:
         """Troca o dono para o vendedor (regra em `CasosHandoff`)."""
         await self._lead(loja_id, lead_id, solicitante)
         quem = await self._vendedor_de(loja_id, solicitante, vendedor_id)
-        return card_de(await self._handoff.assumir(loja_id, lead_id, quem))
+        card = card_de(await self._handoff.assumir(loja_id, lead_id, quem))
+        # quem assume esta com a conversa aberta: nao fica "Nova" para ele (a hora da atribuicao
+        # vem do gatilho do banco, um instante antes)
+        await self._visto_de_quem_atua(loja_id, lead_id, solicitante)
+        return card
 
     async def devolver(
         self, loja_id: UUID, lead_id: UUID, *, solicitante: Solicitante | None = None
@@ -485,4 +571,5 @@ class CasosPainel:
                 em=mensagem.criada_em,
             ),
         )
+        await self._visto_de_quem_atua(loja_id, lead_id, solicitante)
         return EnvioMensagem(mensagem=mensagem, enviada=canal is not None)

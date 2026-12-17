@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -11,8 +12,10 @@ from app.application.agente.estado import EstadoAtendimento
 from app.application.canal import Canal, TipoMensagem
 from app.application.painel.eventos import EventoPainel
 from app.application.painel.portas import (
+    AUTOR_CLIENTE,
     AUTOR_VENDEDOR,
     DONO_IA,
+    DadosPendencia,
     EventoRegistro,
     LeadRegistro,
     MensagemRegistro,
@@ -88,9 +91,18 @@ class RepositorioPainelEmMemoria:
         estado: EstadoAtendimento | None = None,
         lead_id: UUID | None = None,
         conversa_id: UUID | None = None,
+        atribuido_em: datetime | None = None,
+        atribuicao_antiga: bool = False,
     ) -> UUID:
+        """`atribuido_em` e a hora que o gatilho do banco gravaria ao atribuir o vendedor (o
+        padrao e "agora"); `atribuicao_antiga` simula o lead atribuido antes da spec 047 (sem hora).
+        """
         lead_id = lead_id or uuid4()
         agora = self._tick()
+        if vendedor_id is None or atribuicao_antiga:
+            atribuido_em = None
+        elif atribuido_em is None:
+            atribuido_em = agora
         self.leads[lead_id] = LeadRegistro(
             id=lead_id,
             loja_id=loja_id,
@@ -105,10 +117,13 @@ class RepositorioPainelEmMemoria:
             vendedor_nome=self._nome_vendedor(vendedor_id),
             criado_em=agora,
             estado=estado or EstadoAtendimento(),
+            vendedor_atribuido_em=atribuido_em,
         )
         return lead_id
 
-    def adicionar_mensagem(self, lead_id: UUID, *, autor: str, texto: str) -> None:
+    def adicionar_mensagem(
+        self, lead_id: UUID, *, autor: str, texto: str, em: datetime | None = None
+    ) -> None:
         lead = self.leads[lead_id]
         assert lead.conversa_id is not None
         direcao = "entrada" if autor == "cliente" else "saida"
@@ -121,7 +136,7 @@ class RepositorioPainelEmMemoria:
                 TipoMensagem.TEXTO,
                 texto,
                 None,
-                self._tick(),
+                em or self._tick(),
             )  # fmt: skip
         )
 
@@ -140,12 +155,18 @@ class RepositorioPainelEmMemoria:
 
     # --- porta ------------------------------------------------------------------------------
 
+    def _com_ultima_mensagem(self, lead: LeadRegistro) -> LeadRegistro:
+        instantes = [m.criada_em for m in self._mensagens.get(lead.id, [])]
+        return replace(lead, ultima_mensagem_em=max(instantes, default=None))
+
     async def listar_leads(self, loja_id: UUID) -> list[LeadRegistro]:
-        return [x for x in self.leads.values() if x.loja_id == loja_id]
+        return [self._com_ultima_mensagem(x) for x in self.leads.values() if x.loja_id == loja_id]
 
     async def obter_lead(self, loja_id: UUID, lead_id: UUID) -> LeadRegistro | None:
         lead = self.leads.get(lead_id)
-        return lead if lead is not None and lead.loja_id == loja_id else None
+        if lead is None or lead.loja_id != loja_id:
+            return None
+        return self._com_ultima_mensagem(lead)
 
     async def listar_mensagens(self, loja_id: UUID, lead_id: UUID) -> list[MensagemRegistro]:
         return list(self._mensagens.get(lead_id, []))
@@ -191,8 +212,14 @@ class RepositorioPainelEmMemoria:
         novo = vendedor_id
         if novo is None and not limpar_vendedor:
             novo = lead.vendedor_id
+        # o gatilho do banco: so a mudanca para um vendedor grava a hora da atribuicao
+        atribuido_em = self._tick() if novo is not None and novo != lead.vendedor_id else None
         self.leads[lead_id] = replace(
-            lead, dono=dono, vendedor_id=novo, vendedor_nome=self._nome_vendedor(novo)
+            lead,
+            dono=dono,
+            vendedor_id=novo,
+            vendedor_nome=self._nome_vendedor(novo),
+            vendedor_atribuido_em=atribuido_em or lead.vendedor_atribuido_em,
         )
         self.adicionar_evento(lead_id, "dono_mudou", payload_evento)
 
@@ -222,3 +249,58 @@ class RepositorioPainelEmMemoria:
         del self.leads[lead_id]
         self._mensagens.pop(lead_id, None)
         return True
+
+
+class VistosEmMemoria:
+    """Vistos por login e a leitura da pendencia sobre o repositorio em memoria do painel."""
+
+    def __init__(self, repo: RepositorioPainelEmMemoria) -> None:
+        self._repo = repo
+        self.registros: dict[tuple[UUID, UUID], datetime] = {}
+        """(lead, usuario) -> visto_em."""
+
+    async def marcar_visto(
+        self, loja_id: UUID, lead_id: UUID, usuario_id: UUID, em: datetime
+    ) -> None:
+        chave = (lead_id, usuario_id)
+        self.registros[chave] = max(em, self.registros.get(chave, em))
+
+    async def dados_de_pendencia(
+        self, loja_id: UUID, *, usuario_id: UUID, gerente: bool
+    ) -> DadosPendencia:
+        repo = self._repo
+        logins = {
+            uid: vendedor
+            for uid, (loja, _nome, vendedor) in repo._logins.items()  # noqa: SLF001
+            if loja == loja_id and vendedor is not None
+        }
+        meu = repo._logins.get(usuario_id, (loja_id, None, None))[2]  # noqa: SLF001
+        leads = [x for x in repo.leads.values() if x.loja_id == loja_id]
+        vistos_do_login = {
+            lead: em for (lead, uid), em in self.registros.items() if uid == usuario_id
+        }
+        vistos_dos_donos: Mapping[UUID, datetime] = {}
+        if gerente:
+            vendedor_do_lead = {x.id: x.vendedor_id for x in leads}
+            vistos_dos_donos = {
+                lead: em
+                for (lead, uid), em in self.registros.items()
+                if uid in logins and logins[uid] == vendedor_do_lead.get(lead)
+            }
+        mensagens: dict[UUID, list[datetime]] = {}
+        if meu is not None:
+            for lead in leads:
+                if lead.vendedor_id != meu:
+                    continue
+                mensagens[lead.id] = [
+                    m.criada_em
+                    for m in repo._mensagens.get(lead.id, [])  # noqa: SLF001
+                    if m.autor == AUTOR_CLIENTE
+                ]
+        return DadosPendencia(
+            vendedor_do_login=meu,
+            vistos_do_login=vistos_do_login,
+            vistos_dos_donos=vistos_dos_donos,
+            vendedores_com_login=frozenset(logins.values()),
+            mensagens_cliente=mensagens,
+        )
