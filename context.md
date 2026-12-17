@@ -289,6 +289,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | EQ-401 | Ganho fora do horário no Desempenho e horário da loja em grade | `task/053-ganho-fora-do-horario` | 2026-12-17 | 🟡 planejado (spec `docs/specs/053-ganho-fora-do-horario/`; onda 1: EQ-402 horário da loja no backend e EQ-403 métricas fora do horário; onda 2: EQ-404 faixa no Desempenho, EQ-405 grade em Ajustes e Onboarding, EQ-406 IA informa o horário da grade) |
 | EQ-401 | Ganho fora do horário no Desempenho e horário da loja em grade | `task/053-ganho-fora-do-horario` | 2026-12-17 | ✅ implementado (spec `docs/specs/053-ganho-fora-do-horario/`; PR em revisão, merge depois da avaliação local; onda 1: EQ-402 horário da loja no backend e EQ-403 métricas fora do horário; onda 2: EQ-404 faixa no Desempenho, EQ-405 grade em Ajustes e Onboarding, EQ-406 IA informa o horário da grade) |
 | EQ-408 | O código para de reescrever a resposta da IA (etapa 2 do próximo passo único) | `task/054-codigo-nao-reescreve` | 2026-12-17 | ✅ implementado (spec `docs/specs/054-codigo-nao-reescreve/`, subtarefas EQ-409 a EQ-414; PR em revisão, merge depois da avaliação local) |
+| EQ-424 | Correções do cadastro do ERP vistas em produção (IMEI no nome, marca repetida, modelo da IA, falhas e teto, menu "Estoque") | `task/055-correcoes-cadastro-erp` | — | 🟡 planejado (spec `docs/specs/055-correcoes-cadastro-erp/`, subtarefas EQ-425 a EQ-427; inclui a EQ-318) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -357,6 +358,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | EQ-389 | EQ-390 decisor e contratos | EQ-391 turno e prompt, EQ-392 ganchos, EQ-393 ferramentas de produto, EQ-394 ferramentas de negociação e fechamento | EQ-395 regressão de 2026-12-17, varredura e eval | |
 | EQ-346 | EQ-347 aplicação (voltar da fila, lote, importados, alertas, EQ-315) | EQ-348 API + cliente TS + hooks, EQ-349 peças da tela | EQ-350 Pendentes, EQ-351 Regras, EQ-352 Importados, EQ-353 menu, faixa, selo e Ajustes |
 | EQ-408 | EQ-409 valores e contagem, EQ-410 ameaça, EQ-411 troca presumida e repetição, EQ-412 retorno, EQ-413 prompt | EQ-414 ligar no turno, evento e eval | | |
+| EQ-424 | EQ-425 tradução (IMEI e marca no nome), EQ-426 sugestão da IA (modelo, log, teto), EQ-427 menu "Estoque" | | | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
