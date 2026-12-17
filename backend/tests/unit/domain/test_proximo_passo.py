@@ -737,3 +737,16 @@ def test_equivalente_nao_cai_com_o_aparelho_que_ja_estava_na_ficha() -> None:
     assert not ja_resolvido(oferta, Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 16")))
     assert ja_resolvido(oferta, Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 15")))
     assert "na_ficha" not in texto_do_objetivo(decidir(_situacao(candidatos=(oferta,))))
+
+
+def test_horario_da_retirada_com_opcoes_pergunta_qual_das_opcoes() -> None:
+    """Eval real de 2026-12-17 (spec 054, `cenario_retirada_loja_fechada_t4`): com as opcoes que o
+    `agendar_retirada` sugeriu, a pergunta "Qual horario fica bom?" levava a IA a perguntar em
+    aberto; a pergunta-modelo passa a ser qual das opcoes o cliente prefere."""
+    c = Candidato(
+        Passo.HORARIO_RETIRADA, "agendar_retirada", {"opcoes": "sábado, 21/11; segunda, 23/11"}
+    )
+    o = decidir(_situacao(candidatos=(c,)))
+    assert o.pergunta_modelo is not None and "dessas opções" in o.pergunta_modelo
+    sem = decidir(_situacao(candidatos=(Candidato(Passo.HORARIO_RETIRADA, "agendar_retirada"),)))
+    assert sem.pergunta_modelo == "Qual horário fica bom para você retirar?"
