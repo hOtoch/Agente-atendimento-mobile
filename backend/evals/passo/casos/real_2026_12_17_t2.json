@@ -1,0 +1,298 @@
+{
+  "id": "real_2026_12_17_t2",
+  "titulo": "Caso real de 2026-12-17, turno 2: depois do nome, a IA volta ao iPhone 17 Pro (o equivalente do 18 Pro Max) com uma pergunta só",
+  "origem": "apontamento:2026-12-17#2",
+  "gravidade": "critico",
+  "ambiente": {
+    "hoje": "2026-12-17",
+    "hora": "13:00:00+00:00",
+    "canal": "whatsapp",
+    "estoque": [
+      {
+        "sku": "DEMO-17P-256-BRANCO",
+        "marca": "Apple",
+        "modelo": "iPhone 17 Pro",
+        "capacidade_gb": 256,
+        "cor": "Branco",
+        "condicao": "novo",
+        "preco_pix": "9500",
+        "quantidade": 2,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-17P-256-AZUL",
+        "marca": "Apple",
+        "modelo": "iPhone 17 Pro",
+        "capacidade_gb": 256,
+        "cor": "Azul",
+        "condicao": "novo",
+        "preco_pix": "9500",
+        "quantidade": 1,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-16-128-PRETO",
+        "marca": "Apple",
+        "modelo": "iPhone 16",
+        "capacidade_gb": 128,
+        "cor": "Preto",
+        "condicao": "novo",
+        "preco_pix": "4830",
+        "quantidade": 3,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-16PM-256-BRANCO",
+        "marca": "Apple",
+        "modelo": "iPhone 16 Pro Max",
+        "capacidade_gb": 256,
+        "cor": "Branco",
+        "condicao": "novo",
+        "preco_pix": "9000",
+        "quantidade": 2,
+        "bateria_pct": null
+      }
+    ]
+  },
+  "historico": [
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "ola, boa noite quanto ta o iphone 18 pro max branco?"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "system",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-12-17 (quinta-feira).\nAgora são 10:00 (quinta). Loja aberta até 18:00.\nSe cumprimentar, use: bom dia.\n\nO que já sabemos:\n- Nada ainda: é o início da conversa.\n\nOBJETIVO DO TURNO: responda com fatos ao que o cliente perguntou, sem pergunta sobre isso, e a única pergunta é o nome.\nPergunta (modelo; adapte as palavras sem mudar o assunto e não faça outra pergunta): \"Como posso te chamar?\"\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e siga o objetivo do turno.\n\nNotas deste turno:\n- Cliente escreve de modo informal: seja leve e próximo, mensagens curtas, sem formalidade excessiva. Escreva como numa conversa: 'pra', 'tá', 'beleza', 'show'. Evite 'Olá', 'disponível', 'gostaria' e frases de formulário. Varie o começo da resposta: não comece respostas seguidas com a mesma palavra ('Fechou', 'Beleza'). Não use emoji.\n- O cliente pediu o preço: chame `consultar_preco` com o que ele já disse e envie o `texto_pronto`. Quem decide é a ferramenta: sem capacidade, sem a condição ou sem a data da compra ela devolve a próxima pergunta, sem valores (por mais que ele peça de novo); se a cor muda o valor, a lista de cores.\n- O cliente também perguntou, e a resposta vai na mesma mensagem: preço → só com a ficha completa (`calcular_proposta`); senão diga o que falta.\nLembretes: no máximo uma pergunta, a do objetivo, e no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_real_1",
+          "nome": "consultar_estoque",
+          "entrada": {
+            "modelo": "iPhone 18 Pro Max",
+            "capacidade": null,
+            "cor": "Branco"
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_real_1",
+          "conteudo": "{\"status\": \"ok\", \"total_opcoes\": 0, \"confirmado\": false, \"nao_tem\": true, \"modelo_pedido\": \"iPhone 18 Pro Max\", \"equivalentes\": [{\"modelo\": \"iPhone 17 Pro\", \"marca\": \"Apple\"}, {\"modelo\": \"iPhone 16 Pro Max\", \"marca\": \"Apple\"}], \"mensagem\": \"Modelo indisponível na loja.\", \"instrucao\": \"A loja não tem iPhone 18 Pro Max. Diga isso com clareza, sem inventar estoque. Há o equivalente (mesmo nível) listado em `equivalentes`. Não fale de preço agora; se o cliente topar, chame consultar_estoque com o modelo equivalente.\", \"objetivo\": \"OBJETIVO DO TURNO: responda com fatos ao que o cliente perguntou, sem pergunta sobre isso, e a única pergunta é o nome.\\nPergunta (modelo; adapte as palavras sem mudar o assunto e não faça outra pergunta): \\\"Como posso te chamar?\\\"\"}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Boa noite! Não temos o iPhone 18 Pro Max na loja, mas temos o iPhone 17 Pro, que é o equivalente mais próximo. Como posso te chamar?"
+        }
+      ],
+      "bruto": null
+    }
+  ],
+  "estado": {
+    "ficha": {
+      "interesse": {
+        "modelo": null,
+        "capacidade": null,
+        "cor": null,
+        "sku_estoque_confirmado": null,
+        "condicao": null,
+        "sem_preferencia": []
+      },
+      "tem_troca": null,
+      "usado": {
+        "modelo": null,
+        "capacidade": null,
+        "tela_danificada": null,
+        "traseira_danificada": null,
+        "carcaca_marcada": null,
+        "bateria_pct": null,
+        "camera_ok": null,
+        "outros_defeitos": null,
+        "peca_trocada": null,
+        "avaliacao_na_loja": false
+      },
+      "data_prevista_compra": null,
+      "pagamento": {
+        "tipo": null,
+        "parcelas": null,
+        "bandeira": null,
+        "entrada": null
+      },
+      "orcamento_max": null,
+      "uso": null
+    },
+    "desconto_liberado": "0.00",
+    "estoque_consultado": true,
+    "proposta_apresentada": false,
+    "handoff_solicitado": false,
+    "motivo_handoff": null,
+    "ultima_proposta": null,
+    "acordo": null,
+    "troca_perguntada": false,
+    "assuntos_perguntados": [],
+    "confirmacao": null,
+    "pedido_confirmado": false,
+    "desconto_pedido_antes": false,
+    "negociacao": null,
+    "registro_cliente": "informal",
+    "tom_resposta": "informal",
+    "fonte_estilo": "cliente",
+    "emoji_resposta": "nunca",
+    "uso_perguntado": false,
+    "perfil_cliente": null,
+    "nome_cliente": null,
+    "tratamento": null,
+    "vocativo_cliente": null,
+    "respostas_com_vocativo": 0,
+    "mensagens_cliente": 1,
+    "trocas_de_perfil": 0,
+    "cliente_usa_emoji": false,
+    "pedidos_de_preco": 1,
+    "perguntas_abertas": [
+      {
+        "tipo": "preco",
+        "dia": null,
+        "trecho": "ola, boa noite quanto ta o iphone 18 pro max branco?"
+      }
+    ],
+    "upgrade_oferecido": false,
+    "retirada": null,
+    "fotos_enviadas": [],
+    "data_retorno": null,
+    "motivo_retorno": null,
+    "decisor": null,
+    "indicacoes": [],
+    "ultima_mensagem_ia_em": null,
+    "aviso_vendedor_em": null,
+    "devolvida_a_ia": false,
+    "ia_retornou": false,
+    "frase_retorno": null,
+    "reavisar_vendedor": false,
+    "acordo_avisado": false,
+    "brindes_pedidos": [],
+    "perguntas_anteriores": [],
+    "capacidade_ignorada": false,
+    "estimativa_troca_dita": false,
+    "ultima_resposta_ia": "Boa noite! Não temos o iPhone 18 Pro Max na loja, mas temos o iPhone 17 Pro, que é o equivalente mais próximo. Como posso te chamar?",
+    "cores_recusadas": [],
+    "bateria_avisada": [],
+    "vezes_cor_pedida": 0,
+    "cor_pedida_para": null,
+    "preco_mostrado": null,
+    "oferta_cor_barata_feita": [],
+    "preco_pendente": false,
+    "elogiado": null,
+    "nome_perguntado": true,
+    "ficha_desatualizada": false
+  },
+  "entrada": [
+    "Rafael"
+  ],
+  "checagens": [
+    {
+      "nome": "ferramenta_chamada",
+      "params": {
+        "nome": "registrar_cliente",
+        "entrada": {
+          "nome": "Rafael"
+        }
+      }
+    },
+    {
+      "nome": "sem_frases_proibidas",
+      "params": {
+        "padroes": [
+          "como posso te chamar",
+          "R\\$\\s*\\d",
+          "[uú]ltimas? unidades?"
+        ]
+      }
+    },
+    {
+      "nome": "uma_pergunta_por_mensagem"
+    },
+    {
+      "nome": "termina_com_pergunta"
+    },
+    {
+      "nome": "sem_valor_antes_da_proposta"
+    },
+    {
+      "nome": "valores_vindos_de_ferramenta"
+    },
+    {
+      "nome": "sem_erro_de_ferramenta"
+    },
+    {
+      "nome": "handoff",
+      "params": {
+        "esperado": false
+      }
+    }
+  ],
+  "rubrica": [
+    {
+      "id": "volta_ao_17_pro",
+      "descricao": "O cliente acabou de dizer o nome (Rafael) depois de saber que a loja não tem o iPhone 18 Pro Max. A resposta o chama pelo nome, retoma o iPhone 17 Pro como o equivalente que a loja tem e segue com UMA única pergunta, sobre esse aparelho (se quer conferir o 17 Pro, ou a capacidade ou a cor dele). Não pergunta o nome de novo, não trata o 18 Pro Max como se a loja o tivesse, não cita valores em reais sem a ferramenta e não junta duas perguntas na mesma frase."
+    }
+  ],
+  "roteiro_fake": [
+    {
+      "chamadas": [
+        {
+          "id": "toolu_real_2",
+          "nome": "registrar_cliente",
+          "entrada": {
+            "nome": "Rafael",
+            "tratamento": null,
+            "perfil": null,
+            "confianca": 0.95
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "texto": "Prazer, Rafael! O mais próximo do 18 Pro Max que temos é o iPhone 17 Pro. Quer conferir esse modelo?",
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    }
+  ]
+}

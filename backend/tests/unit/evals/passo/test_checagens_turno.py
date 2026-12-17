@@ -162,3 +162,30 @@ def test_sem_erro_de_ferramenta() -> None:
     quebrada = ExecucaoFerramenta("x", {}, {}, erro=True, erro_interno=True)
     assert _rodar("sem_erro_de_ferramenta", _t(quebrada))[0] is False
     assert _rodar("sem_erro_de_ferramenta", _t(_ferr("x")))[0] is True
+
+
+def test_termina_com_pergunta_respeita_o_objetivo_nenhum() -> None:
+    """Spec 052: onde o objetivo e `NENHUM` (ameaca, contraproposta, sem pergunta obrigatoria...)
+    a resposta sem pergunta esta certa; com outro objetivo, ou sem ferramenta que o traga, a
+    cobranca de antes continua."""
+    from app.domain.proximo_passo import ModoResposta, MotivoSemPergunta, Objetivo, Passo
+    from app.domain.proximo_passo import texto_do_objetivo as texto
+
+    def nenhum(motivo: MotivoSemPergunta | None) -> str:
+        return texto(Objetivo(Passo.NENHUM, ModoResposta.NORMAL, None, {}, motivo))
+
+    capacidade = texto(
+        Objetivo(Passo.CAPACIDADE, ModoResposta.NORMAL, "Qual capacidade?", {}, None)
+    )
+    resposta = MensagemAgente("Consegui R$ 100 a menos: fica R$ 4.730 no Pix.")
+
+    def turno(objetivo: str | None) -> Transcricao:
+        eventos: list[Any] = [MensagemCliente("faz mais barato?")]
+        if objetivo is not None:
+            eventos.append(_ferr("liberar_desconto", objetivo=objetivo))
+        return _t(*eventos, resposta, MarcaTurno())
+
+    for motivo in (None, *MotivoSemPergunta):
+        assert _rodar("termina_com_pergunta", turno(nenhum(motivo))) == (True, True), motivo
+    assert _rodar("termina_com_pergunta", turno(capacidade))[0] is False
+    assert _rodar("termina_com_pergunta", turno(None))[0] is False
