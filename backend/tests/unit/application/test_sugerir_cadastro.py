@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
+
+import pytest
 
 from app.application.cadastro_erp_memoria import RepositorioCadastroErpMemoria
 from app.application.llm import LLMIndisponivel
@@ -123,14 +126,40 @@ async def test_ia_sem_resposta_vira_invalida() -> None:
     assert await ctx.status(loja, 1) is StatusSugestao.INVALIDA
 
 
-async def test_erro_da_ia_fica_erro_e_e_pedido_de_novo_na_rodada_seguinte() -> None:
+async def test_erro_da_ia_fica_erro_so_volta_no_dia_seguinte() -> None:
+    """EQ-426: o erro era repetido a cada 5 minutos; agora so no dia seguinte (Brasilia)."""
     ctx = Contexto(SugeridorFalso(LLMIndisponivel("fora"), _ok()))
     loja = uuid4()
     await ctx.fila(loja, 1)
     assert await ctx.caso.executar() == 0
     assert await ctx.status(loja, 1) is StatusSugestao.ERRO
+    # mesma data: nao tenta de novo
+    assert await ctx.caso.executar() == 0
+    assert len(ctx.sugeridor.chamadas) == 1
+    ctx.relogio.t = T0 + timedelta(days=1)
     assert await ctx.caso.executar() == 1
     assert await ctx.status(loja, 1) is StatusSugestao.SUGERIDA
+
+
+async def test_erro_da_ia_vai_para_o_log_com_loja_item_e_motivo(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """EQ-426: em producao as chamadas falhavam (modelo errado para o provedor) sem nada no log."""
+    ctx = Contexto(
+        SugeridorFalso(LLMIndisponivel("modelo nao existe", status=404, modelo="claude-haiku-5-5"))
+    )
+    loja = uuid4()
+    await ctx.fila(loja, 7)
+    with caplog.at_level(logging.WARNING, logger="app.application.sugerir_cadastro"):
+        await ctx.caso.executar()
+    (registro,) = [r for r in caplog.records if r.name == "app.application.sugerir_cadastro"]
+    assert registro.levelno == logging.WARNING
+    assert registro.getMessage() == "sugestao do cadastro falhou"
+    assert registro.__dict__["loja_id"] == str(loja)
+    assert registro.__dict__["erp_produto_id"] == 7
+    assert registro.__dict__["status"] == 404
+    assert registro.__dict__["modelo"] == "claude-haiku-5-5"
+    assert registro.__dict__["motivo"] == "modelo nao existe"
 
 
 async def test_erro_num_item_nao_perde_os_outros() -> None:
@@ -206,3 +235,17 @@ async def test_respeita_o_limite_da_rodada() -> None:
     await ctx.fila(loja, 1, 2, 3)
     assert await ctx.caso.executar(limite=2) == 2
     assert await ctx.status(loja, 3) is None
+
+
+async def test_loja_no_teto_nao_ocupa_a_rodada_das_outras() -> None:
+    """EQ-318: a loja no teto, com mais pendentes que o limite, deixava as outras sem sugestao."""
+    ctx = Contexto(SugeridorFalso(), teto=1)
+    a, b = uuid4(), uuid4()
+    await ctx.fila(a, 1, 2, 3)  # pendentes mais antigos
+    assert await ctx.caso.executar(limite=1) == 1  # a loja A gasta o teto de hoje
+    await ctx.repo.registrar_leitura(
+        b, [pendente(9)], VAZIO, em=T0 - timedelta(minutes=5)
+    )  # criada depois dos da A
+    assert await ctx.caso.executar(limite=2) == 1
+    assert await ctx.status(b, 9) is StatusSugestao.SUGERIDA
+    assert await ctx.status(a, 2) is None  # nem foi marcada como teto: nem entrou na rodada

@@ -46,8 +46,13 @@ class RepositorioCadastroErp(Protocol):
         """False = ja resolvido (nao havia o que remover)."""
         ...
 
-    async def pendentes_para_sugerir(self, limite: int) -> list[tuple[UUID, PendenteGuardado]]:
-        """Status `None`, `ERRO` ou `TETO`; os mais antigos primeiro."""
+    async def pendentes_para_sugerir(
+        self, limite: int, *, hoje: date, teto: int
+    ) -> list[tuple[UUID, PendenteGuardado]]:
+        """Sem sugestao (`None`), `TETO`, ou `ERRO` com `sugerido_em` antes de `hoje` (dia de
+        Brasilia: o erro so e repetido no dia seguinte); os mais antigos primeiro.
+
+        Fora as lojas que ja gastaram o `teto` de `hoje` (senao ocupariam a rodada inteira)."""
         ...
 
     async def gravar_sugestao(

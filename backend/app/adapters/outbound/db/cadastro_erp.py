@@ -8,14 +8,14 @@ int, enums viram o valor e conjuntos viram listas ordenadas (jsonb nao tem conju
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from types import MappingProxyType
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import case, delete, func, or_, select, update
+from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,7 +39,7 @@ from app.domain.valores import Capacidade, Dinheiro
 
 _FUSO = ZoneInfo("America/Sao_Paulo")
 
-_STATUS_PARA_REPETIR = (StatusSugestao.ERRO.value, StatusSugestao.TETO.value)
+_STATUS_PARA_REPETIR = (StatusSugestao.TETO.value,)
 _STATUS_QUE_GASTAM = (StatusSugestao.SUGERIDA, StatusSugestao.INVALIDA)
 
 
@@ -384,16 +384,32 @@ class RepositorioCadastroErpSql:
         )
         return resultado.first() is not None
 
-    async def pendentes_para_sugerir(self, limite: int) -> list[tuple[UUID, PendenteGuardado]]:
+    async def pendentes_para_sugerir(
+        self, limite: int, *, hoje: date, teto: int
+    ) -> list[tuple[UUID, PendenteGuardado]]:
         if limite <= 0:
             return []
+        inicio_de_hoje = datetime.combine(hoje, time.min, tzinfo=_FUSO)
+        loja_no_teto = (
+            select(CadastroErpRegrasRow.loja_id)
+            .where(
+                CadastroErpRegrasRow.sugestoes_dia == hoje,
+                CadastroErpRegrasRow.sugestoes_qtd >= teto,
+            )
+            .scalar_subquery()
+        )
         linhas = await self._s.execute(
             select(CadastroErpPendenteRow)
             .where(
                 or_(
                     CadastroErpPendenteRow.status_sugestao.is_(None),
                     CadastroErpPendenteRow.status_sugestao.in_(_STATUS_PARA_REPETIR),
-                )
+                    and_(
+                        CadastroErpPendenteRow.status_sugestao == StatusSugestao.ERRO.value,
+                        CadastroErpPendenteRow.sugerido_em < inicio_de_hoje,
+                    ),
+                ),
+                CadastroErpPendenteRow.loja_id.not_in(loja_no_teto),
             )
             .order_by(
                 CadastroErpPendenteRow.criado_em,

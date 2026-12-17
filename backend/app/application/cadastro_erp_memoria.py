@@ -22,7 +22,7 @@ from app.domain.cadastro_erp import (
 )
 
 _FUSO = ZoneInfo("America/Sao_Paulo")
-_REPETIR = (None, StatusSugestao.ERRO, StatusSugestao.TETO)
+_REPETIR = (None, StatusSugestao.TETO)
 _GASTAM = (StatusSugestao.SUGERIDA, StatusSugestao.INVALIDA)
 
 
@@ -91,9 +91,26 @@ class RepositorioCadastroErpMemoria:
     async def remover_pendente(self, loja_id: UUID, erp_produto_id: int) -> bool:
         return self._fila.pop((loja_id, erp_produto_id), None) is not None
 
-    async def pendentes_para_sugerir(self, limite: int) -> list[tuple[UUID, PendenteGuardado]]:
+    async def pendentes_para_sugerir(
+        self, limite: int, *, hoje: date, teto: int
+    ) -> list[tuple[UUID, PendenteGuardado]]:
+        no_teto = {
+            loja_id
+            for loja_id, loja in self._lojas.items()
+            if loja.dia == hoje and loja.qtd >= teto
+        }
+
+        def volta(g: PendenteGuardado) -> bool:
+            if g.status_sugestao in _REPETIR:
+                return True
+            return (
+                g.status_sugestao is StatusSugestao.ERRO
+                and g.sugerido_em is not None
+                and g.sugerido_em.astimezone(_FUSO).date() < hoje
+            )
+
         candidatos = [
-            (loja, g) for (loja, _), g in self._fila.items() if g.status_sugestao in _REPETIR
+            (loja, g) for (loja, _), g in self._fila.items() if loja not in no_teto and volta(g)
         ]
         candidatos.sort(key=lambda c: (c[1].criado_em, c[0], c[1].pendente.item.erp_produto_id))
         return candidatos[: max(limite, 0)]
