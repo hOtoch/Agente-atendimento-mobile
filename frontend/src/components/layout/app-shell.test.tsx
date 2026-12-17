@@ -44,11 +44,12 @@ vi.mock("@/lib/sessao", async (importOriginal) => ({
   }),
 }))
 
-const api = vi.hoisted(() => ({ GET: vi.fn() }))
+const api = vi.hoisted(() => ({ GET: vi.fn(), assinar: vi.fn() }))
 
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   api: { GET: api.GET },
+  assinarEventosLoja: api.assinar,
 }))
 
 vi.mock("next/navigation", () => ({
@@ -68,6 +69,8 @@ beforeEach(() => {
   rota.sair.mockReset()
   api.GET.mockReset()
   api.GET.mockResolvedValue({ data: { total: 0 } })
+  api.assinar.mockReset()
+  api.assinar.mockReturnValue(() => {})
   localStorage.clear()
 })
 
@@ -109,13 +112,13 @@ describe("AppShell por papel", () => {
     render(<AppShell>x</AppShell>)
     expect(links().map((l) => l[0])).toEqual(["Hoje", "Conversas"])
     expect(screen.queryByText(/onboarding/i)).toBeNull()
-    expect(api.GET).not.toHaveBeenCalled()
+    expect(api.GET).not.toHaveBeenCalledWith("/lojas/{loja_id}/onboarding", expect.anything())
   })
 
   it("vendedor com a loja liberada não consulta o onboarding (a API é do gerente)", () => {
     rota.papel = "vendedor"
     render(<AppShell>x</AppShell>)
-    expect(api.GET).not.toHaveBeenCalled()
+    expect(api.GET).not.toHaveBeenCalledWith("/lojas/{loja_id}/onboarding", expect.anything())
   })
 
   it("gerente: o menu completo de hoje", () => {
@@ -508,5 +511,119 @@ describe("AppShell", () => {
       expect(document.documentElement).not.toHaveClass("dark")
       expect(localStorage.getItem(CHAVE_TEMA)).toBe("claro")
     })
+  })
+})
+
+
+describe("AppShell: avisos de conversas", () => {
+  const LEADS = ["11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"]
+
+  function pendencias(leads: string[]) {
+    api.GET.mockImplementation(async (caminho: string) =>
+      caminho === "/lojas/{loja_id}/leads/pendencias" ? { data: { total: leads.length, leads } } : { data: { total: 0 } },
+    )
+  }
+
+  const nav = () => screen.getByRole("navigation", { name: /principal/i })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    document.title = ""
+  })
+
+  it("número ao lado de Conversas no menu e '(2) título' na aba", async () => {
+    document.title = "Conversas · EquAItor"
+    pendencias(LEADS)
+    render(<AppShell>x</AppShell>)
+    const link = within(nav()).getByRole("link", { name: /^Conversas/ })
+    await waitFor(() => expect(link).toHaveTextContent("2"))
+    expect(link).toHaveTextContent("2 precisam de você")
+    expect(document.title).toBe("(2) Conversas · EquAItor")
+    // só o item de Conversas leva o número
+    expect(within(nav()).getByRole("link", { name: "Hoje" })).not.toHaveTextContent("2")
+  })
+
+  it("sem pendências: o menu fica sem número e o título intacto", async () => {
+    document.title = "Conversas · EquAItor"
+    pendencias([])
+    render(<AppShell>x</AppShell>)
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/lojas/{loja_id}/leads/pendencias", expect.anything()))
+    expect(within(nav()).getByRole("link", { name: "Conversas" })).toBeInTheDocument()
+    expect(document.title).toBe("Conversas · EquAItor")
+  })
+
+  it("vendedor também vê o número", async () => {
+    rota.papel = "vendedor"
+    pendencias(LEADS.slice(0, 1))
+    render(<AppShell>x</AppShell>)
+    await waitFor(() => expect(within(nav()).getByRole("link", { name: /^Conversas/ })).toHaveTextContent("1"))
+  })
+
+  it("a barra recolhida mostra o número no ícone e nomeia o link", async () => {
+    localStorage.setItem(CHAVE_BARRA, "1")
+    pendencias(LEADS)
+    render(<AppShell>x</AppShell>)
+    await waitFor(() =>
+      expect(within(nav()).getByRole("link", { name: "Conversas, 2 precisam de você" })).toBeInTheDocument(),
+    )
+  })
+
+  it("admin geral: sem número, sem botões de aviso e sem consulta de pendências", async () => {
+    rota.admin = true
+    rota.lojaId = ""
+    render(<AppShell>x</AppShell>)
+    await waitFor(() => expect(api.GET).toHaveBeenCalled())
+    expect(api.GET).not.toHaveBeenCalledWith("/lojas/{loja_id}/leads/pendencias", expect.anything())
+    expect(screen.queryByRole("button", { name: "Silenciar" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Ativar avisos" })).toBeNull()
+  })
+
+  it("Silenciar é lembrado no navegador e dá para tirar do silêncio", async () => {
+    const user = userEvent.setup()
+    pendencias([])
+    render(<AppShell>x</AppShell>)
+    const [silenciar] = screen.getAllByRole("button", { name: "Silenciar" })
+    await user.click(silenciar)
+    expect(localStorage.getItem("equaitor:avisos-silenciados")).toBe("1")
+    expect(screen.queryByRole("button", { name: "Silenciar" })).toBeNull()
+    await user.click(screen.getAllByRole("button", { name: "Tirar do silêncio" })[0])
+    expect(localStorage.getItem("equaitor:avisos-silenciados")).toBeNull()
+  })
+
+  function notificacao(permissao: NotificationPermission) {
+    const pedir = vi.fn().mockImplementation(async () => {
+      Falsa.permission = "granted"
+      return "granted"
+    })
+    class Falsa {
+      static permission = permissao
+      static requestPermission = pedir
+    }
+    vi.stubGlobal("Notification", Falsa)
+    return pedir
+  }
+
+  it("Ativar avisos pede a permissão e some depois de concedida", async () => {
+    const user = userEvent.setup()
+    const pedir = notificacao("default")
+    pendencias([])
+    render(<AppShell>x</AppShell>)
+    await user.click(screen.getAllByRole("button", { name: "Ativar avisos" })[0])
+    expect(pedir).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Ativar avisos" })).toBeNull())
+  })
+
+  it("permissão negada: o botão Ativar avisos não aparece", () => {
+    notificacao("denied")
+    pendencias([])
+    render(<AppShell>x</AppShell>)
+    expect(screen.queryByRole("button", { name: "Ativar avisos" })).toBeNull()
+    expect(screen.getAllByRole("button", { name: "Silenciar" }).length).toBeGreaterThan(0)
+  })
+
+  it("navegador sem notificações: sem o botão Ativar avisos", () => {
+    pendencias([])
+    render(<AppShell>x</AppShell>)
+    expect(screen.queryByRole("button", { name: "Ativar avisos" })).toBeNull()
   })
 })
