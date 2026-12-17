@@ -76,7 +76,13 @@ export function Inbox({ lojaId, leadId, onSelecionar, cliente = api, assinar }: 
         )}
       </div>
 
-      <div className="grid h-[calc(100dvh-14rem)] min-h-96 gap-4 lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_20rem]">
+      {/* No celular, com a conversa aberta, ela cobre a tela (`TelaCheiaMovel`) e a grade não ocupa altura. */}
+      <div
+        className={cn(
+          "grid h-[calc(100dvh-14rem)] min-h-96 gap-4 lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_20rem]",
+          leadId && "max-lg:h-0 max-lg:min-h-0",
+        )}
+      >
         <ListaConversas
           conversas={visiveis}
           opcoesFiltro={opcoesFiltro}

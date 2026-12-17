@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { MessageBubble } from "@/components/ui/message-bubble"
 import { Skeleton } from "@/components/ui/skeleton"
+import { TelaCheiaMovel } from "@/components/ui/tela-cheia-movel"
 import { Textarea } from "@/components/ui/textarea"
 import type { Cliente as ClienteApontamentos } from "@/features/apontamentos/api"
 import { ApontamentosDaMensagem } from "@/features/apontamentos/apontamentos-da-mensagem"
@@ -96,8 +97,13 @@ export function Conversa({
 
   if (status === "erro") {
     return (
-      <section aria-label="Conversa" className={cn("min-h-0 flex-col gap-2", className)}>
-        <div>{barraVoltar}</div>
+      <TelaCheiaMovel
+        aria-label="Conversa"
+        cabecalho={barraVoltar}
+        classeCabecalho="p-2 lg:p-0 lg:pb-2"
+        classeCorpo="flex flex-col p-3 lg:p-0"
+        className={cn("min-h-0 flex-col", className)}
+      >
         <EmptyState
           title="Não foi possível abrir a conversa"
           description="O cliente pode não existir mais ou o servidor caiu."
@@ -107,20 +113,25 @@ export function Conversa({
             </Button>
           }
         />
-      </section>
+      </TelaCheiaMovel>
     )
   }
 
   if (!detalhe) {
     return (
-      <section aria-label="Conversa" className={cn("min-h-0 flex-col gap-2", className)}>
-        <div>{barraVoltar}</div>
+      <TelaCheiaMovel
+        aria-label="Conversa"
+        cabecalho={barraVoltar}
+        classeCabecalho="p-2 lg:p-0 lg:pb-2"
+        classeCorpo="p-3 lg:p-0"
+        className={cn("min-h-0 flex-col", className)}
+      >
         <div role="status" aria-label="Carregando conversa" className="flex flex-col gap-2">
           <Skeleton className="h-10 w-1/2" />
           <Skeleton className="h-16 w-3/4" />
           <Skeleton className="ml-auto h-16 w-3/4" />
         </div>
-      </section>
+      </TelaCheiaMovel>
     )
   }
 
@@ -149,81 +160,93 @@ export function Conversa({
     }
   }
 
-  return (
-    <section aria-label="Conversa" className={cn("min-h-0 flex-col rounded-lg border border-border bg-card", className)}>
-      <header className="flex items-center gap-2 border-b border-border px-3 py-2">
-        {barraVoltar}
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-sm font-semibold text-foreground">{contato.titulo}</h2>
-          <p className="truncate text-xs text-muted-foreground">{contato.detalhe}</p>
-        </div>
-        <DonoBadge dono={dono.tipo} />
-        <Button variant="outline" size="sm" className="xl:hidden" onClick={onVerFicha}>
-          Ver ficha
-        </Button>
-      </header>
-
-      <div ref={lista} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
-        {detalhe.mensagens.length === 0 ? (
-          <EmptyState title="Sem mensagens" description="Quando o cliente escrever, a conversa aparece aqui." />
-        ) : (
-          detalhe.mensagens.map((m) => (
-            <div key={m.id} className="flex min-w-0 flex-col gap-1">
-              <MessageBubble
-                lado={m.autor === "cliente" ? "cliente" : "atendente"}
-                tipo={m.tipo}
-                texto={m.texto}
-                midiaUrl={m.midia_url}
-                transcricao={m.transcricao}
-                horario={m.criada_em}
-                autor={autorDoBalao(m)}
-                origem={m.autor === "ia" ? "ia" : m.autor === "vendedor" ? "pessoa" : undefined}
-                erro={semCanal.has(m.id) ? "Salva no painel; o canal ainda não envia." : undefined}
-              />
-              {m.autor === "ia" && lojaId ? (
-                <ApontamentosDaMensagem controle={apontamentos} mensagemId={m.id} texto={m.texto} alinhar="direita" />
-              ) : null}
-            </div>
-          ))
-        )}
+  const cabecalho = (
+    <>
+      {barraVoltar}
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate text-sm font-semibold text-foreground">{contato.titulo}</h2>
+        <p className="truncate text-xs text-muted-foreground">{contato.detalhe}</p>
       </div>
+      {/* no celular a situação já está no rodapé: o selo só ocuparia o lugar do nome */}
+      <DonoBadge dono={dono.tipo} className="max-lg:hidden" />
+      <Button variant="outline" size="sm" className="xl:hidden" onClick={onVerFicha}>
+        Ver ficha
+      </Button>
+    </>
+  )
 
-      <footer className="flex flex-col gap-2 border-t border-border p-3">
-        <div className="flex items-center justify-between gap-2">
-          <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-            <UserRound aria-hidden className="size-4 text-muted-foreground" />
-            {situacao(detalhe, vendedorAtualId)}
-          </p>
-          {!podeAgir ? null : assumivel ? (
-            <Button size="sm" disabled={ocupado} onClick={onAssumir}>
-              Assumir conversa
-            </Button>
-          ) : habilitado ? (
-            <Button size="sm" variant="outline" disabled={ocupado} onClick={onDevolver}>
-              Devolver para a IA
-            </Button>
-          ) : null}
+  const rodape = (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-foreground">
+          <UserRound aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <span className="truncate">{situacao(detalhe, vendedorAtualId)}</span>
+        </p>
+        {!podeAgir ? null : assumivel ? (
+          <Button size="sm" disabled={ocupado} onClick={onAssumir}>
+            Assumir conversa
+          </Button>
+        ) : habilitado ? (
+          <Button size="sm" variant="outline" disabled={ocupado} onClick={onDevolver}>
+            Devolver para a IA
+          </Button>
+        ) : null}
+      </div>
+      {podeAgir ? (
+        <div className="flex items-end gap-2">
+          <Textarea
+            aria-label="Resposta ao cliente"
+            placeholder={habilitado ? "Escreva a resposta ao cliente" : "Assuma a conversa para responder"}
+            value={texto}
+            disabled={!habilitado}
+            onChange={(e) => setTexto(e.target.value)}
+            onKeyDown={aoTeclar}
+            rows={2}
+          />
+          <Button disabled={!habilitado || vazio || enviando} onClick={() => void enviar()}>
+            <Send aria-hidden data-icon="inline-start" />
+            Enviar
+          </Button>
         </div>
-        {podeAgir ? (
-          <div className="flex items-end gap-2">
-            <Textarea
-              aria-label="Resposta ao cliente"
-              placeholder={habilitado ? "Escreva a resposta ao cliente" : "Assuma a conversa para responder"}
-              value={texto}
-              disabled={!habilitado}
-              onChange={(e) => setTexto(e.target.value)}
-              onKeyDown={aoTeclar}
-              rows={2}
+      ) : (
+        <p className="text-xs text-muted-foreground">Só leitura: quem atende e responde é a loja.</p>
+      )}
+    </>
+  )
+
+  return (
+    <TelaCheiaMovel
+      aria-label="Conversa"
+      cabecalho={cabecalho}
+      rodape={rodape}
+      corpoRef={lista}
+      classeCabecalho="flex items-center gap-2 border-b border-border px-3 py-2"
+      classeCorpo="flex flex-col gap-2 p-3"
+      classeRodape="flex flex-col gap-2 border-t border-border p-3"
+      className={cn("min-h-0 flex-col bg-card max-lg:rounded-none max-lg:border-0 lg:rounded-lg lg:border lg:border-border", className)}
+    >
+      {detalhe.mensagens.length === 0 ? (
+        <EmptyState title="Sem mensagens" description="Quando o cliente escrever, a conversa aparece aqui." />
+      ) : (
+        detalhe.mensagens.map((m) => (
+          <div key={m.id} className="flex min-w-0 flex-col gap-1">
+            <MessageBubble
+              lado={m.autor === "cliente" ? "cliente" : "atendente"}
+              tipo={m.tipo}
+              texto={m.texto}
+              midiaUrl={m.midia_url}
+              transcricao={m.transcricao}
+              horario={m.criada_em}
+              autor={autorDoBalao(m)}
+              origem={m.autor === "ia" ? "ia" : m.autor === "vendedor" ? "pessoa" : undefined}
+              erro={semCanal.has(m.id) ? "Salva no painel; o canal ainda não envia." : undefined}
             />
-            <Button disabled={!habilitado || vazio || enviando} onClick={() => void enviar()}>
-              <Send aria-hidden data-icon="inline-start" />
-              Enviar
-            </Button>
+            {m.autor === "ia" && lojaId ? (
+              <ApontamentosDaMensagem controle={apontamentos} mensagemId={m.id} texto={m.texto} alinhar="direita" />
+            ) : null}
           </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">Só leitura: quem atende e responde é a loja.</p>
-        )}
-      </footer>
-    </section>
+        ))
+      )}
+    </TelaCheiaMovel>
   )
 }
