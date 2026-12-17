@@ -36,6 +36,7 @@ from app.domain.desconto import (
     negociado_no_teto,
 )
 from app.domain.negociacao_fala import cita_concorrente, faz_contraproposta
+from app.domain.proximo_passo import Candidato, Passo
 from app.domain.valores import Dinheiro
 
 from ._comum import Ferramenta, _objeto, _Saida, _texto_obrigatorio, _txt
@@ -44,6 +45,7 @@ from .negociacao import (
     _ficha_com_desconto,
     _politica,
     a_vista_com_desconto,
+    candidato_handoff,
     desconto_de_mensagem_forjada,
     ficha_no_ar,
     passar_negociacao,
@@ -58,8 +60,8 @@ _ORIGENS = frozenset({CONCORRENTE, CONTRAPROPOSTA})
 _TEXTO_MAX = 140
 
 _COM_VENDEDOR = (
-    "Isso é com o vendedor: avise o cliente, em uma frase, que um vendedor da loja vai continuar "
-    "a negociação com ele em instantes. Não prometa desconto nem brinde."
+    "Isso é com o vendedor: avise o cliente que um vendedor da loja vai continuar a negociação "
+    "com ele em instantes. Não prometa desconto nem brinde."
 )
 
 
@@ -101,6 +103,11 @@ def _origem(entrada: dict[str, Any], ctx: ContextoFerramentas) -> str:
     return str(origem)
 
 
+def _aceita_se(vale: bool) -> Candidato | None:
+    """O aceite da oferta: so ha o que fechar com a ficha no ar ou o valor que o cliente propos."""
+    return Candidato(Passo.ACEITA_OFERTA, "comparar_concorrente") if vale else None
+
+
 def _passou_ao_vendedor(
     estado: EstadoAtendimento,
     *,
@@ -120,7 +127,7 @@ def _passou_ao_vendedor(
     }
     conteudo, novo = passar_negociacao(estado, negociacao)
     conteudo.update({"status": "vendedor", **extras})
-    return _Saida(conteudo, novo)
+    return _Saida(conteudo, novo, candidato_handoff("comparar_concorrente"))
 
 
 async def _comparar_concorrente(
@@ -134,6 +141,7 @@ async def _comparar_concorrente(
         return _Saida(
             {"status": "ok", "mensagem": "O vendedor já foi acionado e vai continuar a conversa."},
             estado,
+            candidato_handoff("comparar_concorrente"),
         )
     if forjada := desconto_de_mensagem_forjada(ctx, estado):
         return forjada
@@ -145,8 +153,7 @@ async def _comparar_concorrente(
                 "status": "sem_preco_mostrado",
                 "mensagem": (
                     "Ainda não mostrei o preço de nenhum aparelho a este cliente: não há o que "
-                    "comparar. Não cite valor nem desconto; siga a qualificação e passe o preço "
-                    "primeiro."
+                    "comparar. Não cite valor nem desconto: o preço vem primeiro."
                 ),
             },
             estado,
@@ -163,7 +170,7 @@ async def _comparar_concorrente(
         final = await a_vista_com_desconto(ctx, preco, desconto.liberado)
         texto = f"O nosso já sai por {destacar(str(final))} à vista."
         if contraproposta:
-            texto += f" Já está abaixo dos {deles} que você propôs. Fechamos assim?"
+            texto += f" Já está abaixo dos {deles} que você propôs."
         return _Saida(
             {
                 "status": "nosso_menor",
@@ -175,6 +182,7 @@ async def _comparar_concorrente(
                 ),
             },
             estado,
+            _aceita_se(com_ficha or contraproposta),
         )
     teto = politica.teto_para(nosso)
     if isinstance(decisao, ConcorrenteAoVendedor):
@@ -225,12 +233,12 @@ async def _comparar_concorrente(
             decisao.total,
             _APOS_DESCONTO_COM_FICHA,
         )
-        return _Saida({**base, **saida.conteudo, "status": "desconto"}, saida.estado)
+        return _Saida({**base, **saida.conteudo, "status": "desconto"}, saida.estado, saida.passo)
     sai_por = (
         valor.frase() if valor.tem_troca else f"sai por {destacar(str(valor.a_vista))} à vista"
     )
     if contraproposta:
-        texto = f"Consigo fechar: com {decisao.total} de desconto, {sai_por}. Fechamos assim?"
+        texto = f"Consigo fechar: com {decisao.total} de desconto, {sai_por}."
     else:
         texto = f"Consigo cobrir: com {decisao.total} de desconto, {sai_por}."
     return _Saida(
@@ -241,10 +249,11 @@ async def _comparar_concorrente(
             "texto_pronto": texto,
             "mensagem": (
                 "Desconto liberado para cobrir o valor do cliente: envie o texto_pronto (pode "
-                "adaptar o tom, sem mudar valores) e siga a conversa."
+                "adaptar o tom, sem mudar valores)."
             ),
         },
         novo,
+        _aceita_se(contraproposta),
     )
 
 
@@ -252,11 +261,11 @@ _DEF_COMPARAR_CONCORRENTE = DefinicaoFerramenta(
     nome="comparar_concorrente",
     descricao=(
         "Compara o preço de outra loja com o nosso. Use quando o cliente disser QUANTO o "
-        "concorrente cobra (ex.: 'na outra loja tá R$ 4.999'); sem o valor, pergunte quanto "
-        "e não chame. Passe só o número em valor. O sistema decide: status nosso_menor (o nosso "
+        "concorrente cobra (ex.: 'na outra loja tá R$ 4.999'); sem o valor, "
+        "não chame. Passe só o número em valor. O sistema decide: status nosso_menor (o nosso "
         "já sai por menos: envie o texto_pronto, sem desconto), desconto (libera degraus para "
         "cobrir: envie o texto_pronto) ou vendedor (não cobre ou valor suspeito: avise o "
-        "cliente em uma frase que um vendedor continua). Se ele propôs o próprio valor para fechar "
+        "cliente que um vendedor continua). Se ele propôs o próprio valor para fechar "
         "('faz 3.300?'), passe origem contraproposta. Nunca cite valores por conta própria; "
         "sem preço mostrado devolve sem_preco_mostrado."
     ),

@@ -277,8 +277,7 @@ async def test_contraproposta_que_o_sistema_cobre_fecha_com_o_valor_novo() -> No
     assert r.conteudo["origem"] == "contraproposta"
     assert r.estado.desconto.liberado == Dinheiro.de(50)
     assert r.conteudo["texto_pronto"] == (
-        f"Consigo fechar: com {Dinheiro.de(50)} de desconto, sai por "
-        f"*{Dinheiro.de(3420)}* à vista. Fechamos assim?"
+        f"Consigo fechar: com {Dinheiro.de(50)} de desconto, sai por *{Dinheiro.de(3420)}* à vista."
     )
 
 
@@ -287,7 +286,7 @@ async def test_contraproposta_acima_do_nosso_preco_nao_da_desconto() -> None:
     r = await _contraproposta(amb, _estado(MOSTRADO_3470), "3600")
     assert r.conteudo["status"] == "nosso_menor"
     assert r.estado.desconto.liberado == Dinheiro.zero()
-    assert "Fechamos assim?" in r.conteudo["texto_pronto"]
+    assert "Fechamos assim?" not in r.conteudo["texto_pronto"]
     assert str(Dinheiro.de(3470)) in r.conteudo["texto_pronto"]
 
 
@@ -342,8 +341,7 @@ async def test_contraproposta_com_a_ficha_no_ar_nao_refaz_a_ficha() -> None:
     assert "mensagem_ao_cliente" not in r.conteudo
     assert r.estado.ficha_desatualizada is True
     assert r.conteudo["texto_pronto"] == (
-        f"Consegui {Dinheiro.de(50)} de desconto: fica *{Dinheiro.de(3420)}* no Pix. "
-        "Fechamos assim?"
+        f"Consegui {Dinheiro.de(50)} de desconto: fica *{Dinheiro.de(3420)}* no Pix."
     )
 
 

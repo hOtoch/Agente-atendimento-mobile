@@ -20,6 +20,7 @@ from app.application.agente.proposta import FRASE_OBRIGATORIA
 from app.application.config.modelos import LojaNaoEncontrada
 from app.application.estoque import EstoqueIndisponivel
 from app.application.llm import DefinicaoFerramenta
+from app.domain.proximo_passo import Candidato, Passo
 from app.domain.transferencia import MotivoTransferencia
 
 from . import (
@@ -72,7 +73,8 @@ INSTRUCAO_SEM_TERMO_TECNICO = (
 # Sem promessa sem dono (spec 029): a consulta que falha e repetida uma vez; falhando de novo, o
 # gancho `turno/falha_consulta` passa a conversa ao vendedor e o cliente recebe esta frase.
 MSG_CLIENTE_ESTOQUE = "Vou pedir pro vendedor confirmar isso pra você, ele já te chama."
-MSG_CLIENTE_GENERICA = "Me conta mais um detalhe pra eu te ajudar certinho?"
+MSG_CLIENTE_GENERICA = "Não consegui fazer isso agora."
+"""So o fato, sem pergunta: o objetivo do turno (spec 052) continua o mesmo."""
 _TENTATIVAS = 2  # a primeira e uma nova tentativa
 _TRACEBACK_MAX = 1500
 
@@ -139,6 +141,27 @@ def _erro_ao_cliente(
     return conteudo
 
 
+_ORDEM_DO_MODELO_AMBIGUO = " Pergunte ao cliente qual deles."
+
+
+def _passo_e_extras_do_erro(
+    exc: ErroFerramenta,
+) -> tuple[str, dict[str, Any], Candidato | None]:
+    """A mensagem, os extras (sem o `passo`) e o passo que o erro carrega.
+
+    O erro de "modelo ambiguo" (`_comum._modelo_da_loja`) traz os modelos em
+    `modelos_no_estoque`: vira o passo `MODELO` com os modelos como detalhe, e a ordem de
+    perguntar sai da mensagem (spec 052).
+    """
+    extras = dict(exc.extras)
+    passo = extras.pop("passo", None)
+    mensagem = str(exc)
+    if passo is None and "mais de um modelo" in mensagem and extras.get("modelos_no_estoque"):
+        opcoes = ", ".join(extras["modelos_no_estoque"])
+        passo = Candidato(Passo.MODELO, "modelo_ambiguo", {"opcoes": opcoes})
+    return mensagem.replace(_ORDEM_DO_MODELO_AMBIGUO, ""), extras, passo
+
+
 class _ConsultaFalhou(Exception):
     """A ferramenta falhou nas duas tentativas (estoque fora ou falha inesperada)."""
 
@@ -186,7 +209,7 @@ class CatalogoFerramentas:
         estado: EstadoAtendimento,
         ctx: ContextoFerramentas,
     ) -> ResultadoFerramenta:
-        conteudo, novo, erro, antes = await self._rodar(nome, entrada, estado, ctx)
+        conteudo, novo, erro, antes, passo = await self._rodar(nome, entrada, estado, ctx)
         evento = {
             "tipo": "ferramenta",
             "nome": nome,
@@ -194,7 +217,7 @@ class CatalogoFerramentas:
             "resultado_resumido": _resumir(conteudo),
             "erro": erro,
         }
-        return ResultadoFerramenta(conteudo, novo, [*antes, evento], erro)
+        return ResultadoFerramenta(conteudo, novo, [*antes, evento], erro, passo)
 
     @staticmethod
     async def _com_nova_tentativa(
@@ -237,17 +260,19 @@ class CatalogoFerramentas:
         entrada: dict[str, Any],
         estado: EstadoAtendimento,
         ctx: ContextoFerramentas,
-    ) -> tuple[dict[str, Any], EstadoAtendimento, bool, list[dict[str, Any]]]:
+    ) -> tuple[dict[str, Any], EstadoAtendimento, bool, list[dict[str, Any]], Candidato | None]:
         handler = self._handlers.get(nome)
         if handler is None:
-            return _erro_ao_cliente({"erro": f"Ferramenta desconhecida: {nome}."}), estado, True, []
+            desconhecida = {"erro": f"Ferramenta desconhecida: {nome}."}
+            return _erro_ao_cliente(desconhecida), estado, True, [], None
         if not isinstance(entrada, dict):
             erro = {"erro": "A entrada da ferramenta deve ser um objeto JSON."}
-            return _erro_ao_cliente(erro), estado, True, []
+            return _erro_ao_cliente(erro), estado, True, [], None
         try:
             saida, conteudo = await self._com_nova_tentativa(nome, handler, entrada, estado, ctx)
         except ErroFerramenta as exc:
-            return _erro_ao_cliente({"erro": str(exc), **exc.extras}), estado, True, []
+            mensagem, extras, passo = _passo_e_extras_do_erro(exc)
+            return _erro_ao_cliente({"erro": mensagem, **extras}), estado, True, [], passo
         except _ConsultaFalhou as falha:
             eventos: list[dict[str, Any]] = []
             if falha.rastro is not None:
@@ -260,9 +285,9 @@ class CatalogoFerramentas:
                         "traceback": falha.rastro,
                     }
                 )
-            return _consulta_falhou(falha.estoque), estado, True, eventos
+            return _consulta_falhou(falha.estoque), estado, True, eventos, None
         except LojaNaoEncontrada:
             erro = {"erro": "Loja não encontrada. Chame o vendedor."}
-            return _erro_ao_cliente(erro), estado, True, []
+            return _erro_ao_cliente(erro), estado, True, [], None
         novo = _sem_confirmacao_velha(estado, saida.estado)
-        return conteudo, _sem_acordo_velho(estado, novo), False, []
+        return conteudo, _sem_acordo_velho(estado, novo), False, [], saida.passo

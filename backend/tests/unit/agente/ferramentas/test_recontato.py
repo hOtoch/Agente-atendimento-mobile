@@ -10,6 +10,7 @@ import pytest
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.ferramentas import ContextoFerramentas
 from app.application.agente.ferramentas.recontato import FERRAMENTAS
+from app.domain.proximo_passo import Passo
 from tests.unit.application.agente.apoio_ferramentas import HOJE, Ambiente, criar_ambiente
 
 PROGRAMA = "Indique um amigo e ganhe uma capinha quando ele comprar."
@@ -53,10 +54,11 @@ async def test_decisor_sozinho_nao_mexe_na_data() -> None:
     assert (r.estado.data_retorno, r.estado.motivo_retorno) == (date(2026, 12, 1), "compra_futura")
 
 
-async def test_decisor_que_decide_sem_data_pede_a_melhor_data() -> None:
+async def test_decisor_que_decide_sem_data_falta_a_melhor_data() -> None:
     amb = await criar_ambiente()
     r = await amb.rodar("registrar_retorno", {"decisor": "sim"}, EstadoAtendimento())
-    assert "data" in r.conteudo["proximo_passo"].lower()
+    assert "data" in r.conteudo["situacao"].lower()
+    assert r.passo is not None and r.passo.passo is Passo.DATA_RETORNO
 
 
 async def test_nao_decisor_com_programa_entrega_o_texto_da_loja() -> None:
@@ -64,14 +66,16 @@ async def test_nao_decisor_com_programa_entrega_o_texto_da_loja() -> None:
     await _com_programa(amb)
     r = await amb.rodar("registrar_retorno", {"decisor": "nao"}, EstadoAtendimento())
     assert r.conteudo["programa_indicacao"] == PROGRAMA
-    assert "indic" in r.conteudo["proximo_passo"].lower()
+    assert "indic" in r.conteudo["situacao"].lower()
+    assert r.passo is not None and r.passo.passo is Passo.INDICAR
 
 
 async def test_nao_decisor_sem_programa_nao_oferece_indicacao() -> None:
     amb = await criar_ambiente()
     r = await amb.rodar("registrar_retorno", {"decisor": "nao"}, EstadoAtendimento())
     assert r.conteudo["programa_indicacao"] is None
-    assert "indic" not in r.conteudo["proximo_passo"].lower()
+    assert "indic" not in r.conteudo["situacao"].lower()
+    assert r.passo is not None and r.passo.passo is Passo.NENHUM
 
 
 @pytest.mark.parametrize(

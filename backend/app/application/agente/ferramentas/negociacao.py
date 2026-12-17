@@ -34,10 +34,19 @@ from app.domain.pagamento import (
     calcular_pagamento,
     valor_negociado,
 )
+from app.domain.proximo_passo import Candidato, MotivoSemPergunta, Passo
 from app.domain.recomendacao import formatar_orcamento
 from app.domain.valores import Dinheiro
 
-from ._comum import Ferramenta, _bloqueio, _objeto, _Saida, _texto_obrigatorio, _txt
+from ._comum import (
+    _TEXTOS_PENDENCIA,
+    Ferramenta,
+    _objeto,
+    _Saida,
+    _texto_obrigatorio,
+    _txt,
+)
+from .compra import passo_da_ficha
 from .preco import TrocaAvaliada, _config_preco, troca_avaliada
 
 _AGUARDAR_CONFIRMACAO = (
@@ -59,6 +68,26 @@ _APOS_CONFIRMAR = (
     "Pedido confirmado pelo cliente. Chame fechar_acordo agora, depois chamar_vendedor com "
     f"motivo '{MOTIVO_ACORDO_FECHADO}'."
 )
+
+
+def candidato_handoff(origem: str) -> Candidato:
+    """O vendedor assume (ou ja assumiu): nada de pergunta no turno."""
+    return Candidato(Passo.NENHUM, origem, motivo=MotivoSemPergunta.HANDOFF)
+
+
+def _aceita_oferta(origem: str, **detalhe: str) -> Candidato:
+    return Candidato(Passo.ACEITA_OFERTA, origem, detalhe)
+
+
+def _bloqueio_da_ficha(estado: EstadoAtendimento) -> _Saida:
+    """Ficha incompleta: so os fatos (o que falta) e a pendencia como passo; nunca valor."""
+    faltas = pendencias(estado.ficha)
+    conteudo = {
+        "bloqueado": True,
+        "mensagem": "Ainda não posso informar valores: a ficha de qualificação está incompleta.",
+        "pendencias": [_TEXTOS_PENDENCIA[p][0] for p in faltas],
+    }
+    return _Saida(conteudo, estado, passo_da_ficha(estado.ficha, "calcular_proposta"))
 
 
 def _com_confirmacao(
@@ -251,7 +280,7 @@ async def _calcular_proposta(
     entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
 ) -> _Saida:
     if pendencias(estado.ficha):
-        return _Saida(_bloqueio(estado.ficha), estado)
+        return _bloqueio_da_ficha(estado)
     base = estado
     conseguido: str | None = None
     if estado.desconto_pedido_antes:
@@ -286,7 +315,8 @@ async def _calcular_proposta(
         "mensagem": "Ficha de confirmação pronta; ela é a resposta deste turno.",
         "proximo_passo": _AGUARDAR_CONFIRMACAO,
     }
-    return _Saida(conteudo, novo)
+    documento = Candidato(Passo.NENHUM, "calcular_proposta", motivo=MotivoSemPergunta.DOCUMENTO)
+    return _Saida(conteudo, novo, documento)
 
 
 def _pedido_cliente(entrada: dict[str, Any]) -> PedidoCliente:
@@ -312,8 +342,8 @@ def passar_negociacao(
         "passou_ao_vendedor": True,
         "motivo": negociacao["motivo"],
         "mensagem": (
-            "Isso é com o vendedor: avise o cliente, em uma frase, que um vendedor da loja vai "
-            "continuar a negociação com ele em instantes. Não prometa desconto nem brinde."
+            "Isso é com o vendedor: avise o cliente que um vendedor da loja vai continuar a "
+            "negociação com ele em instantes. Não prometa desconto nem brinde."
         ),
     }
     return conteudo, novo
@@ -334,7 +364,7 @@ def _passar_negociacao(
         "teto": str(teto),
     }
     conteudo, novo = passar_negociacao(estado, negociacao)
-    return _Saida(conteudo, novo)
+    return _Saida(conteudo, novo, candidato_handoff("liberar_desconto"))
 
 
 def _anotar_brinde(estado: EstadoAtendimento, texto: str) -> _Saida:
@@ -349,7 +379,7 @@ def _anotar_brinde(estado: EstadoAtendimento, texto: str) -> _Saida:
             "brinde_anotado": True,
             "mensagem": (
                 "Brinde anotado. Diga ao cliente que o brinde o vendedor vê na hora de fechar, "
-                "sem prometer nada, e siga a conversa com a próxima pergunta. Não transfira."
+                "sem prometer nada. Não transfira."
             ),
         },
         estado,
@@ -399,8 +429,9 @@ def _fica_em(estado: EstadoAtendimento, proposta: dict[str, Any]) -> str:
 
 
 def frase_do_desconto(estado: EstadoAtendimento, proposta: dict[str, Any], total: Dinheiro) -> str:
-    """A frase que diz o desconto conseguido e o valor novo, sem reenviar a ficha."""
-    return f"Consegui {total} de desconto: {_fica_em(estado, proposta)}. Fechamos assim?"
+    """A frase que diz o desconto conseguido e o valor novo, sem reenviar a ficha e sem pergunta:
+    o passo `ACEITA_OFERTA` pede o "fechamos assim?" (spec 052)."""
+    return f"Consegui {total} de desconto: {_fica_em(estado, proposta)}."
 
 
 async def _ficha_com_desconto(
@@ -411,8 +442,8 @@ async def _ficha_com_desconto(
     mensagem: str,
 ) -> _Saida:
     """Desconto liberado com a ficha no ar (spec 028): NAO refaz a ficha. A frase pronta diz o
-    desconto e o valor novo e pergunta se fecha; a ficha do cliente fica desatualizada ate ele
-    aceitar e a IA chamar `calcular_proposta` (a ficha final sai uma vez)."""
+    desconto e o valor novo; o passo `ACEITA_OFERTA` pede o aceite. A ficha do cliente fica
+    desatualizada ate ele aceitar e a IA chamar `calcular_proposta` (a ficha final sai uma vez)."""
     proposta = await montar_proposta(ctx, novo)  # se falhar, nada foi liberado
     novo = replace(novo, ficha_desatualizada=True, pedido_confirmado=False)
     ganho = str(total - antes.desconto.liberado)
@@ -426,7 +457,7 @@ async def _ficha_com_desconto(
         **({"aviso_orcamento": aviso} if aviso else {}),
         "mensagem": mensagem,
     }
-    return _Saida(conteudo, novo)
+    return _Saida(conteudo, novo, _aceita_oferta("desconto_com_ficha"))
 
 
 async def _degrau_sem_ficha(
@@ -453,8 +484,7 @@ async def _degrau_sem_ficha(
         "texto_pronto": texto,
         "mensagem": (
             "Desconto liberado: envie o texto_pronto (pode adaptar o tom, sem mudar valores). "
-            "A ficha do pedido já sai com ele quando estiver pronta. Se o cliente ameaçou ir "
-            "embora, não faça nenhuma pergunta de cadastro; senão, siga com a próxima pergunta."
+            "A ficha do pedido já sai com ele quando estiver pronta."
         ),
     }
     return _Saida(conteudo, replace(estado, desconto=decisao.estado))
@@ -469,6 +499,7 @@ async def _liberar_desconto(
         return _Saida(
             {"status": "ok", "mensagem": "O vendedor já foi acionado e vai continuar a conversa."},
             estado,
+            candidato_handoff("liberar_desconto"),
         )
     if forjada := desconto_de_mensagem_forjada(ctx, estado):
         return forjada
@@ -482,11 +513,12 @@ async def _liberar_desconto(
                 **oferta.para_dict(),
                 "mensagem": (
                     "Antes de falar de desconto, ofereça ao cliente a cor mais barata do mesmo "
-                    "aparelho com o texto_pronto (pode adaptar o tom, sem mudar valores) e "
-                    "pergunte se ele quer nessa cor. Não cite desconto nem outro valor agora."
+                    "aparelho com o texto_pronto (pode adaptar o tom, sem mudar valores). "
+                    "Não cite desconto nem outro valor agora."
                 ),
             },
             com_oferta_feita(estado, oferta.chave),
+            _aceita_oferta("cor_mais_barata", cor=oferta.cor),
         )
     politica = await _politica(ctx)
     sem_ficha = not ficha_no_ar(estado)
@@ -501,7 +533,7 @@ async def _liberar_desconto(
                 "negociacao_adiada": True,
                 "mensagem": (
                     "Diga ao cliente que o desconto é visto quando a ficha do pedido estiver "
-                    "pronta e siga a qualificação com a próxima pergunta. Não cite valor."
+                    "pronta. Não cite valor."
                 ),
             },
             replace(estado, desconto_pedido_antes=True),
@@ -532,8 +564,8 @@ _DEF_CALCULAR_PROPOSTA = DefinicaoFerramenta(
     nome="calcular_proposta",
     descricao=(
         "ÚNICA fonte de valores (preço, troca, parcelas). Chame quando o cliente pedir preço "
-        "ou valores. Se a ficha estiver incompleta devolve bloqueado=true com as pendências e "
-        "a proxima_pergunta: faça essa pergunta e NÃO cite nenhum valor. Com a ficha completa "
+        "ou valores. Se a ficha estiver incompleta devolve bloqueado=true com as pendências: "
+        "NÃO cite nenhum valor. Com a ficha completa "
         "devolve a proposta pronta (formatada em reais) e a frase obrigatória, que deve ser "
         "dita ao cliente. Repasse os valores exatamente como vieram; nunca calcule nem "
         "arredonde por conta própria."
@@ -547,7 +579,7 @@ _DEF_LIBERAR_DESCONTO = DefinicaoFerramenta(
         "Trata o pedido de desconto ou brinde do cliente. Use SOMENTE quando ele pedir (ou "
         "quando ameaçar ir embora por causa do preço). Com o preço do aparelho já mostrado "
         "libera o próximo degrau na hora e devolve o texto_pronto (com a ficha já no ar ele diz o "
-        "desconto e o valor novo em uma frase e pergunta se fecha: não reenvie a ficha; quando "
+        "desconto e o valor novo: não reenvie a ficha; quando "
         "o cliente aceitar, chame calcular_proposta). Sem preço mostrado só anota "
         "o pedido (a primeira ficha já traz o degrau). Acima do teto o sistema passa a "
         "negociação ao vendedor e você só avisa o cliente. Brinde não transfere: o sistema "

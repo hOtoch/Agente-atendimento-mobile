@@ -2,7 +2,7 @@
 
 So grava o que o cliente disse (`domain/evidencia`): cada campo novo precisa de prova, o cliente
 citou o assunto na mensagem ou a IA acabou de perguntar sobre ele. Sem prova, o campo fica nulo,
-volta em `nao_registrado` e a `proxima_pergunta` pede a informacao.
+volta em `nao_registrado` e o passo candidato e o da pendencia (o `decidir` escolhe a pergunta).
 """
 
 from __future__ import annotations
@@ -20,7 +20,8 @@ from app.application.agente.pergunta_pagamento import (
 from app.application.llm import DefinicaoFerramenta
 from app.domain.desconto import RegraOportunidadeUnica, oportunidade_unica
 from app.domain.evidencia import Assunto, fala_cita
-from app.domain.ficha import Pendencia, TipoPagamento
+from app.domain.ficha import Ficha, Pendencia, TipoPagamento
+from app.domain.proximo_passo import Candidato, Passo, _passo_da_pendencia, _primeira_pendencia
 from app.domain.valores import Bandeira, Dinheiro
 
 from ._comum import (
@@ -34,6 +35,17 @@ from ._comum import (
     _texto_opcional,
     _txt,
 )
+
+
+def passo_da_pendencia(pendencia: Pendencia, ficha: Ficha, origem: str) -> Candidato:
+    """O candidato que pede o dado da pendencia (o `decidir` escolhe; o texto e dele)."""
+    return Candidato(_passo_da_pendencia(pendencia, ficha), origem)
+
+
+def passo_da_ficha(ficha: Ficha, origem: str) -> Candidato | None:
+    """O candidato da primeira pendencia que vale perguntar; None com a ficha completa."""
+    pendencia = _primeira_pendencia(ficha, ())
+    return None if pendencia is None else passo_da_pendencia(pendencia, ficha, origem)
 
 
 def _normalizar_pagamento(
@@ -59,12 +71,13 @@ async def _exigir_forma_aceita(tipo: TipoPagamento, ctx: ContextoFerramentas) ->
         return
     aceitas = rotulos_aceitos(formas)
     if aceitas:
-        oferta = f"Formas aceitas: {', '.join(aceitas)}. Peça ao cliente para escolher uma delas."
+        oferta = f"Formas aceitas: {', '.join(aceitas)}."
     else:
         oferta = "A loja não tem forma de pagamento configurada. Chame o vendedor."
     raise ErroFerramenta(
         f"A loja não aceita {ROTULOS_INSTRUCAO[tipo]} como forma de pagamento. {oferta}",
         formas_aceitas=[t.value for t in formas.tipos()],
+        passo=Candidato(Passo.PAGAMENTO_TIPO, "forma_recusada"),
     )
 
 
@@ -130,7 +143,7 @@ async def _registrar_compra(
             ) from None
         if data < ctx.hoje:
             raise ErroFerramenta(
-                "Essa data já passou. Pergunte ao cliente quando ele pretende comprar."
+                "Essa data já passou.", passo=Candidato(Passo.DATA, "registrar_compra")
             )
 
     tipo: TipoPagamento | None = None
@@ -175,20 +188,26 @@ async def _registrar_compra(
     data_anterior = ficha.data_prevista_compra
     fala = ctx.fala_do_cliente
     sem_prova: list[str] = []
+    pendencias_sem_prova: list[Pendencia] = []
+
+    def _sem_prova(pendencia: Pendencia) -> None:
+        sem_prova.append(_rotulo(pendencia))
+        pendencias_sem_prova.append(pendencia)
+
     if not _com_prova(Assunto.DATA, data, ficha.data_prevista_compra, estado, fala):
         data = None
-        sem_prova.append(_rotulo(Pendencia.DATA_COMPRA))
+        _sem_prova(Pendencia.DATA_COMPRA)
     if not _com_prova(Assunto.PAGAMENTO, tipo, atual.tipo, estado, fala):
         tipo = None
-        sem_prova.append(_rotulo(Pendencia.PAGAMENTO_TIPO))
+        _sem_prova(Pendencia.PAGAMENTO_TIPO)
     if not _com_prova(Assunto.PARCELAS, parcelas, atual.parcelas, estado, fala):
         parcelas = None
-        sem_prova.append(_rotulo(Pendencia.PAGAMENTO_PARCELAS))
+        _sem_prova(Pendencia.PAGAMENTO_PARCELAS)
     if not _com_prova(Assunto.BANDEIRA, bandeira, atual.bandeira, estado, fala):
         bandeira = None  # a bandeira nunca e perguntada: sem prova, so descarta
     if not _com_prova(Assunto.ENTRADA, valor_entrada, atual.entrada, estado, fala):
         valor_entrada = None
-        sem_prova.append(_rotulo(Pendencia.PAGAMENTO_ENTRADA))
+        _sem_prova(Pendencia.PAGAMENTO_ENTRADA)
 
     if tipo is not None:
         await _exigir_forma_aceita(tipo, ctx)
@@ -200,8 +219,8 @@ async def _registrar_compra(
             raise ErroFerramenta("A loja ainda não definiu as regras de preço. Chame o vendedor.")
         if parcelas is not None and parcelas > preco.regras.max_parcelas:
             raise ErroFerramenta(
-                f"A loja parcela em no máximo {preco.regras.max_parcelas}x. "
-                "Peça ao cliente outra quantidade."
+                f"A loja parcela em no máximo {preco.regras.max_parcelas}x.",
+                passo=Candidato(Passo.PAGAMENTO_PARCELAS, "registrar_compra"),
             )
         if (
             tipo_efetivo is TipoPagamento.ENTRADA_MAIS_CREDITO
@@ -220,12 +239,15 @@ async def _registrar_compra(
         )
     )
     conteudo: dict[str, Any] = {"status": "ok", **_situacao(ficha)}
+    conteudo.pop("proxima_pergunta", None)  # quem pergunta e o `decidir` (spec 052)
+    passo: Candidato | None = None
     if sem_prova:
         conteudo["nao_registrado"] = sem_prova
         conteudo["instrucao"] = (
-            f"O cliente ainda não disse: {', '.join(sem_prova)}. Não presuma: pergunte com a "
-            "proxima_pergunta e só registre depois que ele responder."
+            f"O cliente ainda não disse: {', '.join(sem_prova)}. Não presuma: só registre "
+            "depois que ele responder."
         )
+        passo = passo_da_pendencia(pendencias_sem_prova[0], ficha, "registrar_compra")
     if data is not None and data != data_anterior:
         config = await ctx.config.obter_preco(ctx.loja_id)
         aviso = (
@@ -240,7 +262,7 @@ async def _registrar_compra(
                 "com o texto_pronto de desconto_oportunidade (não mude o valor), antes de a "
                 "ficha de confirmação mostrar o desconto. Avise uma vez só."
             )
-    return _Saida(conteudo, replace(estado, ficha=ficha))
+    return _Saida(conteudo, replace(estado, ficha=ficha), passo)
 
 
 _DEF_REGISTRAR_COMPRA = DefinicaoFerramenta(

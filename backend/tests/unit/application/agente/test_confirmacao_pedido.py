@@ -12,6 +12,7 @@ from typing import Any
 from app.application.agente.acordo import ficha_confirmacao
 from app.application.agente.estado import EstadoAtendimento
 from app.domain.estoque import Condicao
+from app.domain.proximo_passo import Passo
 from app.domain.valores import Dinheiro
 
 from .apoio_ferramentas import (
@@ -334,7 +335,8 @@ async def test_confirmar_exige_fala_de_aceite() -> None:
     for fala in ("quanto fica em 12x?", "tem desconto?", "não", "pode ser em 12x"):
         c = await na_rodada(amb, "r2", fala).rodar("confirmar_pedido", {}, r.estado)
         assert c.erro and not c.estado.pedido_confirmado, fala
-        assert "pergunte" in c.conteudo["erro"].lower()
+        assert "pergunte" not in c.conteudo["erro"].lower()
+        assert c.passo is not None and c.passo.passo is Passo.FICHA_CORRETA
 
 
 async def test_confirmar_recusa_se_a_proposta_atual_difere_da_confirmada() -> None:

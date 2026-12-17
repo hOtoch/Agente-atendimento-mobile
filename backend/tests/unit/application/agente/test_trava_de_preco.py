@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 
 from app.application.agente.estado import EstadoAtendimento
 from app.domain.ficha import Ficha, pendencias
+from app.domain.proximo_passo import Passo
 
 from .apoio_ferramentas import (
     COMPRA_HOJE_12X,
@@ -31,8 +32,9 @@ async def test_ficha_vazia_bloqueia_com_pendencias_e_sem_numeros() -> None:
     assert not r.erro
     assert r.conteudo["bloqueado"] is True
     assert r.conteudo["pendencias"]
-    assert isinstance(r.conteudo["proxima_pergunta"], str) and r.conteudo["proxima_pergunta"]
-    assert set(r.conteudo) >= {"bloqueado", "pendencias", "proxima_pergunta"}
+    assert "proxima_pergunta" not in r.conteudo  # a pergunta e do `decidir` (spec 052)
+    assert r.passo is not None and r.passo.passo is Passo.MODELO
+    assert set(r.conteudo) >= {"bloqueado", "pendencias"}
     sem_valores(r.conteudo)
     assert not r.estado.proposta_apresentada
     assert r.estado.ultima_proposta is None
@@ -57,7 +59,7 @@ async def test_bloqueado_a_cada_etapa_ate_a_ficha_completar() -> None:
     assert r.conteudo["bloqueado"] is False
 
 
-async def test_pendencias_em_ptbr_e_proxima_pergunta_segue_a_ordem() -> None:
+async def test_pendencias_em_ptbr_e_o_passo_segue_a_ordem() -> None:
     amb = await criar_ambiente()
     r = await amb.rodar("calcular_proposta", {}, VAZIO)
     assert "aparelho" in r.conteudo["pendencias"][0].lower()
@@ -65,7 +67,9 @@ async def test_pendencias_em_ptbr_e_proxima_pergunta_segue_a_ordem() -> None:
     estado = (await amb.rodar("registrar_interesse", INTERESSE_16, VAZIO)).estado
     r2 = await amb.rodar("calcular_proposta", {}, estado)
     assert len(r2.conteudo["pendencias"]) < len(r.conteudo["pendencias"])
-    assert r2.conteudo["proxima_pergunta"] != r.conteudo["proxima_pergunta"]
+    assert "proxima_pergunta" not in r.conteudo
+    assert r.passo is not None and r2.passo is not None
+    assert r.passo.passo is Passo.MODELO and r2.passo.passo is not Passo.MODELO
 
 
 async def test_trocar_o_aparelho_depois_da_proposta_volta_a_bloquear() -> None:
