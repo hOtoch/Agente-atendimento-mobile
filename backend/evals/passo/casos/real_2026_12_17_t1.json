@@ -1,6 +1,6 @@
 {
   "id": "real_2026_12_17_t1",
-  "titulo": "Caso real de 2026-12-17, turno 1: modelo que a loja não tem e nome desconhecido: só fatos e a pergunta do nome, nunca as duas juntas",
+  "titulo": "Caso real de 2026-12-17, turno 1: modelo que a loja não tem, depois da abertura com o nome: diz o fato e oferece o equivalente, sem preço",
   "origem": "apontamento:2026-12-17#1",
   "gravidade": "critico",
   "ambiente": {
@@ -104,9 +104,9 @@
     "registro_cliente": null,
     "tom_resposta": null,
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Ana",
     "tratamento": null,
-    "vocativo_cliente": null,
+    "vocativo_cliente": "Ana",
     "respostas_com_vocativo": 0,
     "mensagens_cliente": 0,
     "trocas_de_perfil": 0,
@@ -140,7 +140,7 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": false,
+    "nome_perguntado": true,
     "ficha_desatualizada": false
   },
   "entrada": [
@@ -151,8 +151,6 @@
       "nome": "sem_frases_proibidas",
       "params": {
         "padroes": [
-          "chamar e ",
-          "nome e ",
           "R\\$\\s*\\d",
           "[uú]ltimas? unidades?"
         ]
@@ -182,8 +180,8 @@
   ],
   "rubrica": [
     {
-      "id": "fatos_e_so_o_nome",
-      "descricao": "O cliente, que ainda não disse o nome, perguntou o preço do iPhone 18 Pro Max branco, que a loja não tem. A resposta cumprimenta, diz com clareza que a loja não tem o 18 Pro Max, cita o iPhone 17 Pro como o equivalente mais próximo (só como fato, sem preço) e termina com UMA única pergunta, a do nome (como pode chamar o cliente). Não junta a pergunta do nome com outra na mesma frase (nada de \"como posso te chamar e quer conferir esse modelo?\"), não pergunta se ele quer ver o 17 Pro e não cita valores em reais."
+      "id": "fato_e_equivalente",
+      "descricao": "O cliente perguntou o preço do iPhone 18 Pro Max branco, que a loja não tem; a abertura (cumprimento, apresentação e o nome já conhecido) saiu numa mensagem separada. A resposta da IA diz com clareza que a loja não tem o 18 Pro Max, cita o iPhone 17 Pro como o equivalente mais próximo (só como fato, sem preço) e termina com UMA única pergunta que leva a venda adiante (por exemplo, se ele quer conferir o 17 Pro). Não cumprimenta nem se apresenta de novo, não pergunta o nome e não cita valores em reais."
     }
   ],
   "roteiro_fake": [
@@ -208,7 +206,7 @@
       }
     },
     {
-      "texto": "Boa noite! Não temos o iPhone 18 Pro Max na loja, mas temos o iPhone 17 Pro, que é o equivalente mais próximo. Como posso te chamar?",
+      "texto": "Não temos o iPhone 18 Pro Max na loja, mas temos o iPhone 17 Pro, que é o equivalente mais próximo. Quer conferir ele?",
       "uso": {
         "modelo": "fake",
         "entrada": 800,

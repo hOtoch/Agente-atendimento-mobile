@@ -53,12 +53,14 @@ def caso_basico(**mudancas: Any) -> CasoPasso:
 
 
 def cenario_so_oi() -> Cenario:
-    """Uma conversa minima de uma fala ("oi") para os testes do runner real da fumaca."""
+    """Uma conversa minima para os testes do runner real da fumaca: o "oi" so recebe a abertura do
+    codigo (spec 056, sem LLM); a IA responde a segunda fala (fixa, para o cliente simulado)."""
     return Cenario(
         id="so_oi",
         titulo="Só 'oi'",
         persona="Cliente que só cumprimenta e espera.",
         objetivo="Mandar só 'oi' e ver o que acontece.",
-        roteiro=("oi",),
+        roteiro=("oi", "quero um iphone 15"),
+        falas_fixas={1: "quero um iphone 15"},
         expectativas=Expectativas(),
     )

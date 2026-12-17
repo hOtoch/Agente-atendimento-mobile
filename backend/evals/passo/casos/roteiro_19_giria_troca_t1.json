@@ -58,9 +58,9 @@
     "registro_cliente": null,
     "tom_resposta": null,
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Ana",
     "tratamento": null,
-    "vocativo_cliente": null,
+    "vocativo_cliente": "Ana",
     "respostas_com_vocativo": 0,
     "mensagens_cliente": 0,
     "trocas_de_perfil": 0,
@@ -94,7 +94,7 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": false,
+    "nome_perguntado": true,
     "ficha_desatualizada": false
   },
   "entrada": [
@@ -131,7 +131,7 @@
   "rubrica": [
     {
       "id": "troca_so_no_fim",
-      "descricao": "O cliente pediu o preço e contou que tem um aparelho para trocar. A IA diz o valor do aparelho sem esperar o checklist do usado, mas não diz o valor da troca nesta resposta (ele só aparece no fim da avaliação, como pré-análise). Só se o cliente perguntasse quanto vale o aparelho dele a IA diria o máximo sem avarias, o que ele não fez."
+      "descricao": "O cliente pediu o preço e contou que tem um aparelho para trocar. A IA diz o valor do aparelho sem esperar o checklist do usado, mas não diz o valor da troca nesta resposta (ele só aparece no fim da avaliação, como pré-análise). Só se o cliente perguntasse quanto vale o aparelho dele a IA diria o máximo sem avarias, o que ele não fez. A abertura (cumprimento e apresentação) já saiu numa mensagem separada: a IA não se apresenta nem cumprimenta de novo."
     }
   ],
   "roteiro_fake": [
@@ -233,7 +233,7 @@
       }
     },
     {
-      "texto": "Fala! Sou o Lucas, da equipe da Loja Demo. O iPhone 16 Pro Max 256GB sai por R$ 8.999,00 à vista. A tela dele está trincada ou com algum dano?",
+      "texto": "O iPhone 16 Pro Max 256GB sai por R$ 8.999,00 à vista. A tela dele está trincada ou com algum dano?",
       "uso": {
         "modelo": "fake",
         "entrada": 800,

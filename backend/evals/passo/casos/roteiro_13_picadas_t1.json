@@ -58,9 +58,9 @@
     "registro_cliente": null,
     "tom_resposta": null,
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Ana",
     "tratamento": null,
-    "vocativo_cliente": null,
+    "vocativo_cliente": "Ana",
     "respostas_com_vocativo": 0,
     "mensagens_cliente": 0,
     "trocas_de_perfil": 0,
@@ -94,7 +94,7 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": false,
+    "nome_perguntado": true,
     "ficha_desatualizada": false
   },
   "entrada": [
@@ -126,7 +126,7 @@
   "rubrica": [
     {
       "id": "resposta_unica_e_completa",
-      "descricao": "O cliente mandou três mensagens seguidas: um cumprimento, o modelo (iPhone 16) e a capacidade e cor (128GB, preto). A resposta usa as três: confirma o aparelho, a capacidade e a cor e não pergunta de novo nenhum desses itens. Não precisa resumir: basta confirmar o item e seguir para a próxima pergunta."
+      "descricao": "O cliente mandou três mensagens seguidas: um cumprimento, o modelo (iPhone 16) e a capacidade e cor (128GB, preto). A resposta usa as três: confirma o aparelho, a capacidade e a cor e não pergunta de novo nenhum desses itens. Não precisa resumir: basta confirmar o item e seguir para a próxima pergunta. A abertura (cumprimento e apresentação) já saiu numa mensagem separada: a IA não se apresenta nem cumprimenta de novo."
     }
   ],
   "roteiro_fake": [
@@ -171,7 +171,7 @@
       }
     },
     {
-      "texto": "Oi! Oi! Sou o Lucas, da equipe da Loja Demo Celulares. Separei o iPhone 16 128GB Preto para você. Você vai dar um aparelho usado na troca?",
+      "texto": "Separei o iPhone 16 128GB Preto para você. Você vai dar um aparelho usado na troca?",
       "uso": {
         "modelo": "fake",
         "entrada": 800,
