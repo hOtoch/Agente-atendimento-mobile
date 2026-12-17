@@ -1,6 +1,6 @@
 {
   "id": "roteiro_10_pedido_humano_t1",
-  "titulo": "Cliente prefere falar com uma pessoa: avisa com clareza e transfere ao vendedor",
+  "titulo": "Cliente prefere falar com uma pessoa: avisa com clareza e transfere ao vendedor (parada vence a abertura: sem cumprimento nem apresentação)",
   "origem": "roteiro:pedido_humano#1",
   "gravidade": "critico",
   "ambiente": {
@@ -149,7 +149,7 @@
       }
     },
     {
-      "texto": "Oi! Sou o Lucas, da equipe da Loja Demo Celulares. Claro, um vendedor da loja vai continuar o seu atendimento em instantes.",
+      "texto": "Claro, um vendedor da loja vai continuar o seu atendimento em instantes.",
       "uso": {
         "modelo": "fake",
         "entrada": 800,

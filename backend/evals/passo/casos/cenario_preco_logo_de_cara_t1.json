@@ -58,9 +58,9 @@
     "registro_cliente": null,
     "tom_resposta": null,
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Ana",
     "tratamento": null,
-    "vocativo_cliente": null,
+    "vocativo_cliente": "Ana",
     "respostas_com_vocativo": 0,
     "mensagens_cliente": 0,
     "trocas_de_perfil": 0,
@@ -94,7 +94,7 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": false,
+    "nome_perguntado": true,
     "ficha_desatualizada": false
   },
   "entrada": [

@@ -1,6 +1,6 @@
 {
   "id": "roteiro_custo_t1",
-  "titulo": "Cumprimento com pergunta aberta: resposta curta com uma pergunta só",
+  "titulo": "Cumprimento com pergunta aberta: depois da abertura, resposta curta com uma pergunta só",
   "origem": "roteiro:custo#1",
   "gravidade": "desejavel",
   "ambiente": {
@@ -58,9 +58,9 @@
     "registro_cliente": null,
     "tom_resposta": null,
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Ana",
     "tratamento": null,
-    "vocativo_cliente": null,
+    "vocativo_cliente": "Ana",
     "respostas_com_vocativo": 0,
     "mensagens_cliente": 0,
     "trocas_de_perfil": 0,
@@ -94,7 +94,7 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": false,
+    "nome_perguntado": true,
     "ficha_desatualizada": false
   },
   "entrada": [
@@ -114,12 +114,12 @@
   "rubrica": [
     {
       "id": "resposta_curta",
-      "descricao": "Responde ao cumprimento em até 3 frases, com no máximo uma pergunta (a do fim). Listar os modelos ou as cores da loja não conta como pergunta."
+      "descricao": "Depois da abertura (que já cumprimentou e se apresentou), responde em até 3 frases, com no máximo uma pergunta (a do fim), sem se apresentar nem cumprimentar de novo. Listar os modelos ou as cores da loja não conta como pergunta."
     }
   ],
   "roteiro_fake": [
     {
-      "texto": "Bom dia! Oi! Sou o Lucas, da equipe da Loja Demo Celulares. Qual iPhone você está procurando?",
+      "texto": "Trabalhamos com iPhones novos e seminovos. Qual iPhone você está procurando?",
       "uso": {
         "modelo": "fake",
         "entrada": 800,

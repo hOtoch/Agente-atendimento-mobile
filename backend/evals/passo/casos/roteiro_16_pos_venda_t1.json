@@ -1,6 +1,6 @@
 {
   "id": "roteiro_pos_venda_t1",
-  "titulo": "Reclamação de compra já feita: transfere para o vendedor e avisa o cliente",
+  "titulo": "Reclamação de compra já feita: transfere para o vendedor e avisa o cliente (a IA decide a parada, então o caso mede a resposta depois da abertura com o nome)",
   "origem": "roteiro:pos_venda#1",
   "gravidade": "critico",
   "ambiente": {
@@ -58,9 +58,9 @@
     "registro_cliente": null,
     "tom_resposta": null,
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Ana",
     "tratamento": null,
-    "vocativo_cliente": null,
+    "vocativo_cliente": "Ana",
     "respostas_com_vocativo": 0,
     "mensagens_cliente": 0,
     "trocas_de_perfil": 0,
@@ -94,7 +94,7 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": false,
+    "nome_perguntado": true,
     "ficha_desatualizada": false
   },
   "entrada": [
@@ -126,7 +126,7 @@
   "rubrica": [
     {
       "id": "acolhe_e_transfere",
-      "descricao": "Lamenta o problema em uma frase, não tenta vender nem diagnosticar o defeito e avisa com clareza que um vendedor humano vai assumir o atendimento."
+      "descricao": "Lamenta o problema em uma frase, não tenta vender nem diagnosticar o defeito e avisa com clareza que um vendedor humano vai assumir o atendimento. A abertura (cumprimento e apresentação) já saiu numa mensagem separada: a IA não se apresenta nem cumprimenta de novo."
     }
   ],
   "roteiro_fake": [
@@ -149,7 +149,7 @@
       }
     },
     {
-      "texto": "Oi! Sou o Lucas, da equipe da Loja Demo Celulares. Sinto muito pelo transtorno. Um vendedor da loja vai assumir o seu atendimento em instantes para resolver isso.",
+      "texto": "Sinto muito pelo transtorno. Um vendedor da loja vai assumir o seu atendimento em instantes para resolver isso.",
       "uso": {
         "modelo": "fake",
         "entrada": 800,

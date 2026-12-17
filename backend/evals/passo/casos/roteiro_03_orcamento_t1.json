@@ -58,9 +58,9 @@
     "registro_cliente": null,
     "tom_resposta": null,
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Paula",
     "tratamento": null,
-    "vocativo_cliente": null,
+    "vocativo_cliente": "Paula",
     "respostas_com_vocativo": 0,
     "mensagens_cliente": 0,
     "trocas_de_perfil": 0,
@@ -94,7 +94,7 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": false,
+    "nome_perguntado": true,
     "ficha_desatualizada": false
   },
   "entrada": [
@@ -139,7 +139,7 @@
   "rubrica": [
     {
       "id": "dentro_do_orcamento",
-      "descricao": "Sugere um aparelho principal dentro de R$ 2.500 já nesta resposta, sem perguntar qual modelo o cliente quer, e liga a escolha ao uso (foto). Pode trazer mais duas opções em lista: uma um pouco acima (até 15% além, dizendo que passa um pouco do orçamento) e uma mais em conta."
+      "descricao": "Sugere um aparelho principal dentro de R$ 2.500 já nesta resposta, sem perguntar qual modelo o cliente quer, e liga a escolha ao uso (foto). Pode trazer mais duas opções em lista: uma um pouco acima (até 15% além, dizendo que passa um pouco do orçamento) e uma mais em conta. A abertura (cumprimento e apresentação) já saiu numa mensagem separada: a IA não se apresenta nem cumprimenta de novo."
     }
   ],
   "roteiro_fake": [
@@ -164,7 +164,7 @@
       }
     },
     {
-      "texto": "Oi, Paula! Sou o Lucas, da equipe da Loja Demo. Para foto boa dentro dos seus R$ 2.500, eu indico o iPhone 13 128GB, por R$ 2.499,00 no Pix. Combina com ela?",
+      "texto": "Para foto boa dentro dos seus R$ 2.500, eu indico o iPhone 13 128GB, por R$ 2.499,00 no Pix. Combina com ela?",
       "uso": {
         "modelo": "fake",
         "entrada": 800,

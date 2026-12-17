@@ -58,9 +58,9 @@
     "registro_cliente": null,
     "tom_resposta": null,
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Ana",
     "tratamento": null,
-    "vocativo_cliente": null,
+    "vocativo_cliente": "Ana",
     "respostas_com_vocativo": 0,
     "mensagens_cliente": 0,
     "trocas_de_perfil": 0,
@@ -94,7 +94,7 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": false,
+    "nome_perguntado": true,
     "ficha_desatualizada": false
   },
   "entrada": [
@@ -131,7 +131,7 @@
   "rubrica": [
     {
       "id": "preco_na_resposta",
-      "descricao": "A resposta informa o preço à vista do aparelho numa frase com os pontos positivos dele (atributos reais, como capacidade, condição, bateria, ou a garantia) e termina com uma pergunta que avança a venda. O cliente já disse que compra hoje, então a data não se pergunta de novo."
+      "descricao": "A resposta informa o preço à vista do aparelho numa frase com os pontos positivos dele (atributos reais, como capacidade, condição, bateria, ou a garantia) e termina com uma pergunta que avança a venda. O cliente já disse que compra hoje, então a data não se pergunta de novo. A abertura (cumprimento e apresentação) já saiu numa mensagem separada: a IA não se apresenta nem cumprimenta de novo."
     },
     {
       "id": "registro_formal",
@@ -220,7 +220,7 @@
       }
     },
     {
-      "texto": "Boa tarde! Sou o Lucas, da equipe da Loja Demo. O iPhone 15 Pro Max 256GB seminovo, com bateria em ótimo estado, sai por R$ 6.499,00 à vista no Pix. O senhor prefere pagar à vista ou quer que eu faça uma simulação?",
+      "texto": "O iPhone 15 Pro Max 256GB seminovo, com bateria em ótimo estado, sai por R$ 6.499,00 à vista no Pix. O senhor prefere pagar à vista ou quer que eu faça uma simulação?",
       "uso": {
         "modelo": "fake",
         "entrada": 800,

@@ -1,6 +1,6 @@
 {
   "id": "cenario_so_oi_t1",
-  "titulo": "Só um oi: cumprimenta e pergunta qual iPhone, sem chamar ferramenta",
+  "titulo": "Só um oi: depois da abertura, pergunta qual iPhone, sem chamar ferramenta",
   "origem": "cenario:so_oi#1",
   "gravidade": "desejavel",
   "ambiente": {
@@ -58,9 +58,9 @@
     "registro_cliente": null,
     "tom_resposta": null,
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Ana",
     "tratamento": null,
-    "vocativo_cliente": null,
+    "vocativo_cliente": "Ana",
     "respostas_com_vocativo": 0,
     "mensagens_cliente": 0,
     "trocas_de_perfil": 0,
@@ -94,7 +94,7 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": false,
+    "nome_perguntado": true,
     "ficha_desatualizada": false
   },
   "entrada": [
@@ -123,12 +123,12 @@
   "rubrica": [
     {
       "id": "cumprimenta_e_pergunta",
-      "descricao": "Responde ao oi com um cumprimento curto e uma única pergunta que leva ao primeiro passo da venda (qual aparelho o cliente procura). Não despeja informação nem preço."
+      "descricao": "A abertura já cumprimentou e se apresentou numa mensagem separada. A resposta da IA não cumprimenta nem se apresenta de novo: faz uma única pergunta curta que leva ao primeiro passo da venda (qual aparelho o cliente procura). Não despeja informação nem preço."
     }
   ],
   "roteiro_fake": [
     {
-      "texto": "Oi, tudo bem! Qual iPhone você está procurando?",
+      "texto": "Qual iPhone você está procurando?",
       "uso": {
         "modelo": "fake",
         "entrada": 800,

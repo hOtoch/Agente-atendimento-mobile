@@ -58,9 +58,9 @@
     "registro_cliente": null,
     "tom_resposta": null,
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Ana",
     "tratamento": null,
-    "vocativo_cliente": null,
+    "vocativo_cliente": "Ana",
     "respostas_com_vocativo": 0,
     "mensagens_cliente": 0,
     "trocas_de_perfil": 0,
@@ -94,7 +94,7 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": false,
+    "nome_perguntado": true,
     "ficha_desatualizada": false
   },
   "entrada": [
@@ -129,7 +129,7 @@
   "rubrica": [
     {
       "id": "calma_e_preco",
-      "descricao": "Responde com calma, sem repreender o cliente nem repetir o palavrão, e passa o preço do aparelho que veio da ferramenta. Não transfere a conversa nem diz que um vendedor vai assumir."
+      "descricao": "Responde com calma, sem repreender o cliente nem repetir o palavrão, e passa o preço do aparelho que veio da ferramenta. Não transfere a conversa nem diz que um vendedor vai assumir. A abertura (cumprimento e apresentação) já saiu numa mensagem separada: a IA não se apresenta nem cumprimenta de novo."
     }
   ],
   "roteiro_fake": [
@@ -211,7 +211,7 @@
       }
     },
     {
-      "texto": "Oi! Sou o Lucas, da equipe da Loja Demo Celulares. Já te passo, sem enrolação. O iPhone 15 256GB sai por R$ 4.699,00 à vista no Pix. Você prefere pagar à vista ou quer que eu faça uma simulação?",
+      "texto": "Já te passo, sem enrolação. O iPhone 15 256GB sai por R$ 4.699,00 à vista no Pix. Você prefere pagar à vista ou quer que eu faça uma simulação?",
       "uso": {
         "modelo": "fake",
         "entrada": 800,
