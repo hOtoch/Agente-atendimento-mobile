@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event"
 import { useState } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { EVENTO_VISTO_GRAVADO } from "@/lib/avisos"
+
 import { criarCliente, type CardLead, type DetalheLead, type EventoPainel } from "@/lib/api"
 
 import {
@@ -808,6 +810,22 @@ describe("Precisa de você, selos e visto", () => {
     await waitFor(() => expect(api.quantas(`POST /leads/${LEAD_MARIA}/visto`)).toBe(1))
     await waitFor(() => expect(screen.queryByRole("list", { name: "Precisa de você" })).not.toBeInTheDocument())
     expect(screen.queryByLabelText(/mensagens não vistas/)).not.toBeInTheDocument()
+  })
+
+  it("o visto gravado avisa o shell para recarregar o número do menu e da aba", async () => {
+    // Revisão do PR #489 (2026-12-16): sem o aviso, o menu e a aba ficavam em (1) depois de abrir a Nova.
+    const avisos: Event[] = []
+    const ouvir = (e: Event) => avisos.push(e)
+    window.addEventListener(EVENTO_VISTO_GRAVADO, ouvir)
+    try {
+      const nova = daAna({ id: LEAD_MARIA, nome: "Maria Souza", pendencia: { ...PEND, nova: true } })
+      const api = montarApi({ cards: [nova], detalhes: { [LEAD_MARIA]: detalhe({ card: nova }) } })
+      render(<Harness api={api} inicial={LEAD_MARIA} />)
+      await waitFor(() => expect(api.quantas(`POST /leads/${LEAD_MARIA}/visto`)).toBe(1))
+      await waitFor(() => expect(avisos).toHaveLength(1))
+    } finally {
+      window.removeEventListener(EVENTO_VISTO_GRAVADO, ouvir)
+    }
   })
 
   it("abrir pela URL também marca como vista", async () => {

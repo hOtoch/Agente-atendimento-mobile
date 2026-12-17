@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest"
 
 import type { EventoPainel } from "@/lib/api"
-import { CHAVE_AVISOS_SILENCIADOS } from "@/lib/avisos"
+import { avisarVistoGravado, CHAVE_AVISOS_SILENCIADOS } from "@/lib/avisos"
 
 import { PendenciasProvider, usePendencias } from "./pendencias-provider"
 
@@ -202,6 +202,31 @@ describe("PendenciasProvider", () => {
     expect(api.GET).toHaveBeenCalledTimes(1)
     act(() => emitir(donoMudou(A)))
     await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(2), { timeout: 1500 })
+  })
+
+  it("visto gravado pela Lista: recarrega na hora e o número cai sem esperar evento do SSE", async () => {
+    // Revisão do PR #489 (2026-12-16): abrir a conversa Nova apagava o selo, mas o menu e a aba ficavam em (1).
+    api.GET.mockResolvedValue(resposta(A))
+    montar()
+    await waitFor(() => expect(total()).toBe("1"))
+    api.GET.mockResolvedValue(resposta())
+    act(() => avisarVistoGravado())
+    await waitFor(() => expect(total()).toBe("0"))
+    expect(api.GET).toHaveBeenCalledTimes(2)
+  })
+
+  it("visto gravado depois da recarga da mensagem: o número final não conta a conversa aberta", async () => {
+    rota.atual = "/conversas"
+    window.history.replaceState(null, "", `/conversas?lead=${A}`)
+    montar()
+    await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(1))
+    api.GET.mockResolvedValue(resposta(A))
+    act(() => emitir(mensagemDoCliente(A)))
+    await waitFor(() => expect(total()).toBe("1"), { timeout: 1500 })
+    api.GET.mockResolvedValue(resposta())
+    act(() => avisarVistoGravado())
+    await waitFor(() => expect(total()).toBe("0"))
+    expect(bipes).toBe(0)
   })
 
   it("fecha o SSE ao desmontar", async () => {

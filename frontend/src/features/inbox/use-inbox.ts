@@ -11,6 +11,7 @@ import {
   type DetalheLead,
   type EventoPainel,
 } from "@/lib/api"
+import { avisarVistoGravado } from "@/lib/avisos"
 import { useEhVendedor, useSessaoOpcional } from "@/lib/sessao"
 
 import {
@@ -132,6 +133,7 @@ export function useInbox(
       setColunas((cs) => comVisto(cs, id))
       cliente
         .POST("/lojas/{loja_id}/leads/{lead_id}/visto", { params: { path: { loja_id: lojaId, lead_id: id } } })
+        .then(() => avisarVistoGravado())
         .catch(() => {})
     },
     [cliente, lojaId],
