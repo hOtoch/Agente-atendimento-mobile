@@ -7,6 +7,8 @@ preço final mesmo?"; "quanto pretende investir?" saiu 4 vezes para o cliente id
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 import pytest
 
 from app.domain.estoque import Condicao
@@ -22,6 +24,7 @@ from app.domain.repeticao import (
     podem_ser_perguntados_de_novo,
     respondeu,
     sem_frases,
+    valores_em_reais,
 )
 
 A = AssuntoPergunta
@@ -435,3 +438,45 @@ def test_negativa_no_comeco_da_oracao_responde_o_estado_do_usado(fala: str) -> N
 )
 def test_escolheu_condicao(fala: str, condicao: Condicao, esperado: bool) -> None:
     assert escolheu_condicao(fala, condicao) is esperado
+
+
+# --- valor dito em qualquer resposta da conversa (spec 056, EQ-432) -----------------------------
+
+
+def test_valores_em_reais_e_publico() -> None:
+    assert valores_em_reais("Fica R$ 5.984,05 no Pix ou 12x de R$ 593,10.") == {
+        Decimal("5984.05"),
+        Decimal("593.10"),
+    }
+
+
+def test_valor_dito_em_resposta_mais_antiga_e_repeticao() -> None:
+    """Caso de 2026-12-17: o preco saiu na 3a resposta e voltou na 5a; a 4a nao o tinha."""
+    anterior = "O preto ficou confirmado. Você tem algum aparelho pra dar na troca?"
+    resposta = "Fica R$ 5.984,05 no Pix ou até 12x de R$ 593,10 no cartão."
+    ditos = frozenset({Decimal("5984.05"), Decimal("593.10")})
+
+    assert frases_repetidas(resposta, anterior) == ()  # so a ultima: nao pegava
+    assert frases_repetidas(resposta, anterior, ditos) == (resposta,)
+
+
+def test_valor_novo_mantem_a_frase_mesmo_com_ditos() -> None:
+    ditos = frozenset({Decimal("5984.05")})
+    assert frases_repetidas("Com a troca fica R$ 4.900,00 no Pix.", None, ditos) == ()
+
+
+def test_so_parte_dos_valores_ditos_mantem_a_frase() -> None:
+    ditos = frozenset({Decimal("5984.05")})
+    assert frases_repetidas("Fica R$ 5.984,05 ou 12x de R$ 593,10.", None, ditos) == ()
+
+
+def test_valores_da_anterior_e_dos_ditos_somam() -> None:
+    ditos = frozenset({Decimal("5984.05")})
+    anterior = "Em 12x de R$ 593,10."
+    resposta = "Fica R$ 5.984,05 ou 12x de R$ 593,10."
+    assert frases_repetidas(resposta, anterior, ditos) == (resposta,)
+
+
+def test_pergunta_com_valor_dito_continua_fora() -> None:
+    ditos = frozenset({Decimal("5984.05")})
+    assert frases_repetidas("Fecha em R$ 5.984,05 no Pix?", None, ditos) == ()

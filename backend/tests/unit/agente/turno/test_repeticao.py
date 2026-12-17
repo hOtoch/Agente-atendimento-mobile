@@ -381,9 +381,9 @@ async def test_simulacao_pedida_depois_da_estimativa_nao_pede_reescrita() -> Non
     assert await _falta(_ctx("simula em 10x"), estado, _SIMULACAO_10X, consulta) is None
 
 
-async def test_consulta_de_preco_no_turno_nao_pede_reescrita_de_frase_repetida() -> None:
+async def test_consulta_de_preco_com_valor_novo_nao_pede_reescrita_de_frase_repetida() -> None:
     for nome in ("consultar_preco", "calcular_proposta", "liberar_desconto"):
-        resultados = [{"nome": nome, "saida": {"ok": True}}]
+        resultados = [{"nome": nome, "saida": {"preco_pix": "R$ 3.700,00"}}]
         nota = await _falta(_ctx("e no débito?"), _depois_da(RESPOSTA_14), RESPOSTA_16, resultados)
         assert nota is None, nome
 
@@ -412,3 +412,115 @@ async def test_pergunta_da_data_nao_e_repeticao_quando_o_cliente_pede_o_preco() 
     data = AssuntoPergunta.DATA
 
     assert await _falta(_ctx("só me fala o preço"), _estado(data), texto) is None
+
+
+# --- valor dito em qualquer resposta da conversa (spec 056, EQ-432) -----------------------------
+
+# Caso real de 2026-12-17 (conversa de teste, loja demo): o preco saiu na 3a resposta e voltou igual
+# na 5a, sem o cliente pedir; a 4a resposta (a pergunta da troca) nao tinha o preco.
+R3_2026_12_17 = (
+    "Boa, semana que vem então. O iPhone 17 256GB novo fica R$ 5.984,05 no Pix ou até 12x de "
+    "R$ 593,10 no cartão, com 1 ano de garantia do fabricante e nota fiscal. Qual cor você "
+    "prefere: preto ou Mist Blue?"
+)
+R4_2026_12_17 = (
+    "O preto ficou confirmado: iPhone 17 256GB novo. Você tem algum aparelho pra dar na troca?"
+)
+R5_2026_12_17 = (
+    "Beleza, sem aparelho pra troca. O iPhone 17 256GB novo, preto, fica R$ 5.984,05 no Pix ou "
+    "até 12x de R$ 593,10 no cartão. Você prefere pagar à vista ou quer que eu faça uma "
+    "simulação?"
+)
+
+
+async def _estado_na_5a_resposta() -> EstadoAtendimento:
+    """O estado depois da 3a e da 4a resposta, gravado pelo proprio `depois`."""
+    estado = EstadoAtendimento()
+    for texto in (R3_2026_12_17, R4_2026_12_17):
+        saida = await repeticao.depois(_ctx("ok"), estado, texto, [])
+        assert saida.estado is not None
+        estado = saida.estado
+    return estado
+
+
+async def test_caso_real_2026_12_17_preco_da_3a_voltando_na_5a_pede_reescrita() -> None:
+    """Caso de 2026-12-17: `falta` so comparava com a resposta imediatamente anterior (a 4a, sem
+    preco) e deixava o preco da 3a voltar na 5a. Com os valores ditos na conversa toda, pede."""
+    estado = await _estado_na_5a_resposta()
+    assert estado.ultima_resposta_ia == R4_2026_12_17
+    assert estado.valores_ditos == ("593.10", "5984.05")
+
+    nota = await _falta(_ctx("tenho nao"), estado, R5_2026_12_17)
+
+    assert nota is not None
+    assert "valor" in nota and "R$" not in nota
+
+
+async def test_caso_real_2026_12_17_com_consulta_do_mesmo_preco_tambem_pede_reescrita() -> None:
+    """O turno chamou `consultar_preco` e o resultado traz o mesmo preco que ja saiu: a consulta
+    nao dispensa mais a conferencia."""
+    estado = await _estado_na_5a_resposta()
+    consulta = [
+        {
+            "nome": "consultar_preco",
+            "saida": {
+                "status": "preco",
+                "preco_pix": "R$ 5.984,05",
+                "texto_pronto": "O iPhone 17 fica R$ 5.984,05 no Pix ou 12x de R$ 593,10.",
+            },
+        }
+    ]
+
+    assert await _falta(_ctx("tenho nao"), estado, R5_2026_12_17, consulta) is not None
+
+
+async def test_cliente_que_pede_o_valor_de_novo_ouve_o_valor_da_3a() -> None:
+    estado = await _estado_na_5a_resposta()
+    assert await _falta(_ctx("quanto fica mesmo?"), estado, R5_2026_12_17) is None
+
+
+async def test_valor_novo_na_5a_resposta_nao_pede_reescrita() -> None:
+    estado = await _estado_na_5a_resposta()
+    texto = "Com a troca o iPhone 17 256GB fica R$ 4.900,00 no Pix. Prefere pagar à vista?"
+    assert await _falta(_ctx("tenho um 13"), estado, texto) is None
+
+
+async def test_consulta_com_valor_novo_dispensa_a_conferencia() -> None:
+    estado = await _estado_na_5a_resposta()
+    consulta = [{"nome": "consultar_preco", "saida": {"preco_pix": "R$ 5.700,00"}}]
+    # o resultado traz R$ 5.700,00 (novo): a resposta e a conta pedida, sem nota
+    assert await _falta(_ctx("tenho nao"), estado, R5_2026_12_17, consulta) is None
+
+
+async def test_mensagem_pronta_com_valor_dito_nao_pede_reescrita_e_grava_os_valores() -> None:
+    estado = await _estado_na_5a_resposta()
+    ficha = (
+        "Confere seu pedido:\n\niPhone 17 256GB novo: R$ 5.984,05 no Pix\n\n"
+        "Está tudo certo para eu confirmar seu pedido?"
+    )
+    pronta = [
+        {
+            "nome": "calcular_proposta",
+            "saida": {"mensagem_ao_cliente": ficha},
+            "erro": False,
+        }
+    ]
+    assert await _falta(_ctx("sim"), estado, ficha, pronta) is None
+
+    saida = await repeticao.depois(_ctx("sim"), EstadoAtendimento(), ficha, pronta)
+    assert saida.estado is not None and saida.estado.valores_ditos == ("5984.05",)
+
+
+async def test_depois_acrescenta_so_o_valor_novo_sem_duplicar() -> None:
+    estado = replace(EstadoAtendimento(), valores_ditos=("5984.05",))
+    saida = await repeticao.depois(
+        _ctx("ok"), estado, "Fica R$ 5.984,05 ou R$ 4.900,00 com a troca.", []
+    )
+    assert saida.estado is not None
+    assert saida.estado.valores_ditos == ("5984.05", "4900.00")
+
+
+async def test_estado_antigo_sem_valores_ditos_usa_a_ultima_resposta() -> None:
+    """Estado gravado antes da spec 056: `valores_ditos` vazio, mas a ultima resposta vale."""
+    estado = EstadoAtendimento(ultima_resposta_ia=R3_2026_12_17)
+    assert await _falta(_ctx("tenho nao"), estado, R5_2026_12_17) is not None

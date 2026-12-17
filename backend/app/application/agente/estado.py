@@ -128,6 +128,9 @@ class EstadoAtendimento:
     ultima_resposta_ia: str | None = None
     """Texto da ultima resposta da IA (gravado pelo gancho `repeticao`): a frase com valor ou
     aviso que ja foi dita nao volta na resposta seguinte."""
+    valores_ditos: tuple[str, ...] = ()
+    """Valores em R$ (Decimal em texto, "5984.05") ditos em QUALQUER resposta da conversa (gravado
+    pelo gancho `repeticao`, spec 056): o valor que ja saiu nao volta sem o cliente pedir."""
     # --- fala natural (spec 017): todos com padrao, estado antigo le igual ---
     cores_recusadas: tuple[str, ...] = ()
     """Familias de cor (`domain/cores`) que o cliente recusou ("nada de preto"): a busca nao as
@@ -214,6 +217,7 @@ class EstadoAtendimento:
             "capacidade_ignorada": self.capacidade_ignorada,
             "estimativa_troca_dita": self.estimativa_troca_dita,
             "ultima_resposta_ia": self.ultima_resposta_ia,
+            "valores_ditos": list(self.valores_ditos),
             "cores_recusadas": list(self.cores_recusadas),
             "bateria_avisada": list(self.bateria_avisada),
             "vezes_cor_pedida": self.vezes_cor_pedida,
@@ -282,6 +286,7 @@ class EstadoAtendimento:
             capacidade_ignorada=bool(dados.get("capacidade_ignorada", False)),
             estimativa_troca_dita=bool(dados.get("estimativa_troca_dita", False)),
             ultima_resposta_ia=dados.get("ultima_resposta_ia"),
+            valores_ditos=tuple(dados.get("valores_ditos") or ()),
             cores_recusadas=tuple(dados.get("cores_recusadas") or ()),
             bateria_avisada=tuple(dados.get("bateria_avisada") or ()),
             vezes_cor_pedida=int(dados.get("vezes_cor_pedida") or 0),
