@@ -67,7 +67,7 @@ async def _apos_confirmar(ctx: ContextoFerramentas, estado: EstadoAtendimento) -
         "pedido_confirmado": True,
         "opcoes_entrega": opcoes,
         "mensagem": (
-            f"Pedido confirmado pelo cliente. Falta combinar como ele recebe o aparelho. {depois}"
+            f"O cliente aceitou o pedido. Falta combinar como ele recebe o aparelho. {depois}"
             "Registre com agendar_retirada; só então chame fechar_acordo e depois "
             f"chamar_vendedor com motivo '{MOTIVO_ACORDO_FECHADO}' (só avisa o vendedor: a "
             "conversa segue com você)."

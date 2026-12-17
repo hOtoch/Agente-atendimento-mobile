@@ -722,8 +722,8 @@ async def _consultar_estoque(
         etapa = {
             "sku_confirmado": i.sku,
             "mensagem": (
-                "Só existe uma opção compatível e ela já foi confirmada: diga qual é (a cor, se "
-                "houver)."
+                "Só existe uma opção compatível, então o cliente já fica com ela: diga qual é (a "
+                "cor, se houver)."
             ),
         }
     else:

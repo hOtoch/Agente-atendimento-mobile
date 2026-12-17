@@ -484,8 +484,8 @@ _DEF_REGISTRAR_USADO = DefinicaoFerramenta(
         "troca (tem_troca=false). Só use tem_troca=false quando o cliente disser que não tem "
         "aparelho para a troca; nunca presuma. Pode ser chamada várias vezes, conforme o "
         "cliente responde: "
-        "preencha só o que foi dito e use null no resto (null não apaga o que já foi "
-        "registrado). bateria_pct é a saúde da bateria de 0 a 100. camera_ok, "
+        "preencha só o que foi dito e use null no resto (null não apaga o que já está "
+        "na ficha). bateria_pct é a saúde da bateria de 0 a 100. camera_ok, "
         "outros_defeitos e peca_trocada não são perguntados: preencha só se o cliente contar "
         "por conta própria (null no resto)."
     ),

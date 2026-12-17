@@ -32,7 +32,7 @@ _TEXTOS_PENDENCIA: dict[Pendencia, tuple[str, str]] = {
         "Qual capacidade de armazenamento você prefere?",
     ),
     _P.ESTOQUE_CONFIRMADO: (
-        "item do estoque confirmado",
+        "aparelho que o cliente escolheu",
         "Qual das opções disponíveis no estoque você prefere?",
     ),
     _P.TEM_TROCA: ("se tem aparelho para dar na troca", "Você vai dar um aparelho usado na troca?"),
