@@ -11,24 +11,21 @@ vezes: o cliente nao respondeu e a IA perguntou de novo. O codigo decide e garan
   de pergunta nem de tamanho aqui). Com a capacidade ignorada
   grava `capacidade_ignorada` (so registro: desde a spec 023 a faixa "a partir de" acabou e o
   preco continua travado na capacidade); a marca cai quando a capacidade entra na ficha.
-- `depois` (saida, antes da `validacao_saida`): se o modelo insistiu, tira do texto a frase-pergunta
-  desse assunto. So remove, nunca escreve; ao remover grava `saida_corrigida` com o tipo
-  `pergunta_repetida`. Se o texto ficasse vazio, mantem o original e registra o evento
-  `pergunta_repetida` (aviso, sem correcao).
-- `depois`, frase repetida (spec 015): tira da resposta as frases com valor em R$ ou o aviso de
-  pre-analise que ja estavam na ultima resposta da IA (`estado.ultima_resposta_ia`; criterio em
-  `domain/repeticao.frases_repetidas`). Caso real de 2026-12-07: 5 respostas seguidas repetiram
-  "Pela tabela, seu iPhone 11 256GB vale ate R$ 1.050,00 [...] Com a troca [...] R$ 3.950,00". Nao
-  corta quando o cliente pediu preco ou o valor da troca nesta mensagem, quando a resposta e uma
-  mensagem pronta de ferramenta (o resumo do pedido repete o aviso de proposito) nem a estimativa
-  final da troca, que sai uma vez por construcao. Ao retirar grava `saida_corrigida` com o tipo
-  `frase_repetida` (e o evento `frase_repetida` com a contagem). Sempre grava a resposta enviada
-  em `ultima_resposta_ia`.
+- `falta` (verificador, spec 054): se o texto repete a pergunta de um assunto ignorado
+  (`perguntas_anteriores` mais `ignoradas`) ou uma frase com valor em R$ ou o aviso de pre-analise
+  que ja estavam na ultima resposta da IA (`estado.ultima_resposta_ia`; criterio em
+  `domain/repeticao.frases_repetidas`), devolve a nota para a IA reescrever. Caso real de
+  2026-12-07: 5 respostas seguidas repetiram "Pela tabela, seu iPhone 11 256GB vale ate R$
+  1.050,00 [...] Com a troca [...] R$ 3.950,00". Nao confere quando o cliente pediu preco ou o
+  valor da troca nesta mensagem, quando a resposta e uma mensagem pronta de ferramenta (o resumo
+  do pedido repete o aviso de proposito), nem a estimativa final da troca, que sai uma vez por
+  construcao. A nota nao dita tamanho nem frase.
+- `depois` (saida, antes da `validacao_saida`): nao corta mais o texto (antes da spec 054 tirava a
+  frase-pergunta e as frases repetidas). So grava a resposta enviada em `ultima_resposta_ia`.
 """
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
@@ -45,10 +42,7 @@ from app.domain.repeticao import (
     frases_repetidas,
     ignoradas,
     podem_ser_perguntados_de_novo,
-    sem_frases,
 )
-
-EVENTO = "saida_corrigida"
 
 _ROTULO: dict[AssuntoPergunta, str] = {
     AssuntoPergunta.CAPACIDADE: "da capacidade",
@@ -146,27 +140,6 @@ async def antes(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoEntra
     return ResultadoEntrada(estado=estado, notas=notas)
 
 
-# separador = espaco depois de ponto final/interrogacao/exclamacao, ou quebra de linha
-_SEPARADOR = re.compile(r"((?<=[.!?])[ \t]+|\n+)")
-_PARAGRAFOS = re.compile(r"\n{3,}")
-_ESPACO_ANTES_DA_QUEBRA = re.compile(r"[ \t]+\n")
-
-
-def _tirar(texto: str, ignorados: tuple[AssuntoPergunta, ...]) -> str:
-    """O texto sem as frases-pergunta dos assuntos ignorados (a quebra de linha da frase fica)."""
-    partes = _SEPARADOR.split(texto)  # frase, separador, frase, separador, ..., frase
-    saida: list[str] = []
-    for i in range(0, len(partes), 2):
-        frase = partes[i]
-        sep = partes[i + 1] if i + 1 < len(partes) else ""
-        if frase.rstrip().endswith("?") and set(assuntos_da_resposta(frase)) & set(ignorados):
-            frase = ""
-            sep = sep if "\n" in sep else ""
-        saida.extend((frase, sep))
-    limpo = _ESPACO_ANTES_DA_QUEBRA.sub("\n", "".join(saida))
-    return _PARAGRAFOS.sub("\n\n", limpo).strip()
-
-
 def _cliente_pediu_valor(ctx: ContextoTurno) -> bool:
     """O cliente pediu preco ou o valor do usado nesta mensagem: o valor pode se repetir."""
     if any(pede_preco(t) for t in ctx.textos):
@@ -195,25 +168,21 @@ def _consultou_preco(resultados: Sequence[dict[str, Any]]) -> bool:
     return any(r.get("nome") in _FERRAMENTAS_DE_PRECO and not r.get("erro") for r in resultados)
 
 
-def _sem_frase_repetida(
+def _frases_repetidas_do_turno(
     ctx: ContextoTurno,
     estado: EstadoAtendimento,
     texto: str,
     resultados: Sequence[dict[str, Any]],
-) -> tuple[str, int]:
-    """(texto sem as frases repetidas, quantas saíram)."""
+) -> tuple[str, ...]:
+    """As frases com valor ou aviso da resposta anterior que o texto repete sem motivo."""
     if (
         _cliente_pediu_valor(ctx)
         or e_mensagem_pronta(texto, resultados)
         or _estimativa_do_turno(resultados)
         or _consultou_preco(resultados)
     ):
-        return texto, 0
-    repetidas = frases_repetidas(texto, estado.ultima_resposta_ia)
-    if not repetidas:
-        return texto, 0
-    novo = sem_frases(texto, repetidas)
-    return (novo, len(repetidas)) if novo != texto else (texto, 0)
+        return ()
+    return frases_repetidas(texto, estado.ultima_resposta_ia)
 
 
 def _pediu_a_cor(resultados: Sequence[dict[str, Any]]) -> bool:
@@ -226,35 +195,56 @@ def _pediu_a_cor(resultados: Sequence[dict[str, Any]]) -> bool:
     )
 
 
-async def depois(
+def _perguntas_repetidas(
     ctx: ContextoTurno,
     estado: EstadoAtendimento,
     texto: str,
     resultados: Sequence[dict[str, Any]],
-) -> SaidaProcessada:
-    eventos: list[tuple[str, dict[str, Any]]] = []
+) -> tuple[AssuntoPergunta, ...]:
+    """Os assuntos ignorados pelo cliente que o texto pergunta de novo."""
     ignorados = _ignorados(ctx, estado)
     de_novo = podem_ser_perguntados_de_novo(ignorados, ctx.textos)
     ignorados = tuple(a for a in ignorados if a not in de_novo)
     if _pediu_a_cor(resultados):
         # spec 023: a cor muda o valor e a insistencia e do codigo (`pedir_cor`), nao do modelo
         ignorados = tuple(a for a in ignorados if a is not AssuntoPergunta.COR)
-    achados = set(assuntos_da_resposta(texto)) & set(ignorados) if ignorados else set()
-    if achados:
-        novo = _tirar(texto, ignorados)
-        if novo:
-            texto = novo
-            eventos.append((EVENTO, {"tipo": "pergunta_repetida"}))
-        else:
-            eventos.append(
-                ("pergunta_repetida", {"assuntos": [a.value for a in ignorados if a in achados]})
-            )
-    texto, retiradas = _sem_frase_repetida(ctx, estado, texto, resultados)
-    if retiradas:
-        eventos.append(("frase_repetida", {"frases": retiradas}))
-        eventos.append((EVENTO, {"tipo": "frase_repetida"}))
-    return SaidaProcessada(
-        texto=texto,
-        eventos=tuple(eventos),
-        estado=replace(estado, ultima_resposta_ia=texto),
-    )
+    if not ignorados:
+        return ()
+    achados = set(assuntos_da_resposta(texto)) & set(ignorados)
+    return tuple(a for a in ignorados if a in achados)
+
+
+async def falta(
+    ctx: ContextoTurno,
+    estado: EstadoAtendimento,
+    texto: str,
+    resultados: Sequence[dict[str, Any]],
+) -> str | None:
+    """Verificador (spec 054): a nota de reescrita quando o texto repete a pergunta de um assunto
+    que o cliente ignorou ou uma frase com valor (ou o aviso de pre-analise) que ja foi dita."""
+    if not texto.strip():
+        return None
+    notas: list[str] = []
+    perguntas = _perguntas_repetidas(ctx, estado, texto, resultados)
+    if perguntas:
+        assuntos = ", ".join(_ROTULO[a] for a in perguntas)
+        notas.append(
+            f"o cliente não respondeu à pergunta {assuntos} e a sua resposta a faz de novo; "
+            "não pergunte isso outra vez e siga com o que a loja assumiu"
+        )
+    if _frases_repetidas_do_turno(ctx, estado, texto, resultados):
+        notas.append(
+            "a sua resposta repete um valor ou o aviso de pré-análise que a mensagem anterior já "
+            "trazia e o cliente não pediu o valor de novo; diga só o que for novo"
+        )
+    return "; além disso, ".join(notas) if notas else None
+
+
+async def depois(
+    ctx: ContextoTurno,
+    estado: EstadoAtendimento,
+    texto: str,
+    resultados: Sequence[dict[str, Any]],
+) -> SaidaProcessada:
+    """Nao corta mais o texto (spec 054): a conferencia e o `falta`. Grava a resposta enviada."""
+    return SaidaProcessada(texto=texto, estado=replace(estado, ultima_resposta_ia=texto))
