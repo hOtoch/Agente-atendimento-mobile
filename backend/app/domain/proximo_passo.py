@@ -203,6 +203,9 @@ def _pergunta_modelo(passo: Passo, detalhe: Mapping[str, str], s: SituacaoTurno)
     """A pergunta-modelo do passo no tom do turno; None so no `NENHUM`."""
     if passo is Passo.NENHUM:
         return None
+    if passo is Passo.HORARIO_RETIRADA and detalhe.get("opcoes"):
+        # a ferramenta sugeriu dias e horarios: a pergunta e qual deles (eval real de 2026-12-17)
+        return "Qual dessas opções fica melhor para você?"
     estilo = s.estilo
     fonte, tom, emoji = (
         (estilo.fonte, estilo.tom, estilo.emoji) if estilo is not None else (None, None, None)
