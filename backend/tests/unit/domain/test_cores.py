@@ -13,6 +13,7 @@ from app.domain.cores import (
     cores_da_fala,
     familia_da_cor,
     formatar_lista_cores,
+    juntar_em_frase,
     lista_de_cores,
     sem_cores_recusadas,
 )
@@ -306,3 +307,10 @@ def test_sem_cores_recusadas_tira_a_familia_recusada() -> None:
 def test_sem_cores_recusadas_so_com_a_recusada_devolve_todos() -> None:
     itens = [_item("Preto")]
     assert sem_cores_recusadas(itens, ("preto",)) == itens
+
+
+def test_juntar_em_frase() -> None:
+    assert juntar_em_frase(("Preto", "Branco")) == "Preto e Branco"
+    assert juntar_em_frase(("Preto", "Azul", "Rosa")) == "Preto, Azul e Rosa"
+    assert juntar_em_frase(("Preto",)) == "Preto"
+    assert juntar_em_frase(()) == ""

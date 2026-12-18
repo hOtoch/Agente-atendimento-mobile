@@ -152,8 +152,8 @@ async def test_cor_com_novo_e_seminovo_aparece_uma_vez_na_lista() -> None:
     # com novo e seminovo a consulta pergunta a condicao antes das cores (spec 037); a lista de
     # cores com as duas condicoes sai quando a cor pedida nao existe
     c = (await _consultar(amb, capacidade="128GB", cor="Blue")).conteudo
-    em_lista = [ln for ln in c["texto_pronto"].splitlines() if ln.startswith("- ")]
-    assert em_lista == ["- Preto", "- Rosa"]
+    # duas cores: numa frase (spec 063); Preto (novo e seminovo) conta uma vez so
+    assert c["texto_pronto"] == "Não temos Blue nessa versão, mas temos nas cores Preto e Rosa."
 
 
 async def test_todas_as_cores_continua_aceito_sem_efeito() -> None:
@@ -196,8 +196,7 @@ async def test_uma_cor_pedida_inexistente_sem_capacidade_no_modelo_de_uma_capaci
     amb = await _ambiente(itens)
     c = (await _consultar(amb, cor="rosa")).conteudo
     assert c["etapa"] == "cores"
-    assert c["texto_pronto"].splitlines()[0] == "Não temos rosa nessa versão, mas temos:"
-    assert "- Preto" in c["texto_pronto"] and "- Branco" in c["texto_pronto"]
+    assert c["texto_pronto"] == "Não temos rosa nessa versão, mas temos nas cores Preto e Branco."
 
 
 async def test_cor_recusada_continua_fora_da_lista() -> None:

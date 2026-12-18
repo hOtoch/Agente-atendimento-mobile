@@ -321,7 +321,7 @@ async def test_cores_com_o_perfil_da_loja_so_a_lista() -> None:
         amb, EstadoAtendimento(**LOJA_DESCONTRAIDA), capacidade="128GB", condicao="novo"
     )
     assert r.conteudo["etapa"] == "cores"
-    assert r.conteudo["texto_pronto"] == "- Preto\n- Rosa"
+    assert r.conteudo["texto_pronto"] == "Tem nas cores Preto e Rosa."
 
 
 async def test_capacidades_com_o_perfil_da_loja_nao_trazem_pergunta_pronta() -> None:

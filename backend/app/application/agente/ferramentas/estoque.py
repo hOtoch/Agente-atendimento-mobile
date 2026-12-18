@@ -16,7 +16,13 @@ from app.domain.catalogo import (
     inferir_marca,
     normalizar_cor,
 )
-from app.domain.cores import cor_ao_cliente, familia_da_cor, formatar_lista_cores, lista_de_cores
+from app.domain.cores import (
+    cor_ao_cliente,
+    familia_da_cor,
+    formatar_lista_cores,
+    juntar_em_frase,
+    lista_de_cores,
+)
 from app.domain.estoque import (
     BateriaDaCor,
     Condicao,
@@ -469,24 +475,36 @@ def _etapa_cores(
                 "instrucao_cor e o atendimento."
             ),
         }
-    lista = formatar_lista_cores(lista_de_cores(itens))
+    cores = lista_de_cores(itens)
+    lista = formatar_lista_cores(cores)
     if _nenhuma_com_o_dado(baterias):
         lista = f"{lista}\n{_FRASE_SEM_BATERIA}"
     elif baterias:
         por_cor = {b.cor: b for b in baterias}
         lista = "\n".join(
-            f"• {c}: {_texto_da_bateria(por_cor[c])}" if c in por_cor else f"• {c}"
-            for c in lista_de_cores(itens)
+            f"• {c}: {_texto_da_bateria(por_cor[c])}" if c in por_cor else f"• {c}" for c in cores
         )
-    abertura = f"Não temos {nao_tem} nessa versão, mas temos:\n" if nao_tem else ""
+    # duas cores, sem a bateria pedida: o vendedor fala numa frase (spec 063); com a bateria, a
+    # lista traz uma linha por cor
+    if len(cores) == 2 and not baterias:
+        frase = juntar_em_frase(cores)
+        corpo = (
+            f"Não temos {nao_tem} nessa versão, mas temos nas cores {frase}."
+            if nao_tem
+            else f"Tem nas cores {frase}."
+        )
+    elif nao_tem:
+        corpo = f"Não temos {nao_tem} nessa versão, mas temos:\n{lista}"
+    else:
+        corpo = lista
     if condicao_unica is Condicao.SEMINOVO:
         # so o seminovo: o cliente precisa saber que nao e novo (so novo e o esperado, nao se diz)
-        abertura = f"Dessa capacidade tenho só o seminovo.\n{abertura}"
+        corpo = f"Dessa capacidade tenho só o seminovo.\n{corpo}"
     etapa: dict[str, Any] = {
         "etapa": "cores",
         "capacidade": str(capacidade),
         "cores": todas,
-        "texto_pronto": f"{abertura}{lista}",
+        "texto_pronto": corpo,
         "mensagem": (
             f"{aviso}{ja_dito}O texto_pronto traz todas as cores da capacidade {capacidade}. "
             "Depois que ele escolher, chame consultar_estoque de novo com a capacidade e a cor "
