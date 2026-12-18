@@ -170,6 +170,14 @@ class EstadoAtendimento:
     ficha_desatualizada: bool = False
     """O desconto mudou o valor depois da ficha de confirmacao: o aceite do cliente ainda nao vale
     ate sair a ficha nova (`liberar_desconto` marca; `calcular_proposta` desmarca)."""
+    # --- preco no 2o pedido (spec 059): ambos com padrao, estado antigo le igual ---
+    pedidos_sem_valor: int = 0
+    """Mensagens do cliente que pediram o preco enquanto o valor DAQUELE aparelho nao saiu (a 2a
+    libera o valor; `consultar_preco` zera quando sai o preco exato; depois de um "a partir de"
+    a contagem fica)."""
+    pedido_valor_modelo: str | None = None
+    """O modelo a que `pedidos_sem_valor` se refere; com outro modelo na `consultar_preco`, a
+    contagem recomeca em 1."""
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -234,6 +242,8 @@ class EstadoAtendimento:
             "passo_adiado": self.passo_adiado,
             "pedido_antes_do_nome": self.pedido_antes_do_nome,
             "ficha_desatualizada": self.ficha_desatualizada,
+            "pedidos_sem_valor": self.pedidos_sem_valor,
+            "pedido_valor_modelo": self.pedido_valor_modelo,
         }
 
     @classmethod
@@ -304,6 +314,8 @@ class EstadoAtendimento:
             passo_adiado=dados.get("passo_adiado") or None,
             pedido_antes_do_nome=dados.get("pedido_antes_do_nome") or None,
             ficha_desatualizada=bool(dados.get("ficha_desatualizada", False)),
+            pedidos_sem_valor=int(dados.get("pedidos_sem_valor") or 0),
+            pedido_valor_modelo=dados.get("pedido_valor_modelo") or None,
         )
 
 

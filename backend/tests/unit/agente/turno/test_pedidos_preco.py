@@ -47,15 +47,38 @@ async def test_cada_mensagem_com_pedido_de_preco_soma_um() -> None:
     assert r.estado.pedidos_de_preco == 2
 
 
-async def test_qualquer_pedido_avisa_para_chamar_a_ferramenta_sem_liberar() -> None:
-    """Spec 023: o 2o pedido nao libera mais o preco; a nota e a mesma em todos os pedidos."""
+async def test_conta_pedidos_sem_valor_por_mensagem() -> None:
+    """Spec 059: cada mensagem que pede preco soma 1 em `pedidos_sem_valor` (a 2a libera o valor
+    na `consultar_preco`; o recomeco por aparelho e da ferramenta, que sabe o modelo)."""
     primeiro = await processar(_ctx("quanto tá o iPhone?"), EstadoAtendimento())
-    segundo = await processar(_ctx("e o preço?"), EstadoAtendimento(pedidos_de_preco=1))
+    assert primeiro.estado.pedidos_sem_valor == 1
+    segundo = await processar(_ctx("e o preço?"), primeiro.estado)
+    assert segundo.estado.pedidos_sem_valor == 2
     assert segundo.estado.pedidos_de_preco == 2
-    (nota,) = primeiro.notas
-    assert segundo.notas == (nota,)
+    tres = await processar(_ctx("quanto?", "e o valor?", "oi"), EstadoAtendimento())
+    assert tres.estado.pedidos_sem_valor == 2
+    sem = await processar(_ctx("oi, boa tarde"), segundo.estado)
+    assert sem.estado.pedidos_sem_valor == 2
+
+
+async def test_primeiro_pedido_manda_reconhecer_e_seguir_o_objetivo() -> None:
+    """Spec 059: o 1o pedido espera o produto e a data; a nota manda reconhecer o pedido e seguir
+    o objetivo do turno, sem prometer o valor."""
+    r = await processar(_ctx("quanto tá o iPhone?"), EstadoAtendimento())
+    (nota,) = r.notas
     assert "consultar_preco" in nota
+    assert "suas palavras" in nota and "objetivo do turno" in nota
+    assert "o valor sai agora" not in nota
     assert "liberado" not in nota and "2 vezes" not in nota and "faixa" not in nota.lower()
+
+
+async def test_segundo_pedido_manda_chamar_a_ferramenta_porque_o_valor_sai() -> None:
+    primeiro = await processar(_ctx("quanto tá o iPhone?"), EstadoAtendimento())
+    segundo = await processar(_ctx("e o preço?"), primeiro.estado)
+    (nota,) = segundo.notas
+    assert nota != primeiro.notas[0]
+    assert "de novo" in nota
+    assert "consultar_preco" in nota and "o valor sai agora" in nota
 
 
 async def test_produto_confirmado_tambem_manda_chamar_a_ferramenta() -> None:
@@ -117,11 +140,14 @@ async def test_pendencia_sem_novo_pedido_manda_a_mesma_nota_com_o_aviso() -> Non
     """Caso de 2026-12-11: o cliente so disse a data; o pedido de antes continua valendo."""
     novo = await processar(_ctx("quanto custa o iPhone 15?"), EstadoAtendimento())
     (nota_do_pedido,) = novo.notas
-    estado = replace(EstadoAtendimento(), preco_pendente=True, pedidos_de_preco=1)
+    estado = replace(
+        EstadoAtendimento(), preco_pendente=True, pedidos_de_preco=1, pedidos_sem_valor=1
+    )
     r = await processar(_ctx("Queria ainda essa semana se possível"), estado)
     (nota,) = r.notas
     assert nota == f"O cliente pediu o preço antes e ainda não recebeu: {nota_do_pedido}"
     assert r.estado.pedidos_de_preco == 1  # o contador so conta pedidos novos
+    assert r.estado.pedidos_sem_valor == 1
     assert r.estado.preco_pendente is True
 
 

@@ -274,3 +274,21 @@ def test_passo_adiado_vai_e_volta_no_json_e_estado_antigo_le_vazio() -> None:
     estado = EstadoAtendimento(passo_adiado=adiado)
     assert EstadoAtendimento.de_dict(estado.para_dict()).passo_adiado == adiado
     assert EstadoAtendimento.de_dict({}).passo_adiado is None
+
+
+def test_pedidos_sem_valor_comecam_no_padrao_e_fazem_ida_e_volta() -> None:
+    """Spec 059 (EQ-459): a contagem do 2o pedido de preco vive no JSON da ficha, sem migration."""
+    vazio = EstadoAtendimento()
+    assert vazio.pedidos_sem_valor == 0
+    assert vazio.pedido_valor_modelo is None
+    estado = EstadoAtendimento(pedidos_sem_valor=2, pedido_valor_modelo="iPhone 16")
+    volta = EstadoAtendimento.de_dict(json.loads(json.dumps(estado.para_dict())))
+    assert volta == estado
+
+
+def test_estado_antigo_le_pedidos_sem_valor_como_zero() -> None:
+    antigo = EstadoAtendimento().para_dict()
+    antigo.pop("pedidos_sem_valor")
+    antigo.pop("pedido_valor_modelo")
+    lido = EstadoAtendimento.de_dict(antigo)
+    assert (lido.pedidos_sem_valor, lido.pedido_valor_modelo) == (0, None)

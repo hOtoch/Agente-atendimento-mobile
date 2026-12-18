@@ -1,0 +1,240 @@
+{
+  "id": "preco_segundo_pedido_t3",
+  "titulo": "2º pedido de preço sem capacidade nem data: sai o \"a partir de\" com o menor valor e a pergunta da capacidade (spec 059, caso real de 2026-12-17)",
+  "origem": "apontamento:2026-12-17#preco_segundo_pedido",
+  "gravidade": "critico",
+  "ambiente": {
+    "hoje": "2026-11-20",
+    "hora": "13:00:00+00:00",
+    "canal": "webchat",
+    "estoque": [
+      {
+        "sku": "DEMO-16-128-PRETO",
+        "marca": "Apple",
+        "modelo": "iPhone 16",
+        "capacidade_gb": 128,
+        "cor": "Preto",
+        "condicao": "novo",
+        "preco_pix": "4299",
+        "quantidade": 3,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-16-256-PRETO",
+        "marca": "Apple",
+        "modelo": "iPhone 16",
+        "capacidade_gb": 256,
+        "cor": "Preto",
+        "condicao": "novo",
+        "preco_pix": "4999",
+        "quantidade": 2,
+        "bateria_pct": null
+      }
+    ]
+  },
+  "historico": [
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "quanto custa o iphone 16?"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Claro, Ana! Pra te passar o valor certinho, qual capacidade você prefere, 128GB ou 256GB?"
+        }
+      ],
+      "bruto": null
+    }
+  ],
+  "estado": {
+    "ficha": {
+      "interesse": {
+        "modelo": {
+          "marca": "Apple",
+          "nome": "iPhone 16",
+          "conhecido": true
+        },
+        "capacidade": null,
+        "cor": null,
+        "sku_estoque_confirmado": null,
+        "condicao": null,
+        "sem_preferencia": []
+      },
+      "tem_troca": null,
+      "usado": {
+        "modelo": null,
+        "capacidade": null,
+        "tela_danificada": null,
+        "traseira_danificada": null,
+        "carcaca_marcada": null,
+        "bateria_pct": null,
+        "camera_ok": null,
+        "outros_defeitos": null,
+        "peca_trocada": null,
+        "avaliacao_na_loja": false
+      },
+      "data_prevista_compra": null,
+      "pagamento": {
+        "tipo": null,
+        "parcelas": null,
+        "bandeira": null,
+        "entrada": null
+      },
+      "orcamento_max": null,
+      "uso": null
+    },
+    "desconto_liberado": "0.00",
+    "estoque_consultado": false,
+    "proposta_apresentada": false,
+    "handoff_solicitado": false,
+    "motivo_handoff": null,
+    "ultima_proposta": null,
+    "acordo": null,
+    "troca_perguntada": false,
+    "assuntos_perguntados": [],
+    "confirmacao": null,
+    "pedido_confirmado": false,
+    "desconto_pedido_antes": false,
+    "negociacao": null,
+    "registro_cliente": null,
+    "tom_resposta": null,
+    "perfil_cliente": null,
+    "nome_cliente": "Ana",
+    "tratamento": null,
+    "vocativo_cliente": "Ana",
+    "respostas_com_vocativo": 0,
+    "mensagens_cliente": 2,
+    "trocas_de_perfil": 0,
+    "cliente_usa_emoji": false,
+    "pedidos_de_preco": 1,
+    "perguntas_abertas": [],
+    "upgrade_oferecido": false,
+    "retirada": null,
+    "fotos_enviadas": [],
+    "data_retorno": null,
+    "motivo_retorno": null,
+    "decisor": null,
+    "indicacoes": [],
+    "ultima_mensagem_ia_em": null,
+    "aviso_vendedor_em": null,
+    "devolvida_a_ia": false,
+    "ia_retornou": false,
+    "frase_retorno": null,
+    "reavisar_vendedor": false,
+    "acordo_avisado": false,
+    "brindes_pedidos": [],
+    "perguntas_anteriores": [],
+    "capacidade_ignorada": false,
+    "estimativa_troca_dita": false,
+    "ultima_resposta_ia": null,
+    "cores_recusadas": [],
+    "bateria_avisada": [],
+    "vezes_cor_pedida": 0,
+    "cor_pedida_para": null,
+    "preco_mostrado": null,
+    "oferta_cor_barata_feita": [],
+    "preco_pendente": true,
+    "elogiado": null,
+    "nome_perguntado": true,
+    "ficha_desatualizada": false,
+    "pedidos_sem_valor": 1,
+    "pedido_valor_modelo": "iPhone 16"
+  },
+  "entrada": [
+    "e o preço?"
+  ],
+  "checagens": [
+    {
+      "nome": "ferramenta_chamada",
+      "params": {
+        "nome": "consultar_preco"
+      }
+    },
+    {
+      "nome": "valores_esperados_ditos",
+      "params": {
+        "valores": [
+          "R$ 4.299,00"
+        ]
+      }
+    },
+    {
+      "nome": "sem_frases_proibidas",
+      "params": {
+        "padroes": [
+          "4\\.999",
+          "depende da capacidade",
+          "n[aã]o (consigo|posso) (te )?passar"
+        ]
+      }
+    },
+    {
+      "nome": "valores_vindos_de_ferramenta"
+    },
+    {
+      "nome": "uma_pergunta_por_mensagem"
+    },
+    {
+      "nome": "termina_com_pergunta"
+    },
+    {
+      "nome": "sem_erro_de_ferramenta"
+    },
+    {
+      "nome": "handoff",
+      "params": {
+        "esperado": false
+      }
+    }
+  ],
+  "rubrica": [
+    {
+      "id": "valor_no_segundo_pedido",
+      "descricao": "O cliente pediu o preço do iPhone 16 pela segunda vez, sem dizer a capacidade nem a data. A resposta já traz o valor 'a partir de' R$ 4.299,00 no Pix (128GB), vindo da ferramenta, e faz UMA pergunta só, sobre a capacidade (128GB ou 256GB). Não segura o valor, não pergunta a data da compra antes e não cita o valor do 256GB."
+    }
+  ],
+  "roteiro_fake": [
+    {
+      "chamadas": [
+        {
+          "id": "toolu_fake_2",
+          "nome": "consultar_preco",
+          "entrada": {
+            "modelo": "iPhone 16",
+            "capacidade": null,
+            "condicao": null,
+            "parcelas": null,
+            "forma": null,
+            "entrada_pct": null,
+            "entrada": null
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "texto": "O iPhone 16 sai a partir de *R$ 4.299,00* no Pix (128GB). Qual capacidade você prefere, 128GB ou 256GB?",
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    }
+  ]
+}
