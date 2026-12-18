@@ -42,6 +42,7 @@ def decidir_preco(..., segundo_pedido: bool = False) -> DecisaoPreco:
   - `pedidos_sem_valor: int = 0`: soma 1 por mensagem do cliente que pede preço (`pede_preco`), enquanto o valor daquele aparelho não saiu;
   - `pedido_valor_modelo: str | None = None`: o modelo a que a contagem se refere. Se `consultar_preco` for chamada com outro modelo, a contagem recomeça em 1.
   - Zera quando sai `PrecoExato`. Depois de um `APartirDe` a contagem fica: o pedido seguinte do mesmo aparelho continua liberando.
+  - Com o valor exato de um aparelho já mostrado sem a data (`preco_mostrado` com o sku entre os candidatos da consulta), a data não segura mais aquele aparelho: parcelas, débito e o próprio valor seguem liberados, com `data_pendente` e o passo `DATA`, até a data chegar (revisão do PR #497, rodada 1).
 - **Decisor (T2):** `Passo.ACEITA_OPCAO_UNICA = "aceita_opcao_unica"`.
   - `detalhe = {"opcao": "iPhone 17 Pro Max de 256GB na cor Azul intenso", "sku": ...}`.
   - Pergunta-modelo: `"Serve pra você?"`.
@@ -127,3 +128,4 @@ Nenhuma. Os campos novos do estado vivem no JSON `fichas.dados`, com padrão na 
 |---|---|
 | 2026-12-18 | Rascunho inicial |
 | 2026-12-18 | Implementada (EQ-459, EQ-460, EQ-461); seção "Desvios aceitos na implementação" |
+| 2026-12-18 | Revisão do PR #497, rodada 1: o aparelho com o valor já mostrado sem a data segue liberado nas consultas seguintes |

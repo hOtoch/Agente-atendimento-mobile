@@ -450,7 +450,9 @@ async def _consultar_preco(
         capacidade=capacidade,
         condicao=condicao,
         cor=cor,
-        data_respondida=data_respondida,
+        # o valor exato deste aparelho ja saiu sem a data (2o pedido, spec 059): parcelas,
+        # debito e o proprio valor seguem liberados ate a data chegar (revisao do PR #497)
+        data_respondida=data_respondida or _valor_ja_mostrado(estado, candidatos),
         sem_preferencia=sem_preferencia,
         vezes_cor_pedida=vezes,
         perguntar_uso=perguntar_uso,
@@ -480,6 +482,12 @@ async def _consultar_preco(
         pedido,
         data_pendente=not data_respondida,
     )
+
+
+def _valor_ja_mostrado(estado: EstadoAtendimento, candidatos: list[ItemEstoque]) -> bool:
+    """O cliente ja viu o valor exato de um dos aparelhos desta consulta (`preco_mostrado`)."""
+    mostrado = estado.preco_mostrado
+    return mostrado is not None and any(i.sku == mostrado.get("sku") for i in candidatos)
 
 
 def _contagem_do_modelo(estado: EstadoAtendimento, modelo: ModeloAparelho) -> EstadoAtendimento:
