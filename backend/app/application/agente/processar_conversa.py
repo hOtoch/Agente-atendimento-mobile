@@ -134,8 +134,8 @@ EVENTO_CONFERENCIA_NAO_CUMPRIDA = "conferencia_nao_cumprida"
 """Spec 054: o texto que sai ainda falha um verificador (a reescrita nao resolveu ou nao coube)."""
 _COM_EVENTO_PROPRIO = frozenset({"objetivo", "uma_pergunta"})
 """Verificadores cuja falta ja vira `objetivo_nao_cumprido` (spec 052)."""
-_REPARADAS_PELO_CODIGO = frozenset({"preco_pedido", "cor_mais_barata", "ameaca"})
-"""Faltas que o gancho de saida repara (rede minima dos valores; aviso de handoff da ameaca)."""
+_REPARADAS_PELO_CODIGO = frozenset({"cor_mais_barata", "ameaca"})
+"""Faltas que o gancho de saida repara (a oferta da cor mais barata; aviso de handoff da ameaca)."""
 _PERFIL_PADRAO = PerfilLoja("nossa loja", "simpático e objetivo", "", {}, "")
 _PROVISORIOS = {
     TipoMensagem.AUDIO: "[cliente enviou um áudio]",

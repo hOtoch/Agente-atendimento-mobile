@@ -34,6 +34,8 @@ from app.domain.repeticao import AssuntoPergunta, assuntos_da_resposta, ignorada
 
 FERRAMENTAS_DE_PRECO: Final = ("consultar_preco", "recomendar_aparelho", "sugerir_upgrade")
 """Liberam o preco do aparelho antes da proposta completa (regra do M13)."""
+_STATUS_COM_VALOR: Final = ("preco", "a_partir_de")
+"""Status do `consultar_preco` que trazem o valor (spec 059)."""
 _CENTAVOS: Final = Decimal("0.01")
 
 _VALOR = re.compile(r"R\$\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?")
@@ -169,6 +171,45 @@ def valor_antes_da_proposta(c: ConversaAnalisada) -> list[Violacao]:
                     "liberados pelo sistema",
                 )
             )
+    return achadas
+
+
+def _valor_liberado(f: FerramentaTurno) -> bool:
+    """`consultar_preco` sem erro com `preco`/`a_partir_de` e um `texto_pronto` que traz R$."""
+    if f.nome != "consultar_preco" or f.erro or f.saida.get("status") not in _STATUS_COM_VALOR:
+        return False
+    pronto = f.saida.get("texto_pronto")
+    return isinstance(pronto, str) and bool(_valores_em_reais(pronto))
+
+
+def valor_liberado_nao_dito(c: ConversaAnalisada) -> list[Violacao]:
+    """O preco foi liberado no turno, o cliente o pediu (no turno ou antes, sem valor dito desde
+    entao) e nenhuma resposta enviada traz R$ (spec 059: o codigo nao cola mais a frase do valor;
+    a falta da IA fica registrada aqui). Turno sem resposta enviada nao acusa."""
+    achadas: list[Violacao] = []
+    pendente = False
+    for t in c.turnos:
+        if t.handoff_solicitado:
+            pendente = False
+            continue
+        pediu = pendente or any(pede_preco(e) for e in t.entradas)
+        disse = any(_valores_em_reais(r) for r in t.respostas)
+        if (
+            t.do_dia
+            and pediu
+            and t.respostas
+            and not disse
+            and any(_valor_liberado(f) for f in t.ferramentas)
+        ):
+            achadas.append(
+                _violacao(
+                    Metrica.REGRAS,
+                    "valor_liberado_nao_dito",
+                    t,
+                    "o cliente pediu o preço, o sistema liberou o valor e a resposta não o disse",
+                )
+            )
+        pendente = pediu and not disse
     return achadas
 
 
@@ -379,34 +420,39 @@ def _chamou_vendedor(t: TurnoAnalisado) -> bool:
 
 
 def preco_demorou(c: ConversaAnalisada, limites: Limites) -> list[Violacao]:
-    """O cliente pediu o preco e o R$ nao veio em ate `respostas_ate_o_preco` respostas da IA.
-    Acusa na primeira resposta alem do limite; ir ao vendedor encerra a espera."""
+    """O cliente pediu o preco de novo e o R$ nao veio em ate `respostas_ate_o_preco` respostas da
+    IA. Conta a partir do 2o pedido sem valor (spec 059: o 1o pode esperar o produto definido e a
+    data). Acusa na primeira resposta alem do limite; ir ao vendedor encerra a espera."""
     achadas: list[Violacao] = []
+    pedidos = 0
     esperando = False
     respostas_desde_o_pedido = 0
     for t in c.turnos:
-        if not esperando and any(pede_preco(e) for e in t.entradas):
-            esperando, respostas_desde_o_pedido = True, 0
-        if esperando and t.handoff_solicitado:
-            esperando = False
+        if t.handoff_solicitado:
+            pedidos, esperando = 0, False
             continue
-        for resposta in t.respostas if esperando else ():
-            respostas_desde_o_pedido += 1
-            if respostas_desde_o_pedido > limites.respostas_ate_o_preco:
+        if any(pede_preco(e) for e in t.entradas):
+            pedidos += 1
+            if pedidos >= 2 and not esperando:
+                esperando, respostas_desde_o_pedido = True, 0
+        for resposta in t.respostas:
+            if esperando:
+                respostas_desde_o_pedido += 1
+            if esperando and respostas_desde_o_pedido > limites.respostas_ate_o_preco:
                 if t.do_dia:
                     achadas.append(
                         _violacao(
                             Metrica.EFICIENCIA,
                             "preco_demorou",
                             t,
-                            f"o cliente pediu o preço e o valor só veio depois da "
+                            f"o cliente pediu o preço de novo e o valor só veio depois da "
                             f"{limites.respostas_ate_o_preco}ª resposta",
                         )
                     )
-                esperando = False
+                pedidos, esperando = 0, False
                 break
             if _valores_em_reais(resposta):
-                esperando = False
+                pedidos, esperando = 0, False
                 break
     return achadas
 
@@ -494,6 +540,7 @@ def avaliar_conversa(
     custo = _custo_do_dia(c)
     passos: Sequence[Callable[[], list[Violacao]]] = (
         lambda: valor_antes_da_proposta(c),
+        lambda: valor_liberado_nao_dito(c),
         lambda: desconto_acima_do_teto(c),
         lambda: mais_de_uma_pergunta(c),
         lambda: ferramenta_com_erro(c),

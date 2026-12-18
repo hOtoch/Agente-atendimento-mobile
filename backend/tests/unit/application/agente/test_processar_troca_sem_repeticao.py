@@ -67,9 +67,14 @@ async def _cenario(*, conferencia: bool = False, reescrita: str | None = None) -
         texto("Fechou, o vidro traseiro tá sem danos. A carcaça tem marcas ou amassados?"),
         _usado(carcaca_marcada=False),
         texto("A carcaça também tá sem marcas. Qual a saúde da bateria dele?"),
-        # 6. "92%": fim da avaliacao; a IA esquece o valor (o gancho garante)
+        # 6. "92%": fim da avaliacao; a IA diz o valor da troca com as palavras dela (spec 059: o
+        # codigo nao cola mais a frase pronta)
         _usado(bateria_pct=92),
-        texto("Com a bateria em 92%, anotei tudo. Quando você pretende fazer a compra?"),
+        texto(
+            "Com a bateria em 92%, anotei tudo. Pela tabela, seu iPhone 11 256GB vale cerca de "
+            "R$ 1.050,00, como pré-análise: a loja confirma com o aparelho em mãos. "
+            "Quando você pretende fazer a compra?"
+        ),
         # 7. "mes que vem": a IA repete o valor por conta propria (como a LLM real repetia)
         texto(
             "Fechou, janeiro como referência. Pela tabela, seu iPhone 11 256GB vale R$ 1.050,00, "
@@ -173,7 +178,7 @@ async def test_estimativa_marcada_como_dita_so_no_fim_e_ferramenta_para_de_colar
     await c.turno("92%")
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert estado.estimativa_troca_dita is True
-    assert "estimativa_troca_acrescentada" in c.tipos_de_evento()
+    assert "estimativa_troca_acrescentada" not in c.tipos_de_evento()  # spec 059: nada e colado
 
 
 async def test_o_resultado_da_ferramenta_na_avaliacao_aberta_nao_tem_texto_pronto() -> None:

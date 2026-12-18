@@ -4,8 +4,9 @@ Cada gancho de saida da cadeia padrao roda, um a um, sobre cenarios em que o cod
 ou colava (troca presumida, pergunta repetida, valor repetido, frase de retorno, ameaca sem
 desconto...). O texto que sai tem de ser o que entrou, exceto:
 
-- `preco_pedido` e `cor_mais_barata` (rede minima dos valores): so ACRESCENTAM a frase do valor;
-  todas as frases originais continuam, na mesma ordem;
+- `cor_mais_barata` (rede minima da oferta): so ACRESCENTA a frase da oferta; todas as frases
+  originais continuam, na mesma ordem. O `preco_pedido` deixou de colar o valor (spec 059, EQ-461):
+  ele nao esta em nenhuma excecao, o texto sai sempre como entrou;
 - `validacao_saida` (invariantes de conteudo: emoji, garantia, negacao de estoque);
 - `falha_consulta` (o aviso fixo da consulta que falhou duas vezes);
 - `ameaca`: ou nada, ou a troca pelo aviso fixo de handoff (`aviso_de_handoff(negociacao)`).
@@ -30,7 +31,7 @@ from tests.unit.application.agente.apoio_ferramentas import Ambiente, criar_ambi
 
 # --- as excecoes ---------------------------------------------------------------------------
 
-SO_ACRESCENTA = frozenset({"preco_pedido", "cor_mais_barata"})
+SO_ACRESCENTA = frozenset({"cor_mais_barata"})
 LIVRES = frozenset({"validacao_saida", "falha_consulta"})
 TROCA_POR_AVISO = frozenset({"ameaca"})
 
@@ -189,8 +190,8 @@ async def test_nenhum_gancho_depois_corta_ou_cola_fora_das_excecoes() -> None:
                 assert saida.estado is not None and saida.estado.handoff_solicitado, onde
             else:
                 assert nome in LIVRES, f"{onde} mudou o texto: {saida.texto!r}"
-    # sanidade: o corpus exercita de fato as duas excecoes que mexem no texto
-    assert mudaram.get("preco_pedido"), "o corpus nao exercita a rede minima do preco"
+    # sanidade: o corpus exercita de fato as excecoes que mexem no texto
+    assert not mudaram.get("preco_pedido"), "o preco_pedido nao cola mais o valor (spec 059)"
     assert mudaram.get("cor_mais_barata"), "o corpus nao exercita a rede minima da cor"
     assert mudaram.get("ameaca"), "o corpus nao exercita o aviso de handoff da ameaca"
 
@@ -222,6 +223,6 @@ def test_as_frases_originais_sao_vistas_pela_funcao_de_acrescimo() -> None:
 
 
 def test_as_excecoes_sao_so_as_combinadas() -> None:
-    assert {"preco_pedido", "cor_mais_barata"} == SO_ACRESCENTA
+    assert {"cor_mais_barata"} == SO_ACRESCENTA
     assert {"validacao_saida", "falha_consulta"} == LIVRES
     assert {"ameaca"} == TROCA_POR_AVISO
