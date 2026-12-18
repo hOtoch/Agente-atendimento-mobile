@@ -74,6 +74,13 @@ Nenhuma. `interesse.condicao` já existe na ficha.
 - **Risco**: o nome do Redmi no catálogo pode não começar por "Redmi" ("Xiaomi Redmi Note 13") e "Redmi" cair em "fora do estoque". O operário confere o nome no catálogo e no teste.
 - O prompt não muda, então o eval real só roda no CD porque as ferramentas do agente mudam (lista em `backend/scripts/mudancas.py`).
 
+## Desvios aceitos na implementação
+- `resolver_modelo` checa `so_marca` antes do ramo "iPhone conhecido". Sem isso, "iPhone seminovo" virava o iPhone SE, porque a chave "seminovo" começa por "se".
+- `_chaves` (domain) acrescenta a chave do nome sem a marca que ele já traz. Assim "Redmi" casa também com "Xiaomi Redmi Note 13" (nome plausível vindo do ERP). Redmi com 5 modelos leva os 3 mais novos (Redmi Note N = 2011+N no catálogo).
+- `PedidoSemModelo` leva a `condicao` como atributo; o conteúdo `so_a_marca` a mostra (`"condicao": "seminovo" | None`), montado num ponto só.
+- `_com_nova_tentativa` deixa o `PedidoSemModelo` subir sem nova tentativa e sem virar "consulta falhou".
+- A descrição da ferramenta `registrar_interesse` ainda diz "devolve erro com as opções": mudar mexeria no snapshot das definições e no prefixo do prompt. Fica como dívida.
+
 ## Fora do escopo técnico
 - A EQ-471: `marca_pedida` mais recente que o modelo da ficha, marcadores de posse e a documentação do estado.
 - O texto do caso "fora do estoque".
@@ -82,3 +89,4 @@ Nenhuma. `interesse.condicao` já existe na ficha.
 | Data | Mudança |
 |---|---|
 | 2026-12-18 | Rascunho inicial |
+| 2026-12-18 | Desvios aceitos na implementação (EQ-469) |
