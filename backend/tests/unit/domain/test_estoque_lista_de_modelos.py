@@ -10,7 +10,17 @@ from decimal import Decimal
 
 import pytest
 
-from app.domain.estoque import MAX_MODELOS_OFERECIDOS, mais_novos, so_marca
+from app.domain.estoque import (
+    MAX_MODELOS_OFERECIDOS,
+    Condicao,
+    ModeloAmbiguo,
+    ModeloForaDoEstoque,
+    ModeloResolvido,
+    condicao_citada,
+    mais_novos,
+    resolver_modelo,
+    so_marca,
+)
 from app.domain.valores import Dinheiro, ModeloAparelho
 
 
@@ -118,3 +128,101 @@ def test_sem_ano_conhecido_fica_no_fim() -> None:
 def test_mais_novos_nao_repete_modelo() -> None:
     m = _iphone("iPhone 15")
     assert mais_novos([m, m], {}) == [m]
+
+
+# --- spec 062 (EQ-469): condicao e plural no so a marca, linhas Redmi e Poco ------------------
+
+
+@pytest.mark.parametrize(
+    ("texto", "marca"),
+    [
+        ("iPhone seminovo", "Apple"),
+        ("iPhone novo", "Apple"),
+        ("iphone usado", "Apple"),
+        ("iphones", "Apple"),
+        ("iPhones seminovos", "Apple"),
+        ("um iphone semi novo", "Apple"),
+        ("iPhone lacrado", "Apple"),
+        ("iphone usada", "Apple"),
+        ("samsungs", "Samsung"),
+        ("xiaomis", "Xiaomi"),
+        ("celular samsung novo", "Samsung"),
+    ],
+)
+def test_so_marca_ignora_condicao_e_plural(texto: str, marca: str) -> None:
+    assert so_marca(texto) == marca
+
+
+@pytest.mark.parametrize(
+    "texto", ["Redmi", "redmi", "Poco", "poco", "xiaomi redmi", "Redmi novo", "iPhone 15 novo"]
+)
+def test_so_marca_nao_aceita_as_linhas_redmi_e_poco(texto: str) -> None:
+    assert so_marca(texto) is None
+
+
+def test_so_a_condicao_nao_e_marca() -> None:
+    assert so_marca("seminovo") is None
+    assert so_marca("novo") is None
+
+
+@pytest.mark.parametrize(
+    ("texto", "condicao"),
+    [
+        ("iPhone seminovo", Condicao.SEMINOVO),
+        ("iphone semi novo", Condicao.SEMINOVO),
+        ("iPhones seminovos", Condicao.SEMINOVO),
+        ("iphone usado", Condicao.SEMINOVO),
+        ("iphone usada", Condicao.SEMINOVO),
+        ("iPhone novo", Condicao.NOVO),
+        ("iPhones novos", Condicao.NOVO),
+        ("iphone lacrado", Condicao.NOVO),
+        ("iPhone", None),
+        ("iphones", None),
+        ("iPhone 15", None),
+        ("iPhone novo ou seminovo", None),
+        ("", None),
+    ],
+)
+def test_condicao_citada(texto: str, condicao: Condicao | None) -> None:
+    assert condicao_citada(texto) is condicao
+
+
+def test_condicao_citada_nao_confunde_nova_com_novo_em_outras_palavras() -> None:
+    assert condicao_citada("renovado") is None
+    assert condicao_citada("novidade") is None
+
+
+def test_resolver_modelo_so_a_marca_com_um_modelo_resolve() -> None:
+    galaxy = _galaxy("Galaxy S23")
+    r = resolver_modelo("Samsung", [galaxy, _iphone("iPhone 15")])
+    assert r == ModeloResolvido(galaxy)
+
+
+def test_resolver_modelo_so_a_marca_com_dois_ou_mais_fica_ambiguo() -> None:
+    a, b = _galaxy("Galaxy S23"), _galaxy("Galaxy A15")
+    r = resolver_modelo("Samsung", [a, b, _iphone("iPhone 15")])
+    assert isinstance(r, ModeloAmbiguo)
+    assert set(r.candidatos) == {a, b}
+
+
+def test_resolver_modelo_so_a_marca_com_condicao_tambem_fica_ambiguo() -> None:
+    r = resolver_modelo("iPhone seminovo", [_iphone("iPhone 11x"), _iphone("iPhone 15x")])
+    assert isinstance(r, ModeloAmbiguo)
+
+
+def test_resolver_modelo_so_a_marca_sem_nenhum_fica_fora_do_estoque() -> None:
+    assert resolver_modelo("Samsung", [_iphone("iPhone 15")]) == ModeloForaDoEstoque()
+
+
+def test_resolver_modelo_redmi_casa_pela_linha() -> None:
+    redmis = [ModeloAparelho.de(n, "Xiaomi") for n in ("Redmi Note 13", "Redmi Note 12")]
+    r = resolver_modelo("Redmi", [*redmis, _iphone("iPhone 15")])
+    assert isinstance(r, ModeloAmbiguo)
+    assert set(r.candidatos) == set(redmis)
+
+
+def test_resolver_modelo_redmi_casa_mesmo_com_a_marca_no_nome_do_estoque() -> None:
+    redmis = [ModeloAparelho.de(n, "Xiaomi") for n in ("Xiaomi Redmi Note 13", "Xiaomi Poco X6")]
+    r = resolver_modelo("Redmi", redmis)
+    assert r == ModeloResolvido(redmis[0])
+    assert resolver_modelo("Poco", redmis) == ModeloResolvido(redmis[1])

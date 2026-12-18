@@ -184,7 +184,7 @@ async def test_so_a_marca_nao_lista_os_modelos_do_estoque() -> None:
     r = await amb.rodar(
         "registrar_interesse", {"modelo": "galaxy", "capacidade": None, "cor": None}, VAZIO
     )
-    assert r.erro
+    assert not r.erro  # spec 062: so a marca nao e erro
     assert r.estado == VAZIO
     texto = json.dumps(r.conteudo, ensure_ascii=False)
     assert "Galaxy A07 4G" not in texto and "Galaxy S23" not in texto

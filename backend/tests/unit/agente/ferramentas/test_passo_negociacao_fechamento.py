@@ -677,7 +677,8 @@ async def test_modelo_ambiguo_vira_o_passo_modelo_com_as_opcoes() -> None:
     r = await amb.rodar(
         "registrar_interesse", {"modelo": "galaxy s", "capacidade": None, "cor": None}, VAZIO
     )
-    assert r.erro
+    assert not r.erro  # spec 062: modelo ambíguo não é erro
+    assert "mensagem_ao_cliente" not in r.conteudo
     c = _passo(r)
     assert c.passo is Passo.MODELO
     assert "Galaxy S22" in c.detalhe["opcoes"] and "Galaxy S23" in c.detalhe["opcoes"]

@@ -11,16 +11,21 @@ from __future__ import annotations
 import json
 import logging
 import traceback
+from dataclasses import replace
 from typing import Any
 
 from app.application.agente.aceite import parece_aceite
-from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
+from app.application.agente.contexto import (
+    ContextoFerramentas,
+    ErroFerramenta,
+    PedidoSemModelo,
+)
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.proposta import FRASE_OBRIGATORIA
 from app.application.config.modelos import LojaNaoEncontrada
 from app.application.estoque import EstoqueIndisponivel
 from app.application.llm import DefinicaoFerramenta
-from app.domain.proximo_passo import Candidato, Passo
+from app.domain.proximo_passo import Candidato
 from app.domain.transferencia import MotivoTransferencia
 
 from . import (
@@ -141,25 +146,36 @@ def _erro_ao_cliente(
     return conteudo
 
 
-_ORDEM_DO_MODELO_AMBIGUO = " Pergunte ao cliente qual deles."
-
-
 def _passo_e_extras_do_erro(
     exc: ErroFerramenta,
 ) -> tuple[str, dict[str, Any], Candidato | None]:
-    """A mensagem, os extras (sem o `passo`) e o passo que o erro carrega.
-
-    O erro de "modelo ambiguo" (`_comum._modelo_da_loja`) traz os modelos em
-    `modelos_no_estoque`: vira o passo `MODELO` com os modelos como detalhe, e a ordem de
-    perguntar sai da mensagem (spec 052).
-    """
+    """A mensagem, os extras (sem o `passo`) e o passo que o erro carrega."""
     extras = dict(exc.extras)
     passo = extras.pop("passo", None)
-    mensagem = str(exc)
-    if passo is None and "mais de um modelo" in mensagem and extras.get("modelos_no_estoque"):
-        opcoes = ", ".join(extras["modelos_no_estoque"])
-        passo = Candidato(Passo.MODELO, "modelo_ambiguo", {"opcoes": opcoes})
-    return mensagem.replace(_ORDEM_DO_MODELO_AMBIGUO, ""), extras, passo
+    return str(exc), extras, passo
+
+
+def _sem_modelo(
+    exc: PedidoSemModelo, estado: EstadoAtendimento
+) -> tuple[dict[str, Any], EstadoAtendimento]:
+    """O pedido sem modelo (so a marca ou varios modelos) como resultado, nao como erro (spec 062).
+
+    `status`, os extras e a `instrucao`; nenhuma `mensagem_ao_cliente`. A condicao que o cliente
+    citou ("iPhone seminovo") vai para a ficha, se ela ainda nao tem uma."""
+    so_a_marca = "marca" in exc.extras
+    status = "so_a_marca" if so_a_marca else "modelo_ambiguo"
+    citada = {"condicao": None if exc.condicao is None else exc.condicao.value}
+    conteudo = {
+        "status": status,
+        **exc.extras,
+        **(citada if so_a_marca else {}),
+        "instrucao": str(exc),
+    }
+    interesse = estado.ficha.interesse
+    if exc.condicao is not None and interesse.condicao is None:
+        ficha = replace(estado.ficha, interesse=replace(interesse, condicao=exc.condicao))
+        estado = replace(estado, ficha=ficha)
+    return conteudo, estado
 
 
 class _ConsultaFalhou(Exception):
@@ -238,7 +254,7 @@ class CatalogoFerramentas:
             try:
                 saida = await handler(entrada, estado, ctx)
                 return saida, await _com_formas_na_pergunta(saida, ctx)
-            except (ErroFerramenta, LojaNaoEncontrada):
+            except (ErroFerramenta, PedidoSemModelo, LojaNaoEncontrada):
                 raise
             except Exception as exc:
                 estoque = isinstance(exc, EstoqueIndisponivel)
@@ -270,6 +286,9 @@ class CatalogoFerramentas:
             return _erro_ao_cliente(erro), estado, True, [], None
         try:
             saida, conteudo = await self._com_nova_tentativa(nome, handler, entrada, estado, ctx)
+        except PedidoSemModelo as pedido:
+            conteudo_sem_modelo, estado_sem_modelo = _sem_modelo(pedido, estado)
+            return conteudo_sem_modelo, estado_sem_modelo, False, [], pedido.passo
         except ErroFerramenta as exc:
             mensagem, extras, passo = _passo_e_extras_do_erro(exc)
             return _erro_ao_cliente({"erro": mensagem, **extras}), estado, True, [], passo

@@ -778,7 +778,7 @@ async def test_so_a_marca_vale_nos_turnos_seguintes_com_orcamento() -> None:
     amb = await _com_fala("", ITENS_MIX)
     estado = await _turno_do_cliente(amb, "quero um iPhone", VAZIO)
     r = await amb.rodar("consultar_estoque", {"modelo": "iPhone"}, estado)
-    assert r.erro  # so a marca: o erro manda recomendar_aparelho
+    assert not r.erro  # so a marca (spec 062): o resultado manda recomendar_aparelho
     r = await amb.rodar("recomendar_aparelho", {}, r.estado)
     assert r.conteudo["status"] == "precisa_orcamento"
 
@@ -851,3 +851,29 @@ async def test_cor_em_portugues_na_recomendacao_e_no_upgrade() -> None:
     up = await amb.rodar("sugerir_upgrade", {}, estado)
     assert not up.erro, up.conteudo
     assert up.conteudo["upgrade"]["cor"] == "rosa"
+
+
+async def test_condicao_da_ficha_vale_sem_condicao_na_entrada() -> None:
+    """Spec 062 (EQ-469): "iPhone seminovo" e depois o orcamento: so aparecem seminovos."""
+    itens = [*ITENS, item("IP13-NOVO", "iPhone 13", 128, "Branco", 2450, 2)]
+    amb = await _amb(itens)
+    ficha = VAZIO.ficha
+    estado = replace(VAZIO, ficha=replace(ficha, interesse=replace(ficha.interesse, condicao=SEMI)))
+    entrada = {"orcamento_max": "R$ 2.500", "condicao": None}
+    r = await amb.rodar("recomendar_aparelho", entrada, estado)
+    assert not r.erro, r.conteudo
+    texto = _json(r.conteudo)
+    assert '"novo"' not in texto
+    assert "seminovo" in texto
+    sem_ficha = await amb.rodar("recomendar_aparelho", entrada, VAZIO)
+    assert '"novo"' in _json(sem_ficha.conteudo)
+
+
+async def test_condicao_da_entrada_vence_a_da_ficha() -> None:
+    amb = await _amb()
+    ficha = VAZIO.ficha
+    estado = replace(VAZIO, ficha=replace(ficha, interesse=replace(ficha.interesse, condicao=SEMI)))
+    entrada = {"orcamento_max": "R$ 5.000", "condicao": "novo"}
+    r = await amb.rodar("recomendar_aparelho", entrada, estado)
+    assert not r.erro, r.conteudo
+    assert '"seminovo"' not in _json(r.conteudo)

@@ -7,7 +7,11 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
+from app.application.agente.contexto import (
+    ContextoFerramentas,
+    ErroFerramenta,
+    PedidoSemModelo,
+)
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.pergunta_pagamento import (
     pergunta_pagamento_ao_cliente,
@@ -18,6 +22,7 @@ from app.domain.estoque import (
     Condicao,
     ModeloAmbiguo,
     ModeloResolvido,
+    condicao_citada,
     mais_novos,
     resolver_modelo,
     so_marca,
@@ -186,8 +191,8 @@ async def _estoque_dos_modelos(ctx: ContextoFerramentas) -> dict[ModeloAparelho,
 
 _SO_A_MARCA = (
     "O cliente disse só a marca ({marca}), não um modelo. Não liste o estoque. Chame "
-    "recomendar_aparelho (com o orçamento, se o cliente já disse): ela decide se falta saber o "
-    "valor, recomenda ou mostra as opções de entrada."
+    "recomendar_aparelho{com_condicao} (com o orçamento, se o cliente já disse): ela decide se "
+    "falta saber o valor, recomenda ou mostra as opções de entrada."
 )
 
 
@@ -195,7 +200,8 @@ async def _modelo_da_loja(texto: str, ctx: ContextoFerramentas) -> ModeloAparelh
     """iPhone conhecido ou modelo que a loja tem no estoque; senao, erro sem lista do estoque.
 
     Spec 060 (caso real de 2026-12-18: 35 iPhones numa mensagem): so a marca vira o pedido de
-    orcamento (nenhum modelo listado); um nome que bate com varios leva so os 3 mais novos."""
+    orcamento (nenhum modelo listado); um nome que bate com varios leva so os 3 mais novos. Spec
+    062: esses dois casos levantam `PedidoSemModelo` (nao e erro); fora do estoque segue erro."""
     precos = await _estoque_dos_modelos(ctx)
     resolucao = resolver_modelo(texto, list(precos))
     if isinstance(resolucao, ModeloResolvido):
@@ -203,15 +209,18 @@ async def _modelo_da_loja(texto: str, ctx: ContextoFerramentas) -> ModeloAparelh
     if isinstance(resolucao, ModeloAmbiguo):
         marca = so_marca(texto)
         if marca is not None:
-            raise ErroFerramenta(
-                _SO_A_MARCA.format(marca=marca),
-                passo=Candidato(Passo.ORCAMENTO, "so_marca"),
+            condicao = condicao_citada(texto)
+            com_condicao = f" com condicao={condicao.value}" if condicao is not None else ""
+            raise PedidoSemModelo(
+                _SO_A_MARCA.format(marca=marca, com_condicao=com_condicao),
+                Candidato(Passo.ORCAMENTO, "so_marca"),
+                condicao,
                 marca=marca,
             )
         candidatos = [_nome_exibicao(m) for m in mais_novos(resolucao.candidatos, precos)]
-        raise ErroFerramenta(
-            f"'{texto}' corresponde a mais de um modelo da loja: {', '.join(candidatos)}. "
-            "Pergunte ao cliente qual deles.",
+        raise PedidoSemModelo(
+            f"'{texto}' corresponde a mais de um modelo da loja: {', '.join(candidatos)}.",
+            Candidato(Passo.MODELO, "modelo_ambiguo", {"opcoes": ", ".join(candidatos)}),
             modelos_no_estoque=candidatos,
         )
     raise ErroFerramenta(
