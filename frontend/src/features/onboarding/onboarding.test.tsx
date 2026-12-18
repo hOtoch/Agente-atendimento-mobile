@@ -732,8 +732,7 @@ describe("Onboarding: importar planilha", () => {
     params = new URLSearchParams("passo=estoque")
     const { cliente } = apiFalsa({
       [`GET ${ESTADO}`]: { corpo: estadoFalso() },
-      [`GET /lojas/${LOJA}/config/estoque`]: { corpo: { estoque: [] } },
-      [`GET /lojas/${LOJA}/config/mapeamento-sku`]: { corpo: { mapeamento_sku: [] } },
+      [`GET /lojas/${LOJA}/config/estoque`]: { corpo: { estoque: [], origem: "loja" } },
     })
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
     const link = await screen.findByRole("link", { name: /baixar modelo/i })
@@ -756,8 +755,7 @@ describe("Onboarding: importar planilha", () => {
     }))
     const { cliente } = apiFalsa({
       [`GET ${ESTADO}`]: { corpo: estadoFalso() },
-      [`GET /lojas/${LOJA}/config/estoque`]: { corpo: { estoque } },
-      [`GET /lojas/${LOJA}/config/mapeamento-sku`]: { corpo: { mapeamento_sku: [] } },
+      [`GET /lojas/${LOJA}/config/estoque`]: { corpo: { estoque, origem: "loja" } },
     })
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
     const grade = await screen.findByRole("table", { name: "Estoque" })
@@ -967,52 +965,158 @@ describe("Onboarding: rodapé Salvar e continuar nas abas de configuração", ()
     expect(screen.queryByRole("button", { name: "Salvar e continuar" })).not.toBeInTheDocument()
   })
 
-  function rotasEstoque(extra: Parameters<typeof apiFalsa>[0]) {
+  function rotasEstoque(extra: Parameters<typeof apiFalsa>[0], origem: "loja" | "erp" = "loja") {
     return {
       [`GET ${ESTADO}`]: { corpo: estadoFalso() },
-      [`GET /lojas/${LOJA}/config/estoque`]: { corpo: { estoque: [] } },
-      [`GET /lojas/${LOJA}/config/mapeamento-sku`]: { corpo: { mapeamento_sku: [] } },
+      [`GET /lojas/${LOJA}/config/estoque`]: { corpo: { estoque: [], origem } },
       [`GET /lojas/${LOJA}/estoque/fotos`]: { corpo: { fotos: [] } },
       ...extra,
     }
   }
 
-  it("Estoque: salva só a grade alterada; se ela falhar, não avança", async () => {
+  it("Estoque: a etapa se chama 'Estoque e fotos' na trilha e no título", async () => {
     params = new URLSearchParams("passo=estoque")
-    const { cliente, chamadas } = apiFalsa(
+    const { cliente } = apiFalsa(rotasEstoque({}))
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+    await screen.findByRole("heading", { level: 2, name: "Estoque e fotos" })
+    expect(etapa("Estoque e fotos")).toBeInTheDocument()
+    expect(screen.queryByText("Estoque e SKU")).not.toBeInTheDocument()
+  })
+
+  it("Estoque (loja sem ERP): planilha, grade e fotos, sem o mapeamento de SKU", async () => {
+    params = new URLSearchParams("passo=estoque")
+    const { cliente, chamadas } = apiFalsa(rotasEstoque({}))
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    expect(await screen.findByRole("table", { name: "Estoque" })).toBeInTheDocument()
+    expect(screen.getByText("Fotos dos aparelhos")).toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: "Enviar a planilha modelo" })).toBeInTheDocument()
+    expect(screen.queryByRole("table", { name: "Mapeamento de SKU" })).not.toBeInTheDocument()
+    expect(screen.queryByText("Abrir o Estoque")).not.toBeInTheDocument()
+    expect(chamadas.some((c) => c.url.includes("mapeamento-sku"))).toBe(false)
+    expect(chamadas.some((c) => c.url.includes("cadastro-erp"))).toBe(false)
+  })
+
+  it("Estoque (loja com ERP): quadro e fotos, sem a grade, a planilha nem o mapeamento", async () => {
+    params = new URLSearchParams("passo=estoque")
+    const estoque = Array.from({ length: 54 }, (_, i) => ({
+      sku: `SKU-${i + 1}`,
+      marca: "Apple",
+      modelo: "iPhone 15",
+      capacidade_gb: 128,
+      cor: "Preto",
+      condicao: "seminovo",
+      preco_pix: "3000.00",
+      quantidade: 1,
+      bateria_pct: null,
+    }))
+    const { cliente, chamadas } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/config/estoque`]: { corpo: { estoque, origem: "erp" } },
+      [`GET /lojas/${LOJA}/estoque/fotos`]: { corpo: { fotos: [] } },
+      [`GET /lojas/${LOJA}/cadastro-erp`]: {
+        corpo: {
+          alertas: [],
+          capacidades_gb: [],
+          marcas: [],
+          modelos_conhecidos: [],
+          pendentes: [{ erp_id: "1" }],
+          regras: {},
+          ultima_sincronizacao_em: "2026-12-17T22:10:00Z",
+          ultimo_status: "ok",
+          vistos: null,
+        },
+      },
+    })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    expect(await screen.findByText("54 aparelhos no estoque")).toBeInTheDocument()
+    expect(await screen.findByText("1 aparelho espera você")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Abrir o Estoque" })).toHaveAttribute("href", "/estoque-erp")
+    expect(screen.getByText("Fotos dos aparelhos")).toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: "Ver o estoque do ERP" })).toBeInTheDocument()
+    expect(screen.queryByRole("radio", { name: "Enviar a planilha modelo" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("table", { name: "Estoque" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("table", { name: "Mapeamento de SKU" })).not.toBeInTheDocument()
+    expect(chamadas.some((c) => c.url.includes("mapeamento-sku"))).toBe(false)
+  })
+
+  it("Estoque: falha ao ler a origem mostra o aviso e 'Tentar de novo' busca outra vez", async () => {
+    params = new URLSearchParams("passo=estoque")
+    let tentativas = 0
+    const { cliente } = apiFalsa(
       rotasEstoque({
-        [`PUT /lojas/${LOJA}/config/mapeamento-sku`]: {
-          status: 422,
-          corpo: { erros: [{ caminho: "mapeamento_sku.0.modelo", mensagem: "Informe o modelo." }] },
+        [`GET /lojas/${LOJA}/config/estoque`]: () => {
+          tentativas += 1
+          return tentativas <= 1
+            ? { status: 500, corpo: { erros: [{ caminho: "x", mensagem: "falhou" }] } }
+            : { corpo: { estoque: [], origem: "loja" } }
         },
       }),
     )
     const user = userEvent.setup()
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
 
-    await user.click(await screen.findByRole("button", { name: "Adicionar SKU" }))
+    expect(await screen.findByText("Não foi possível carregar o estoque")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }))
+    expect(await screen.findByRole("table", { name: "Estoque" })).toBeInTheDocument()
+  })
+
+  it("Estoque: salva a grade; se ela falhar, não avança", async () => {
+    params = new URLSearchParams("passo=estoque")
+    const { cliente, chamadas } = apiFalsa(
+      rotasEstoque({
+        [`PUT /lojas/${LOJA}/config/estoque`]: {
+          status: 422,
+          corpo: { erros: [{ caminho: "estoque[0].modelo", mensagem: "Informe o modelo." }] },
+        },
+      }),
+    )
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await user.click(await screen.findByRole("button", { name: "Adicionar item" }))
     await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
 
     await waitFor(() =>
-      expect(chamadas.some((c) => c.method === "PUT" && c.url.endsWith("/config/mapeamento-sku"))).toBe(true),
+      expect(chamadas.some((c) => c.method === "PUT" && c.url.endsWith("/config/estoque"))).toBe(true),
     )
-    expect(chamadas.some((c) => c.method === "PUT" && c.url.endsWith("/config/estoque"))).toBe(false)
     expect(replace).not.toHaveBeenCalled()
     expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument()
+  })
+
+  it("Estoque: 409 estoque_do_erp ao salvar mostra a mensagem da API", async () => {
+    params = new URLSearchParams("passo=estoque")
+    const mensagem = "O estoque desta loja vem do ERP. Para mudar um aparelho, use a tela Estoque."
+    const { cliente } = apiFalsa(
+      rotasEstoque({
+        [`PUT /lojas/${LOJA}/config/estoque`]: {
+          status: 409,
+          corpo: { codigo: "estoque_do_erp", mensagem, erros: [{ caminho: "estoque", mensagem }] },
+        },
+      }),
+    )
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await user.click(await screen.findByRole("button", { name: "Adicionar item" }))
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
+    expect(await screen.findByText(mensagem)).toBeInTheDocument()
+    expect(replace).not.toHaveBeenCalled()
   })
 
   it("Estoque: com a grade alterada salva e avança para o WhatsApp", async () => {
     params = new URLSearchParams("passo=estoque")
     const { cliente } = apiFalsa(
       rotasEstoque({
-        [`PUT /lojas/${LOJA}/config/mapeamento-sku`]: { corpo: { mapeamento_sku: [] } },
+        [`PUT /lojas/${LOJA}/config/estoque`]: { corpo: { estoque: [], origem: "loja" } },
         [`GET /lojas/${LOJA}/whatsapp/status`]: { corpo: { status: "desconectado" } },
       }),
     )
     const user = userEvent.setup()
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
 
-    await user.click(await screen.findByRole("button", { name: "Adicionar SKU" }))
+    await user.click(await screen.findByRole("button", { name: "Adicionar item" }))
     await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/onboarding?passo=whatsapp", { scroll: false }))
   })

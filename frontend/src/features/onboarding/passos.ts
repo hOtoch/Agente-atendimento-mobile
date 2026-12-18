@@ -87,9 +87,9 @@ export const PASSOS: Passo[] = [
   },
   {
     id: "estoque",
-    rotulo: "Estoque",
-    titulo: "Estoque e SKU",
-    descricao: "Itens à venda e códigos do ERP.",
+    rotulo: "Estoque e fotos",
+    titulo: "Estoque e fotos",
+    descricao: "Os aparelhos à venda e as fotos que a IA manda.",
     icone: Package,
   },
   {
