@@ -110,7 +110,7 @@ Nenhuma. `valores_ditos` mora no JSON do estado do atendimento (como `ultima_res
   - Mensagens prontas (ficha, fechamento) também somam: a IA não deve repetir depois o que a ficha mostrou sem o cliente pedir.
   - `repeticao.falta` passa `ditos` a `frases_repetidas`.
   - Dispensas que ficam: o cliente pediu o preço ou o valor da troca (`_cliente_pediu_valor`), mensagem pronta e estimativa final.
-  - A dispensa "o turno consultou preço com sucesso" (`repeticao.py:167`) só vale quando algum valor do resultado ainda não foi dito. Se o resultado repete o preço já dito e o cliente não pediu, a conferência cobra. É exatamente o caso do PRD.
+  - A dispensa "o turno consultou preço com sucesso" **saiu** (revisão do PR #494, rodada 1): a saída real das ferramentas de preço sempre traz totais que a IA não diz (total do cartão, débito), e a dispensa liberava o caso do PRD. Quem libera é a fala do cliente: além do pedido de preço e do valor da troca, uma condição de pagamento (`_PEDE_CONDICAO`: "simula", "débito", "cartão", "pix", "parcela", "à vista", "entrada", "10x"). Valor novo no texto da IA continua mantendo a frase.
   - Teste de regressão com o texto real das respostas 3 e 5 do PRD (regra 8).
 - **T3:** regra curta no `sistema_base.md`, do tipo:
   - "Fale como vendedora de loja, sobre o cliente e o aparelho; os campos e status das ferramentas são internos: nunca diga ao cliente que algo 'ficou confirmado', 'foi registrado' ou que 'faltam informações para consultar'. Ex.: 'Vou deixar anotado o iPhone 17 preto, novo'."
@@ -150,7 +150,7 @@ Nenhuma. `valores_ditos` mora no JSON do estado do atendimento (como `ultima_res
   - Sem o ajuste da T6 eles reprovam ou deixam de medir a IA. Com o ajuste, medem a resposta depois da abertura com nome. O eval real fica mais barato (casos sem LLM) e o número de aprovados muda de base: compare com a `main` olhando caso a caso.
 - **Primeira resposta medida por `ultima_resposta_ia` vazia.** A resposta direta grava `ultima_resposta_ia` no estado do gancho; sem isso, a próxima mensagem abriria de novo. Há teste.
 - **A abertura com nome fica pronta antes do LLM.** Se o cliente mandar outra mensagem durante a geração, a resposta do LLM pode ser descartada (regra do descarte), mas a abertura já saiu. Aceito: na rodada seguinte não há abertura (`ultima_resposta_ia` já tem o texto).
-- **Valor repetido mais rígido pode pedir mais reescritas pagas.** As dispensas (o cliente pediu, valor novo, mensagem pronta) seguram o caso comum. O evento `conferencia_nao_cumprida` mostra o volume.
+- **Valor repetido mais rígido pode pedir mais reescritas pagas.** As dispensas (o cliente pediu o preço, o valor da troca ou uma condição de pagamento; valor novo; mensagem pronta; estimativa final) seguram o caso comum. O evento `conferencia_nao_cumprida` mostra o volume.
 - **Sem artigo antes do nome da atendente** ("Meu nome é Bia", não "Sou a Bia"): o código não adivinha gênero a partir do nome. O papel ("consultora de vendas") é o que a loja cadastrou.
 - **Lista de expressões curta** para não acusar falso positivo; ela cresce com os casos que o dono achar.
 
@@ -175,3 +175,4 @@ Nenhuma. `valores_ditos` mora no JSON do estado do atendimento (como `ultima_res
 |---|---|
 | 2026-12-17 | Rascunho inicial |
 | 2026-12-17 | Implementada (EQ-431 a EQ-436); desvios aceitos registrados |
+| 2026-12-17 | Revisão do PR #494: a dispensa pela consulta de preço saiu; a condição de pagamento pedida pelo cliente libera a repetição |
