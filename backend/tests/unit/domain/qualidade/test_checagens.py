@@ -348,28 +348,48 @@ def test_quatro_ferramentas_passa():
     assert so(r, "ferramentas_demais") == []
 
 
-def test_preco_so_na_terceira_resposta():
+def test_preco_so_na_terceira_resposta_depois_do_segundo_pedido():
+    """Spec 059: so conta a partir do 2o pedido; o 1o pode esperar o produto e a data."""
+    r = avaliar(
+        conversa(
+            turno(
+                0, entradas=("quanto ta o iPhone 15?",), respostas=("Qual capacidade voce quer?",)
+            ),
+            turno(1, entradas=("128. e o valor?",), respostas=("E qual a cor?",)),
+            turno(2, entradas=("preto",), respostas=("Para quando voce pensa em comprar?",)),
+            turno(3, entradas=("mes que vem",), ferramentas=(PRECO,), respostas=("R$ 4.299,00",)),
+        )
+    )
+    achadas = so(r, "preco_demorou")
+    assert len(achadas) == 1
+    assert achadas[0].turno_indice == 3 and achadas[0].metrica is Metrica.EFICIENCIA
+
+
+def test_preco_demorou_um_pedido_so_nao_acusa_mesmo_sem_valor():
+    """Spec 059: o 1o pedido pode esperar o produto definido e a data; nao acusa."""
     r = avaliar(
         conversa(
             turno(
                 0, entradas=("quanto ta o iPhone 15?",), respostas=("Qual capacidade voce quer?",)
             ),
             turno(1, entradas=("128",), respostas=("E qual a cor?",)),
-            turno(2, entradas=("preto",), ferramentas=(PRECO,), respostas=("Sai por R$ 4.299,00",)),
+            turno(2, entradas=("preto",), respostas=("Para quando voce pensa em comprar?",)),
+            turno(3, entradas=("mes que vem",), respostas=("Vai dar um usado na troca?",)),
         )
     )
-    achadas = so(r, "preco_demorou")
-    assert len(achadas) == 1
-    assert achadas[0].turno_indice == 2 and achadas[0].metrica is Metrica.EFICIENCIA
+    assert so(r, "preco_demorou") == []
 
 
-def test_preco_na_segunda_resposta_passa():
+def test_preco_na_resposta_do_segundo_pedido_passa():
     r = avaliar(
         conversa(
+            turno(0, entradas=("quanto ta o iPhone 15?",), respostas=("Qual capacidade?",)),
             turno(
-                0, entradas=("quanto ta o iPhone 15?",), respostas=("Qual capacidade voce quer?",)
+                1,
+                entradas=("e o valor?",),
+                ferramentas=(PRECO,),
+                respostas=("Sai a partir de R$ 4.199,00. Qual capacidade?",),
             ),
-            turno(1, entradas=("128",), ferramentas=(PRECO,), respostas=("Sai por R$ 4.299,00",)),
         )
     )
     assert so(r, "preco_demorou") == []
@@ -378,9 +398,11 @@ def test_preco_na_segunda_resposta_passa():
 def test_preco_demorou_respeita_o_limite():
     c = conversa(
         turno(0, entradas=("qual o valor?",), respostas=("Qual capacidade?",)),
-        turno(1, entradas=("128",), respostas=("Qual a cor?",)),
-        turno(2, entradas=("preto",), ferramentas=(PRECO,), respostas=("R$ 4.299,00",)),
+        turno(1, entradas=("128. e o valor?",), respostas=("Qual a cor?",)),
+        turno(2, entradas=("preto",), respostas=("Para quando voce quer?",)),
+        turno(3, entradas=("mes que vem",), ferramentas=(PRECO,), respostas=("R$ 4.299,00",)),
     )
+    assert len(so(avaliar(c), "preco_demorou")) == 1
     assert so(avaliar(c, limites=Limites(respostas_ate_o_preco=3)), "preco_demorou") == []
 
 

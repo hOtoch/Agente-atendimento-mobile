@@ -4,6 +4,14 @@ Eval real de 2026-12-04 (roteiro `formal`): o cliente abriu pedindo o valor a vi
 `consultar_preco` devolveu o preco, mas a IA respondeu sem ele e perguntou da troca; o preco so saiu
 na 3a resposta, contra a regra de 2026-11-30 (preco em ate 2 mensagens).
 
+Spec 059 (EQ-461): o codigo NAO cola mais a frase do valor nem a da estimativa da troca (a voz da
+IA vai inteira). `processar` so atualiza o estado (`preco_pendente`, `estimativa_troca_dita`) e
+devolve o texto intacto; quem cobra o valor e o verificador `falta` (uma reescrita) e a falta que
+sobra vira `conferencia_nao_cumprida` e a checagem `valor_liberado_nao_dito` da Qualidade da IA. A
+pendencia do preco so acaba quando a resposta traz o valor (com `a_partir_de` ela fica: o valor
+exato nao saiu).
+O texto abaixo, sobre a colagem, e o historico das specs 054 a 026.
+
 Age quando algum texto do cliente no turno pede preco (`pede_preco`) e a ultima `consultar_preco`
 sem erro do turno devolveu `preco` com `texto_pronto`, e o texto da IA nao traz o
 valor.
@@ -42,13 +50,11 @@ from typing import Any
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.texto_resposta import e_mensagem_pronta
 from app.application.agente.turno.tipos import ContextoTurno, SaidaProcessada
-from app.domain.perguntas_resposta import inserir_antes_da_pergunta, perguntas_da_resposta
 from app.domain.preco_aparelho import pede_preco
 
 _VALOR = re.compile(r"R\$\s*[\d.,]+")
-_FRASE = re.compile(r"(?<=[.!?])\s+")
-_STATUS_COM_VALOR = ("preco",)
-EVENTO_CORRIGIDA = "saida_corrigida"
+_STATUS_COM_VALOR = ("preco", "a_partir_de")
+_STATUS_VALOR_EXATO = "preco"
 
 
 def _normalizar(texto: str) -> str:
@@ -93,25 +99,22 @@ def _ultima_estimativa(resultados: Sequence[dict[str, Any]]) -> str | None:
     return achado
 
 
-def _separar_pergunta(pronto: str) -> tuple[str, str]:
-    """(texto sem a pergunta final, pergunta final); a pergunta e "" se o texto nao termina em ?."""
-    frases = _FRASE.split(pronto)
-    if len(frases) > 1 and frases[-1].endswith("?"):
-        return " ".join(frases[:-1]), frases[-1]
-    return pronto, ""
-
-
 _STATUS_SEM_VALOR = ("bloqueado", "pedir_cor")
 
 
 def _pendencia(
-    ctx: ContextoTurno, estado: EstadoAtendimento, resultados: Sequence[dict[str, Any]]
+    ctx: ContextoTurno,
+    estado: EstadoAtendimento,
+    texto: str,
+    resultados: Sequence[dict[str, Any]],
 ) -> bool:
-    """A pendencia de preco depois do turno (spec 026; revisao do PR #433).
+    """A pendencia de preco depois do turno (spec 026; revisao do PR #433; spec 059).
 
-    Liga so quando o cliente pediu o preco (agora ou antes) e a ultima `consultar_preco` do turno
-    bloqueou ou pediu a cor; acaba quando ela trouxe o valor ou quando a ficha
-    (`calcular_proposta`) saiu. "Qual o valor do frete?" sem `consultar_preco` nao liga nada.
+    Liga quando o cliente pediu o preco (agora ou antes) e a ultima `consultar_preco` do turno
+    bloqueou, pediu a cor, trouxe o `a_partir_de` ou trouxe o valor que a IA nao disse; acaba
+    quando a resposta traz o valor exato (`preco`) ou quando a ficha (`calcular_proposta`) saiu.
+    O `a_partir_de` mantem a pendencia: o valor exato ainda nao saiu. "Qual o valor do frete?" sem
+    `consultar_preco` nao liga nada.
     """
     pendente = estado.preco_pendente
     pediu = pendente or any(pede_preco(t) for t in ctx.textos)
@@ -123,9 +126,15 @@ def _pendencia(
             pendente = False
         elif r.get("nome") == "consultar_preco":
             status = saida.get("status")
-            if status in _STATUS_COM_VALOR and saida.get("texto_pronto"):
-                pendente = False
-            elif status in _STATUS_SEM_VALOR and pediu:
+            pronto = saida.get("texto_pronto")
+            if status == _STATUS_VALOR_EXATO and isinstance(pronto, str) and pronto.strip():
+                dito = (
+                    not texto.strip()
+                    or e_mensagem_pronta(texto, resultados)
+                    or _ja_traz_o_valor(texto, pronto)
+                )
+                pendente = pediu and not dito
+            elif (status == "a_partir_de" or status in _STATUS_SEM_VALOR) and pediu:
                 pendente = True
     return pendente
 
@@ -227,47 +236,14 @@ async def processar(
     texto: str,
     resultados: Sequence[dict[str, Any]],
 ) -> SaidaProcessada:
-    pendente = _pendencia(ctx, estado, resultados)
-    com_pendencia = (
-        estado if pendente == estado.preco_pendente else (replace(estado, preco_pendente=pendente))
-    )
-    achados = _achados(ctx, estado, texto, resultados)
-    if achados is None:
-        return SaidaProcessada(
-            texto=texto, estado=None if com_pendencia is estado else com_pendencia
-        )
-    consulta, estimativa = achados
-    estado_entrada = estado
-    estado = com_pendencia
-    prontos: list[str] = []
-    eventos: list[tuple[str, dict[str, Any]]] = []
-    if consulta is not None:
-        prontos.append(consulta["saida"]["texto_pronto"].strip())
-        eventos.append(
-            (EVENTO_CORRIGIDA, {"tipo": "preco_acrescentado", "sku": consulta["saida"].get("sku")})
-        )
-    if estimativa is not None:
-        prontos.append(estimativa)
-        eventos.append(("estimativa_troca_acrescentada", {}))
-    faltou = bool(_prontos_que_faltam(texto, consulta, estimativa))
-    # a estimativa sai nesta resposta (colada abaixo ou ja trazida pela IA): nao se cola de novo;
-    # o valor do preco tambem sai (colado abaixo ou ja trazido): a pendencia acaba (spec 026)
+    """So atualiza o estado; o texto da IA sai intacto (spec 059: nada de frase colada)."""
     atualizado = estado
-    if estimativa is not None:
+    pendente = _pendencia(ctx, estado, texto, resultados)
+    if pendente != estado.preco_pendente:
+        atualizado = replace(atualizado, preco_pendente=pendente)
+    # a estimativa fechada entra no estado como dita (a IA nao a repete a cada turno), mesmo que o
+    # texto nao a traga: ela nao e mais colada
+    achados = _achados(ctx, estado, texto, resultados)
+    if achados is not None and achados[1] is not None:
         atualizado = replace(atualizado, estimativa_troca_dita=True)
-    if consulta is not None:
-        atualizado = replace(atualizado, preco_pendente=False)
-    novo_estado = None if atualizado == estado_entrada else atualizado
-    if not faltou:
-        return SaidaProcessada(texto=texto, estado=novo_estado)
-    corpos = [_separar_pergunta(p) for p in prontos]
-    if perguntas_da_resposta(texto):
-        # a pergunta da IA e a unica; a que vem no fim do `texto_pronto` fica de fora
-        frase = " ".join(corpo for corpo, _ in corpos)
-    else:
-        # sem pergunta da IA entra o `texto_pronto` inteiro (a pergunta dele fecha a resposta)
-        pergunta = next((p for _, p in reversed(corpos) if p), "")
-        frase = " ".join(p for p in [*(corpo for corpo, _ in corpos), pergunta] if p)
-    return SaidaProcessada(
-        texto=inserir_antes_da_pergunta(texto, frase), eventos=tuple(eventos), estado=novo_estado
-    )
+    return SaidaProcessada(texto=texto, estado=None if atualizado == estado else atualizado)

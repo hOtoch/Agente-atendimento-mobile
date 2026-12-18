@@ -8,10 +8,10 @@ O estoque de teste tem o iPhone 13 128GB seminovo (o do caso real era o 15 Pro M
 
 from __future__ import annotations
 
-import re
 from dataclasses import replace
 
 from app.adapters.outbound.llm.fake import RespostaRoteirizada
+from app.application.llm import MensagemLLM
 
 from .apoio_ferramentas import mostrar_valor_da_troca
 from .apoio_processar import (
@@ -50,51 +50,58 @@ async def _cenario(resposta: str) -> Cenario:
     return c
 
 
-async def test_turno_formal_sai_com_o_valor() -> None:
+async def test_turno_formal_a_ia_esqueceu_o_valor_nada_e_colado() -> None:
+    """Spec 059: a IA esqueceu o valor, mesmo depois da reescrita pedida pela conferencia. O texto
+    sai como a IA escreveu (sem frase colada), o turno grava `conferencia_nao_cumprida` e o pedido
+    continua pendente para o proximo turno."""
     c = await _cenario(RESPOSTA_DA_IA)
     await c.turno(PEDIDO)
 
     ferramenta = resultados_json(c.llm.chamadas[1].mensagens[-1])[0]
     assert ferramenta["status"] == "preco"
-    valor = re.search(r"R\$\s*[\d.,]+", ferramenta["texto_pronto"])
-    assert valor is not None
+
+    assert c.canal.textos == [RESPOSTA_DA_IA]
+    assert "R$" not in c.canal.textos[0]
+    assert "saida_corrigida" not in c.tipos_de_evento()
+    eventos = [(e.tipo, e.payload) for e in c.eventos.registrados]
+    assert ("conferencia_nao_cumprida", {"faltas": ["preco_pedido"]}) in eventos
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.preco_pendente is True
+
+
+async def test_turno_formal_a_ia_diz_o_valor_com_as_palavras_dela() -> None:
+    c = await criar_cenario(
+        [
+            RespostaRoteirizada(chamadas=[chamada("t1", "consultar_preco", PRECO)]),
+            lambda msgs: texto(_dizer_o_valor(msgs)),
+        ],
+        ganchos=ganchos_padrao_sem_abertura(),
+    )
+    await c.com_data_da_compra()
+    await c.turno(PEDIDO)
 
     assert len(c.canal.textos) == 1
-    saida = c.canal.textos[0]
-    assert saida.startswith(ABERTURA)
-    # a ordem: abertura, elogio da IA, valor, a pergunta da IA (spec 052: o texto pronto do preco
-    # nao traz mais pergunta; a pergunta da IA, que e a do objetivo, fica e vai para o fim)
-    ordem = [
-        saida.index(t) for t in (ABERTURA, "A cor é muito elegante", valor.group(), "na troca?")
-    ]
-    assert ordem == sorted(ordem)
-    assert saida.count("?") == 1
-    assert saida.endswith("Você vai dar um aparelho usado na troca?")
-    assert "Ótima escolha" not in saida
-    assert any(
-        e.tipo == "saida_corrigida" and e.payload["tipo"] == "preco_acrescentado"
-        for e in c.eventos.registrados
+    assert "R$" in c.canal.textos[0]
+    assert "conferencia_nao_cumprida" not in c.tipos_de_evento()
+    assert "saida_corrigida" not in c.tipos_de_evento()
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.preco_pendente is False
+
+
+def _dizer_o_valor(msgs: list[MensagemLLM]) -> str:
+    ferramenta = next(
+        r
+        for m in reversed(msgs)
+        if m.papel == "user"
+        for r in resultados_json(m)
+        if r.get("status")
     )
+    return f"Boa tarde. {ferramenta['texto_pronto']}"
 
 
-async def test_turno_formal_sem_apresentacao_da_ia_o_codigo_nao_cola_nenhuma() -> None:
-    """Spec 017: apresentacao e da IA (prompt); o codigo so poe o valor depois do cumprimento."""
-    c = await _cenario(
-        "Boa tarde. O *iPhone 13 seminovo de 128 GB* está entre as últimas unidades. "
-        "Você vai dar um aparelho usado na troca?"
-    )
-    await c.turno(PEDIDO)
-    saida = c.canal.textos[0]
-    assert saida.startswith("Boa tarde.")
-    assert "Aqui é" not in saida and "Lucas" not in saida
-    assert saida.index("Boa tarde.") < saida.index("sai por")
-    assert saida.count("?") == 1
-    assert saida.endswith("Você vai dar um aparelho usado na troca?")
-
-
-async def test_turno_com_usado_completo_sai_com_a_estimativa_da_troca() -> None:
-    """Spec 015: so o fim da avaliacao (tela, traseira, carcaca e bateria) traz o valor da troca;
-    a IA respondeu sem ele e o texto enviado traz o da ferramenta, uma vez."""
+async def test_turno_com_usado_completo_nao_cola_a_estimativa_da_troca() -> None:
+    """Spec 015: so o fim da avaliacao (tela, traseira, carcaca e bateria) traz o valor da troca.
+    Spec 059: a IA respondeu sem ele e o codigo nao o cola; a estimativa fica marcada como dita."""
     c = await criar_cenario(
         [
             RespostaRoteirizada(
@@ -125,10 +132,9 @@ async def test_turno_com_usado_completo_sai_com_a_estimativa_da_troca() -> None:
     estimativa = ferramenta["estimativa_troca"]
     assert estimativa["tipo"] == "estimado"
     saida = c.canal.textos[0]
-    assert estimativa["valor"] in saida
-    assert "pré-análise" in saida
-    assert saida.count("?") == 1
-    assert "estimativa_troca_acrescentada" in c.tipos_de_evento()
+    assert estimativa["valor"] not in saida  # spec 059: o codigo nao cola o valor da troca
+    assert saida == "Boa tarde. Anotei o seu iPhone 13. Quando você pretende fazer a compra?"
+    assert "estimativa_troca_acrescentada" not in c.tipos_de_evento()
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert estado.estimativa_troca_dita is True
 

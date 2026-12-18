@@ -152,7 +152,7 @@ async def test_preco_e_pergunta_faltando_viram_uma_reescrita_so() -> None:
 
 
 async def test_uma_vez_so() -> None:
-    """A segunda versao ainda sem o valor: os ganchos colam; nao ha terceira chamada."""
+    """A segunda versao ainda sem o valor: nao ha terceira chamada."""
     c = await _preco(_sem_o_valor)
     await c.turno(PEDIDO)
 
@@ -160,28 +160,27 @@ async def test_uma_vez_so() -> None:
     assert [t for t, _ in _eventos(c)].count("reescrita_pedida") == 1
 
 
-async def test_fallback_cola() -> None:
+async def test_falta_depois_da_reescrita_vira_conferencia_nao_cumprida() -> None:
+    """Spec 059: a segunda versao ainda sem o valor sai como a IA escreveu (nada colado) e o turno
+    grava `conferencia_nao_cumprida` com `preco_pedido`."""
     c = await _preco(_sem_o_valor)
     await c.turno(PEDIDO)
 
-    pronto = _valor_da_ferramenta(c)
-    (saida,) = c.canal.textos
-    assert pronto in saida
-    assert saida.startswith("Boa tarde!")
-    assert saida.count("?") == 1
-    assert "preco_acrescentado" in _tipos_corrigidos(c)
+    assert c.canal.textos == [
+        "Boa tarde! Ainda tenho esse modelo. Você vai dar um aparelho na troca?"
+    ]
+    assert "preco_acrescentado" not in _tipos_corrigidos(c)
+    assert ("conferencia_nao_cumprida", {"faltas": ["preco_pedido"]}) in _eventos(c)
 
 
 async def test_falha_llm_usa_rascunho() -> None:
-    """Erro do LLM na reescrita: sai o rascunho tratado pelos ganchos (valor colado), sem
-    transferir ao vendedor."""
+    """Erro do LLM na reescrita: sai o rascunho da IA, sem valor colado, sem transferir ao
+    vendedor."""
     c = await _preco(RespostaRoteirizada(erro=ErroLLM("fora do ar")))
     await c.turno(PEDIDO)
 
-    pronto = _valor_da_ferramenta(c)
-    (saida,) = c.canal.textos
-    assert pronto in saida and saida.startswith("Boa tarde.")
-    assert "preco_acrescentado" in _tipos_corrigidos(c)
+    assert c.canal.textos == [RASCUNHO_SEM_VALOR]
+    assert "preco_acrescentado" not in _tipos_corrigidos(c)
     assert "erro_llm" not in [t for t, _ in _eventos(c)]
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert estado.handoff_solicitado is False
@@ -191,7 +190,7 @@ async def test_reescrita_vazia_usa_rascunho() -> None:
     c = await _preco(texto("   "))
     await c.turno(PEDIDO)
 
-    assert _valor_da_ferramenta(c) in c.canal.textos[0]
+    assert c.canal.textos == [RASCUNHO_SEM_VALOR]
 
 
 async def test_reescrita_pode_chamar_ferramenta() -> None:
@@ -207,12 +206,12 @@ async def test_reescrita_pode_chamar_ferramenta() -> None:
 
 
 async def test_sem_iteracao_sobrando_nao_reescreve() -> None:
-    """Com `max_iteracoes` no limite a reescrita nao cabe: os ganchos tratam o rascunho."""
+    """Com `max_iteracoes` no limite a reescrita nao cabe: sai o rascunho da IA, sem colagem."""
     c = await _preco(max_iteracoes=2)
     await c.turno(PEDIDO)
 
     assert len(c.llm.chamadas) == 2
-    assert _valor_da_ferramenta(c) in c.canal.textos[0]
+    assert c.canal.textos == [RASCUNHO_SEM_VALOR]
     assert "reescrita_pedida" not in [t for t, _ in _eventos(c)]
     assert "limite_iteracoes" not in [t for t, _ in _eventos(c)]
 
@@ -306,8 +305,8 @@ async def test_eventos_do_laco() -> None:
 
 
 async def test_reescrita_que_chama_ferramenta_na_penultima_volta_entrega_o_rascunho() -> None:
-    """#322: a reescrita chamou ferramenta e o laco acabou; sai o rascunho tratado pelos
-    ganchos (valor colado), nao a mensagem de limite."""
+    """#322: a reescrita chamou ferramenta e o laco acabou; sai o rascunho da IA (spec 059: sem
+    valor colado), nao a mensagem de limite."""
     c = await _preco(
         RespostaRoteirizada(chamadas=[chamada("t2", "consultar_preco", PRECO)]),
         max_iteracoes=3,
@@ -315,10 +314,8 @@ async def test_reescrita_que_chama_ferramenta_na_penultima_volta_entrega_o_rascu
     await c.turno(PEDIDO)
 
     assert len(c.llm.chamadas) == 3
-    (saida,) = c.canal.textos
-    assert saida.startswith("Boa tarde.")
-    assert _valor_da_ferramenta(c) in saida
-    assert "preco_acrescentado" in _tipos_corrigidos(c)
+    assert c.canal.textos == [RASCUNHO_SEM_VALOR]
+    assert "preco_acrescentado" not in _tipos_corrigidos(c)
 
 
 RASCUNHO_REPETIDO = (
