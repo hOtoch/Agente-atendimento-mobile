@@ -706,3 +706,33 @@ def test_horario_da_retirada_com_opcoes_pergunta_qual_das_opcoes() -> None:
     assert o.pergunta_modelo is not None and "dessas opções" in o.pergunta_modelo
     sem = decidir(_situacao(candidatos=(Candidato(Passo.HORARIO_RETIRADA, "agendar_retirada"),)))
     assert sem.pergunta_modelo == "Qual horário fica bom para você retirar?"
+
+
+# --- o pedido que o cliente escreveu antes de dizer o nome (EQ-435) --------------------------
+
+_PEDIDO = "boa noite, quanto ta o iphone 17 pro max?"
+
+
+def test_pedido_pendente_vai_no_detalhe_do_objetivo_do_modelo() -> None:
+    """Caso real de 2026-12-17: a abertura respondeu a 1a mensagem sem registrar nada; no turno
+    seguinte o objetivo nao pode mandar perguntar o aparelho que o cliente ja disse."""
+    o = decidir(_situacao(pedido_pendente=_PEDIDO))
+    assert o.passo is Passo.MODELO
+    assert o.detalhe["ja_escreveu"] == _PEDIDO
+    texto = texto_do_objetivo(o)
+    assert f"ele já escreveu: «{_PEDIDO}»" in texto
+    assert "registre" in texto
+
+
+def test_sem_pedido_pendente_o_objetivo_do_modelo_e_o_de_sempre() -> None:
+    o = decidir(_situacao())
+    assert "ja_escreveu" not in o.detalhe
+    assert texto_do_objetivo(o).startswith(
+        "OBJETIVO DO TURNO: saber qual aparelho o cliente procura."
+    )
+
+
+def test_pedido_pendente_so_conta_no_passo_do_modelo() -> None:
+    o = decidir(_situacao(ficha=_ficha_so_falta_data(), pedido_pendente=_PEDIDO))
+    assert o.passo is Passo.DATA
+    assert "ja_escreveu" not in o.detalhe

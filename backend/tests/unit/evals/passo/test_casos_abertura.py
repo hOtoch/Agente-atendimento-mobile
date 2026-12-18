@@ -77,3 +77,26 @@ async def test_caso_do_preto_passa_no_modo_falso() -> None:
     assert all(c.passou for c in r.checagens if c.aplicavel), [
         c.motivo for c in r.checagens if not c.passou
     ]
+
+
+async def test_caso_da_abertura_t2_entrega_o_pedido_da_primeira_mensagem_a_ia() -> None:
+    """Caso real de 2026-12-17 (EQ-435): depois da abertura sem LLM, "sou o hugo" chegava a IA como
+    se a conversa estivesse comecando; agora a mensagem de estado traz o pedido da 1a mensagem."""
+    caso = _por_id("real_2026_12_17_abertura_t2")
+    estado = EstadoAtendimento.de_dict(dict(caso.estado))
+    assert estado.pedido_antes_do_nome == "boa noite, quanto ta o iphone 17 pro max?"
+    llm = llm_falso(caso)
+    r = await executar_passo(caso, llm)
+    assert r.erro is None
+    assert all(c.passou for c in r.checagens if c.aplicavel), [
+        c.motivo for c in r.checagens if not c.passou
+    ]
+    estado_msg = "\n".join(
+        b.texto
+        for m in llm.chamadas[0].mensagens
+        if m.papel == "system"
+        for b in m.blocos
+        if hasattr(b, "texto")
+    )
+    assert "início da conversa" not in estado_msg
+    assert "ele já escreveu: «boa noite, quanto ta o iphone 17 pro max?»" in estado_msg

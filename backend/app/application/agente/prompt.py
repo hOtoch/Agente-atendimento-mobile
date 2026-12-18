@@ -506,7 +506,7 @@ def _conhecido(ficha: Ficha) -> list[str]:
         itens.append(f"Compra prevista para {ficha.data_prevista_compra.isoformat()}")
     if ficha.pagamento.tipo is not None:
         itens.append(f"Pagamento: {descrever_pagamento(ficha)}")
-    return itens or ["Nada ainda: é o início da conversa."]
+    return itens or ["Nada registrado ainda."]
 
 
 def _conhecido_usado(ficha: Ficha) -> list[str]:

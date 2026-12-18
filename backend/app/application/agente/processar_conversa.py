@@ -953,6 +953,9 @@ class _Turno:
         if self._estado.frase_retorno:
             # a resposta vai sair: a frase de retorno cumpriu o papel (spec 054)
             await self._aplicar_estado(replace(self._estado, frase_retorno=None))
+        if self._estado.pedido_antes_do_nome:
+            # a resposta vai sair: o pedido da 1a mensagem (so a abertura a respondeu) foi tratado
+            await self._aplicar_estado(replace(self._estado, pedido_antes_do_nome=None))
         # mensagem pronta (fechamento do acordo) ou texto ajustado pelos ganchos de
         # saida: o que o cliente ve e o que fica na transcricao
         registro = (
