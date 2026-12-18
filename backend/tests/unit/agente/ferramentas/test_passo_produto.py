@@ -270,7 +270,7 @@ async def test_etapa_das_cores_lista_sem_a_pergunta() -> None:
     saida = await _rodar(amb, estoque, "consultar_estoque", _consulta(capacidade="128GB"))
     c = saida.conteudo
     assert c["etapa"] == "cores"
-    assert c["texto_pronto"].endswith("- Branco")
+    assert c["texto_pronto"] == "Tem nas cores Preto e Branco."
     assert _passo(saida).passo is Passo.COR
 
 

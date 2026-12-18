@@ -83,6 +83,14 @@ def formatar_lista_cores(cores: Sequence[str]) -> str:
     return "\n".join(f"- {cor}" for cor in cores)
 
 
+def juntar_em_frase(opcoes: Sequence[str]) -> str:
+    """'Preto e Branco'; 'Preto, Azul e Rosa'; uma opcao sai como esta; vazio, ''. E o jeito de o
+    vendedor falar duas opcoes numa frase (spec 063); tres ou mais vao em lista."""
+    if len(opcoes) <= 2:
+        return " e ".join(opcoes)
+    return f"{', '.join(opcoes[:-1])} e {opcoes[-1]}"
+
+
 def cor_mais_barata(itens: Sequence[ItemEstoque], referencia: ItemEstoque) -> ItemEstoque | None:
     """O item de menor `preco_pix` com o mesmo modelo, capacidade e condicao da referencia, de
     outra cor e mais barato que ela; None se nao ha (a referencia ja e a mais barata)."""

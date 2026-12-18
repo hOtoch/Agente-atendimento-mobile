@@ -320,7 +320,7 @@ async def test_pedir_cor_sem_valor() -> None:
     c = r.conteudo
     assert c["status"] == "pedir_cor"
     texto = c["texto_pronto"]
-    assert "- Preto\n- Rosa" in texto
+    assert texto.startswith("Tem nas cores Preto e Rosa.")
     assert "cor" in texto.lower() and "valor" in texto.lower()
     assert "?" not in texto
     assert "R$" not in json.dumps(c, ensure_ascii=False)
@@ -339,7 +339,7 @@ async def test_segunda_vez_insiste_e_a_terceira_sai_a_mais_cara_com_a_cor() -> N
     r2 = await amb.rodar("consultar_preco", IP14_128_NOVO, r1.estado)
     assert r2.conteudo["status"] == "pedir_cor"
     assert r2.conteudo["texto_pronto"] != r1.conteudo["texto_pronto"]
-    assert "- Preto\n- Rosa" in r2.conteudo["texto_pronto"]
+    assert "Tem nas cores Preto e Rosa." in r2.conteudo["texto_pronto"]
     assert "R$" not in json.dumps(r2.conteudo, ensure_ascii=False)
     assert r2.estado.vezes_cor_pedida == 2
     r3 = await amb.rodar("consultar_preco", IP14_128_NOVO, r2.estado)
@@ -378,7 +378,7 @@ async def test_cor_inexistente_diz_que_nao_tem_e_lista_todas() -> None:
     r = await amb.rodar("consultar_preco", IP14_128_NOVO, estado)
     c = r.conteudo
     assert c["status"] == "pedir_cor"
-    assert "Não temos lilás nessa versão, mas temos:\n- Preto\n- Rosa" in c["texto_pronto"]
+    assert "Não temos lilás nessa versão, mas temos nas cores Preto e Rosa." in c["texto_pronto"]
 
 
 async def test_vezes_da_cor_zera_quando_muda_a_condicao_ou_a_capacidade() -> None:

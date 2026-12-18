@@ -40,6 +40,7 @@ from app.domain.catalogo import chave_cor
 from app.domain.cores import (
     cor_ao_cliente,
     formatar_lista_cores,
+    juntar_em_frase,
     lista_de_cores,
     sem_cores_recusadas,
 )
@@ -615,24 +616,29 @@ async def _a_partir_de(
 def _pedir_cor(decisao: PedirCor, cor_inexistente: str | None) -> dict[str, Any]:
     """Cores com precos diferentes e a cor nao escolhida: a lista inteira, sem nenhum valor (a
     pergunta da cor vem do objetivo do turno)."""
+    # duas cores: o vendedor fala numa frase; tres ou mais, em lista (spec 063)
+    em_frase = len(decisao.cores) == 2
     lista = formatar_lista_cores(decisao.cores)
+    frase_de_cores = juntar_em_frase(decisao.cores)
+    tem_nas_cores = f"Tem nas cores {frase_de_cores}."
+    valor_muda = (
+        "O valor muda conforme a cor, então só consigo te passar o valor exato com a cor escolhida."
+    )
     if cor_inexistente is not None:
         nome = cor_ao_cliente(cor_inexistente)
-        texto = (
-            f"Não temos {nome} nessa versão, mas temos:\n{lista}\n"
-            "O valor muda conforme a cor, então só consigo te passar o valor exato com a cor "
-            "escolhida."
-        )
+        if em_frase:
+            cores = f"Não temos {nome} nessa versão, mas temos nas cores {frase_de_cores}."
+        else:
+            cores = f"Não temos {nome} nessa versão, mas temos:\n{lista}"
+        texto = f"{cores}\n{valor_muda}"
     elif decisao.insistencia:
         texto = (
             "Entendo que você quer o valor, mas cada cor tem um preço diferente e só consigo te "
-            f"passar o valor exato com a cor escolhida. São essas:\n{lista}"
+            "passar o valor exato com a cor escolhida. "
+            + (tem_nas_cores if em_frase else f"São essas:\n{lista}")
         )
     else:
-        texto = (
-            "O valor muda conforme a cor, então só consigo te passar o valor exato com a cor "
-            f"escolhida. Temos:\n{lista}"
-        )
+        texto = f"{tem_nas_cores}\n{valor_muda}" if em_frase else f"{valor_muda} Temos:\n{lista}"
     return {
         "status": "pedir_cor",
         "cores": list(decisao.cores),
