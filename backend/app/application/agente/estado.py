@@ -163,6 +163,10 @@ class EstadoAtendimento:
     """O passo do atendimento que perdeu para o nome ou para o valor do concorrente (spec 052,
     EQ-389): `{"passo", "origem", "detalhe"}`. O turno seguinte o retoma; cai quando cumprido ou
     quando uma ferramenta traz outro passo."""
+    pedido_antes_do_nome: str | None = None
+    """O que o cliente escreveu na 1a mensagem, respondida so pela abertura do codigo (sem nome,
+    sem LLM; spec 056, EQ-435): o turno seguinte o entrega a IA para registrar e responder, e o
+    campo cai quando essa resposta sai."""
     ficha_desatualizada: bool = False
     """O desconto mudou o valor depois da ficha de confirmacao: o aceite do cliente ainda nao vale
     ate sair a ficha nova (`liberar_desconto` marca; `calcular_proposta` desmarca)."""
@@ -228,6 +232,7 @@ class EstadoAtendimento:
             "elogiado": self.elogiado,
             "nome_perguntado": self.nome_perguntado,
             "passo_adiado": self.passo_adiado,
+            "pedido_antes_do_nome": self.pedido_antes_do_nome,
             "ficha_desatualizada": self.ficha_desatualizada,
         }
 
@@ -297,6 +302,7 @@ class EstadoAtendimento:
             elogiado=dados.get("elogiado"),
             nome_perguntado=bool(dados.get("nome_perguntado", False)),
             passo_adiado=dados.get("passo_adiado") or None,
+            pedido_antes_do_nome=dados.get("pedido_antes_do_nome") or None,
             ficha_desatualizada=bool(dados.get("ficha_desatualizada", False)),
         )
 

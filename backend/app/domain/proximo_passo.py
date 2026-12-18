@@ -126,6 +126,10 @@ class SituacaoTurno:
     proposta_apresentada: bool = False
     acordo: bool = False
     pedido_confirmado: bool = False
+    pedido_pendente: str | None = None
+    """O que o cliente escreveu antes de dizer o nome, quando a 1a mensagem foi respondida so pela
+    abertura (EQ-435): o objetivo do modelo diz o que ele ja escreveu, para a IA registrar antes de
+    perguntar."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -270,6 +274,8 @@ def _objetivo(
     da_ficha: bool = False,
 ) -> Objetivo:
     d = dict(detalhe or {})
+    if passo is Passo.MODELO and s.pedido_pendente:
+        d["ja_escreveu"] = s.pedido_pendente
     return Objetivo(
         passo=passo,
         modo=ModoResposta.NORMAL,
@@ -493,7 +499,7 @@ def _detalhe_legivel(detalhe: Mapping[str, str]) -> str:
     itens = [
         f"{k}: {v}"
         for k, v in detalhe.items()
-        if k not in {"motivo", "pagamento", "opcoes", "pedido", "na_ficha"}
+        if k not in {"motivo", "pagamento", "opcoes", "pedido", "na_ficha", "ja_escreveu"}
     ]
     return f" ({'; '.join(itens)})" if itens else ""
 
@@ -515,7 +521,14 @@ def texto_do_objetivo(o: Objetivo) -> str:
     """O bloco que o LLM le (mensagem de estado e resultado de ferramenta)."""
     if o.passo is Passo.NENHUM:
         return "\n".join(_linhas_do_nenhum(o))
-    cabeca = f"OBJETIVO DO TURNO: {_DESCRICAO[o.passo]}{_detalhe_legivel(o.detalhe)}."
+    cabeca = f"OBJETIVO DO TURNO: {_DESCRICAO[o.passo]}{_detalhe_legivel(o.detalhe)}"
+    if ja_escreveu := o.detalhe.get("ja_escreveu"):
+        # EQ-435: o pedido da 1a mensagem (respondida so pela abertura) ainda nao foi registrado
+        cabeca += (
+            f" (ele já escreveu: «{ja_escreveu}»; registre o que ele disse com as ferramentas "
+            "antes de perguntar)"
+        )
+    cabeca += "."
     if o.consultar_estoque_antes:
         cabeca += f"\n{_ANTES_DO_ESTOQUE}"
     if opcoes := o.detalhe.get("opcoes"):

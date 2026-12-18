@@ -164,6 +164,7 @@ def montar_situacao(
         proposta_apresentada=estado.proposta_apresentada,
         acordo=estado.acordo is not None,
         pedido_confirmado=estado.pedido_confirmado,
+        pedido_pendente=estado.pedido_antes_do_nome,
     )
 
 

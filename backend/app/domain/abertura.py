@@ -8,6 +8,7 @@ de cumprimento, que nao conta como pergunta de qualificacao.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from typing import Final
 
 EMOJI_DE_CUMPRIMENTO: Final = "👋"
@@ -22,6 +23,15 @@ _PERGUNTA_DE_CUMPRIMENTO = re.compile(
 )
 _MAX_PALAVRAS_PERGUNTA_DE_CUMPRIMENTO = 6
 
+_PALAVRAS_DE_CUMPRIMENTO: Final = frozenset(
+    {
+        *("oi", "oii", "oiii", "oie", "ola", "olá", "opa", "ei", "hey", "hello", "salve"),
+        *("eae", "e", "ai", "aí", "bom", "boa", "dia", "tarde", "noite", "tudo", "bem"),
+        *("certo", "td", "blz", "beleza", "como", "vai", "voce", "você", "vc"),
+    }
+)
+_MAX_CARACTERES_DO_PEDIDO: Final = 300
+
 
 def e_pergunta_de_cumprimento(frase: str) -> bool:
     """ "Tudo bem?", "Oi, tudo certo?": cumprimento curto, nao e pergunta de qualificacao."""
@@ -29,6 +39,20 @@ def e_pergunta_de_cumprimento(frase: str) -> bool:
         len(frase.split()) <= _MAX_PALAVRAS_PERGUNTA_DE_CUMPRIMENTO
         and _PERGUNTA_DE_CUMPRIMENTO.search(frase) is not None
     )
+
+
+def pedido_alem_do_cumprimento(textos: Sequence[str]) -> str | None:
+    """O que o cliente escreveu na 1a mensagem, para o turno seguinte nao perder o pedido (EQ-435).
+
+    A abertura sem nome e resposta do codigo e nada registra na ficha: o texto fica no estado e a IA
+    o recebe depois do nome. Junta as mensagens do turno (cortadas em 300 caracteres); se so ha
+    cumprimento ("oi", "bom dia, tudo bem?") nao ha pedido e devolve None.
+    """
+    texto = " ".join(t.strip() for t in textos if t and t.strip())
+    palavras = re.findall(r"\w+", texto.lower())
+    if all(p in _PALAVRAS_DE_CUMPRIMENTO for p in palavras):
+        return None
+    return texto[:_MAX_CARACTERES_DO_PEDIDO].rstrip()
 
 
 def _apresentacao(*, loja: str, atendente: str | None, papel: str | None) -> str:

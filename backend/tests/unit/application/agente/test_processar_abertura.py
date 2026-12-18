@@ -75,12 +75,13 @@ async def _cenario(
     *,
     voz: PerfilAtendimento | None = None,
     nome_contato: str | None = None,
+    parede: datetime = datetime(2026, 12, 17, 18, 0, tzinfo=UTC),
     **kwargs: Any,
 ) -> Cenario:
     c = await criar_cenario(
         roteiro or [],
         ganchos=ganchos_sem_troca_presumida(abertura=True),
-        parede=RelogioParedeFalso(datetime(2026, 12, 17, 18, 0, tzinfo=UTC)),
+        parede=RelogioParedeFalso(parede),
         nome_contato=nome_contato,
         **kwargs,
     )
@@ -318,3 +319,93 @@ async def test_descarte_da_resposta_nao_faz_a_abertura_sair_de_novo() -> None:
     await c.caso(c.conversa_id)
     assert c.canal.textos == [_COM_NOME, "Temos o 17 Pro sim."]
     assert len(_eventos(c, "abertura_enviada")) == 1
+
+
+# --- o pedido da 1a mensagem nao se perde depois da abertura (EQ-435) --------------------------
+
+
+def _so_registrar_nome(nome: str) -> RespostaRoteirizada:
+    return RespostaRoteirizada(
+        chamadas=[
+            chamada(
+                "c1",
+                "registrar_cliente",
+                {"nome": nome, "tratamento": None, "perfil": None, "confianca": None},
+            )
+        ]
+    )
+
+
+async def test_caso_2026_12_17_pedido_da_primeira_mensagem_chega_ao_turno_seguinte() -> None:
+    """Caso real do dono (2026-12-17, local, loja demo, ritmo direto, sem nome do WhatsApp; cliente
+    anonimizado): "boa noite, quanto ta o iphone 17 pro max?" foi respondido pela abertura (sem
+    LLM) e nada a registrou na ficha. Em "sou o hugo" a mensagem de estado dizia "Nada ainda: e o
+    inicio da conversa" e o objetivo mandava perguntar qual aparelho; a IA so chamou
+    `registrar_cliente` e perguntou o aparelho que o cliente ja tinha dito."""
+    pedido = "boa noite, quanto ta o iphone 17 pro max?"
+    c = await _cenario(
+        [
+            _so_registrar_nome("Hugo"),
+            texto("Prazer, Hugo! Qual capacidade do iPhone 17 Pro Max você quer?"),
+            texto("Tenho sim."),
+        ],
+        parede=datetime(2026, 12, 17, 23, 0, tzinfo=UTC),  # 20h em Brasilia: boa noite
+    )
+    await c.turno(pedido)
+    assert c.canal.textos[0].startswith("Boa noite! Meu nome é Bia")
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.pedido_antes_do_nome == pedido
+
+    await c.turno("sou o hugo")
+    estado_msg = _estado_do_turno(c.llm, 0)
+    assert "início da conversa" not in estado_msg
+    assert "Nada registrado ainda." in estado_msg
+    assert f"Antes de dizer o nome, o cliente escreveu: «{pedido}»" in estado_msg
+    assert "Registre o que ele pediu com as ferramentas e responda a isso" in estado_msg
+    objetivo = next(
+        linha for linha in estado_msg.splitlines() if linha.startswith("OBJETIVO DO TURNO")
+    )
+    assert f"ele já escreveu: «{pedido}»" in objetivo
+    # o pedido foi tratado: o campo e limpo e o turno seguinte nao o repete
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.pedido_antes_do_nome is None
+    await c.turno("e o de 256?")
+    ultimo = [_texto(m) for m in c.llm.chamadas[2].mensagens if m.papel == "system"][-1]
+    assert "Antes de dizer o nome" not in ultimo
+
+
+async def test_so_cumprimento_na_primeira_mensagem_nao_guarda_pedido() -> None:
+    c = await _cenario()
+    await c.turno("oi, tudo bem?")
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.pedido_antes_do_nome is None
+
+
+async def test_com_nome_conhecido_nao_ha_pedido_pendente() -> None:
+    """A abertura com nome vai antes da resposta do LLM, que ja ve a 1a mensagem: nada fica
+    pendente."""
+    c = await _cenario([texto("Temos sim! Qual capacidade?")], nome_contato="Hugo")
+    await c.turno(_PRIMEIRA_FALA)
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.pedido_antes_do_nome is None
+    assert "Antes de dizer o nome" not in _estado_do_turno(c.llm)
+
+
+async def test_pedido_pendente_sobrevive_ao_descarte_da_resposta() -> None:
+    """Se a resposta do turno seguinte e descartada (o cliente escreveu de novo), o pedido ainda
+    nao foi tratado: a proxima rodada volta a trazer a nota."""
+    caixa: dict[str, Cenario] = {}
+
+    def _chega(_: list[MensagemLLM]) -> RespostaRoteirizada:
+        caixa["c"].cliente_diz("o de 256")
+        return RespostaRoteirizada(texto="Qual capacidade?")
+
+    c = await _cenario([_chega, texto("Tenho o de 256.")])
+    caixa["c"] = c
+    await c.turno(_PRIMEIRA_FALA)
+    await c.turno("sou o Hugo")
+    assert "resposta_descartada" in c.tipos_de_evento()
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.pedido_antes_do_nome == _PRIMEIRA_FALA
+    await c.caso(c.conversa_id)
+    assert f"«{_PRIMEIRA_FALA}»" in _estado_do_turno(c.llm, 1)

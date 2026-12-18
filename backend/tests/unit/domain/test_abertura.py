@@ -8,7 +8,12 @@ from __future__ import annotations
 
 import pytest
 
-from app.domain.abertura import EMOJI_DE_CUMPRIMENTO, e_pergunta_de_cumprimento, texto_da_abertura
+from app.domain.abertura import (
+    EMOJI_DE_CUMPRIMENTO,
+    e_pergunta_de_cumprimento,
+    pedido_alem_do_cumprimento,
+    texto_da_abertura,
+)
 
 LOJA = "Conecta Cell"
 PAPEL = "consultora de vendas"
@@ -125,3 +130,30 @@ def test_pergunta_de_cumprimento(frase: str) -> None:
 )
 def test_pergunta_que_nao_e_de_cumprimento(frase: str) -> None:
     assert not e_pergunta_de_cumprimento(frase)
+
+
+# --- o pedido que veio junto com o cumprimento (EQ-435) ---------------------------------------
+
+
+def test_pedido_alem_do_cumprimento_guarda_o_que_o_cliente_escreveu() -> None:
+    assert pedido_alem_do_cumprimento(("boa noite, quanto ta o iphone 17 pro max?",)) == (
+        "boa noite, quanto ta o iphone 17 pro max?"
+    )
+
+
+def test_pedido_alem_do_cumprimento_junta_as_mensagens_do_turno() -> None:
+    assert pedido_alem_do_cumprimento(("oi", "tem iphone 16?")) == "oi tem iphone 16?"
+
+
+@pytest.mark.parametrize(
+    "textos",
+    [("oi",), ("Boa tarde!",), ("oii, tudo bem?",), ("bom dia, tudo bom?",), ("e aí",), ("",), ()],
+)
+def test_so_cumprimento_nao_e_pedido(textos: tuple[str, ...]) -> None:
+    assert pedido_alem_do_cumprimento(textos) is None
+
+
+def test_pedido_muito_longo_e_cortado() -> None:
+    longo = "quero um iphone " + "muito " * 200
+    achado = pedido_alem_do_cumprimento((longo,))
+    assert achado is not None and len(achado) <= 300
