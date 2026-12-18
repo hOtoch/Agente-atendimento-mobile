@@ -4,7 +4,7 @@
 
 ## Visão geral (para quem não é técnico)
 
-Quando a equipe cria uma loja nova, **a IA nasce desligada**. O dono entra no painel pela primeira vez, troca a senha provisória e cai direto num **onboarding em três capítulos** ("Sua loja", "Suas regras" e "Conectar"; desde a spec 019 o painel agrupa as onze abas do servidor, dez obrigatórias e uma opcional, "Como sua loja atende"; desde a spec 043 os capítulos são os grupos de uma **trilha de etapas** ao lado da etapa aberta, com o estado de cada uma e "N de 10 prontas"), com perguntas com respostas prontas (botões grandes) em vez de formulários técnicos. A etapa "Sobre o seu negócio" faz **uma pergunta por vez**, e a explicação longa de cada cartão fica atrás de um botão "?". Ele responde sobre o negócio (quantos atendimentos por mês, quantos vendedores, qual ERP, o que espera da IA), preenche as regras da loja (preço, pagamento, taxas, troca, estoque, WhatsApp), se quiser conta como a equipe atende (a aba opcional, que dá voz própria à IA e é testada sozinha: ver [perfil-atendimento.md](perfil-atendimento.md)) e **envia**. Tudo o que for difícil de preencher na hora ele pode marcar como "vou ver isso na reunião".
+Quando a equipe cria uma loja nova, **a IA nasce desligada**. O dono entra no painel pela primeira vez, troca a senha provisória e cai direto num **onboarding em três capítulos** ("Sua loja", "Suas regras" e "Conectar"; desde a spec 019 o painel agrupa as onze abas do servidor, dez obrigatórias e uma opcional, "Como sua loja atende"; desde a spec 043 os capítulos são os grupos de uma **trilha de etapas** ao lado da etapa aberta, com o estado de cada uma e "N de 10 prontas"), com perguntas com respostas prontas (botões grandes) em vez de formulários técnicos. A etapa "Sobre o seu negócio" faz **uma pergunta por vez**, e a explicação longa de cada cartão fica atrás de um botão "?". Ele responde sobre o negócio (quantos atendimentos por mês, quantos vendedores, qual ERP, o que espera da IA), preenche as regras da loja (preço, pagamento, taxas, troca, estoque, WhatsApp), se quiser conta como a equipe atende (a aba opcional, que dá voz própria à IA e é testada sozinha: ver [perfil-atendimento.md](perfil-atendimento.md)) e **envia**. Desde a spec 061 não existe mais "vou ver isso na reunião": cada etapa só fica pronta quando está de fato preenchida (a equipe usa a reunião para liberar a loja, não para completar o onboarding). Nas Taxas, quem tem o ERP conectado pode puxar as taxas do cartão do próprio ERP com um botão.
 
 Depois do envio, a equipe lê as respostas, marca a **reunião** com o cliente e, fechado o contrato, **libera** o agente por um comando no servidor. Até lá o cliente usa o painel inteiro (Hoje, Conversas com Quadro e Lista, Desempenho, Ajustes) e pode **testar a IA no Simulador** (botão **Testar a IA**), que responde normalmente; mas os clientes reais da loja (WhatsApp) **não recebem resposta da IA**: a conversa entra no Kanban e em Conversas, e o vendedor pode assumir e responder pelo painel.
 
@@ -30,8 +30,8 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 ## Responsabilidades
 
 - Guardar a **situação do agente** por loja e as regras de transição (`enviar`, `liberar`, `suspender`) no domínio, nunca na tela.
-- Calcular o estado das 11 abas (10 obrigatórias e 1 opcional; completa, adiada, pendências em frases para o usuário) e o que impede o envio.
-- Guardar as respostas de "Sobre o seu negócio" e as abas adiadas (`onboarding_lojas`).
+- Calcular o estado das 11 abas (10 obrigatórias e 1 opcional; completa, pendências em frases para o usuário) e o que impede o envio.
+- Guardar as respostas de "Sobre o seu negócio" (`onboarding_lojas`).
 - Expor a API do dono (`/lojas/{id}/onboarding*`) e a abertura de sessão do simulador (`POST /lojas/{id}/simulador/sessoes`). O restante do Simulador (chat autenticado e barra de depuração) está em [simulador.md](simulador.md).
 - Oferecer a **trava única** (`GuardaLiberacao`) que o turno da IA, o vigia do silêncio, os comandos do cliente e o follow-up consultam antes de enviar qualquer resposta automática; desde a spec 044 ela considera também a **pausa do dono** (`lojas.ia_pausada`).
 - Expor a API do interruptor da IA (`GET/PUT /lojas/{id}/ia`, `CasosIaLoja`): o dono (e o admin ao abrir a loja) liga e desliga a IA sem alterar a situação do agente.
@@ -42,18 +42,18 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/domain/onboarding.py` | Regras puras: `SituacaoAgente`, `Aba`, `ABAS_ADIAVEIS`, `ABAS_OPCIONAIS`, `RespostasNegocio` e enums das perguntas, `validar_respostas`, `faltantes_negocio`, `avaliar_abas`, `pendencias_envio`, transições `enviar`/`liberar`/`suspender`, `ia_pode_responder` (com `pausada`, spec 044), `negocio_editavel`; exceções `OnboardingIncompleto`, `TransicaoInvalida`, `LiberacaoSemEnvio` |
+| `backend/app/domain/onboarding.py` | Regras puras: `SituacaoAgente`, `Aba`, `ABAS_OPCIONAIS`, `RespostasNegocio` e enums das perguntas, `validar_respostas`, `faltantes_negocio`, `avaliar_abas`, `pendencias_envio`, transições `enviar`/`liberar`/`suspender`, `ia_pode_responder` (com `pausada`, spec 044), `negocio_editavel`; exceções `OnboardingIncompleto`, `TransicaoInvalida`, `LiberacaoSemEnvio` |
 | `backend/app/application/onboarding/portas.py` | Portas (`Protocol`): `RepositorioOnboarding`, `SituacaoLojas`, `SessoesSimulador`, `ConexaoWhatsapp`, `ChecklistLoja`, `ConsultaPerfilAtendimento`; `ResumoLoja` (ganhou `ia_pausada`) e `SituacaoAtual` (`NamedTuple` `situacao`, `enviado_em`, `pausada` que `SituacaoLojas.obter` devolve no lugar da tupla antiga); `SituacaoLojas` ganhou `definir_pausa` |
-| `backend/app/application/onboarding/casos_de_uso.py` | `CasosOnboarding` (dono: `estado`, `salvar_negocio`, `salvar_adiadas`, `enviar`; recebe a porta opcional `perfis`), `CasosLiberacao` (equipe: `listar`, `ver`, `liberar`/`suspender` por e-mail do dono e `liberar_loja`/`suspender_loja`/`email_do_dono` por `loja_id`, usados pela tela Lojas), `EstadoOnboarding` |
+| `backend/app/application/onboarding/casos_de_uso.py` | `CasosOnboarding` (dono: `estado`, `salvar_negocio`, `enviar`; recebe a porta opcional `perfis`), `CasosLiberacao` (equipe: `listar`, `ver`, `liberar`/`suspender` por e-mail do dono e `liberar_loja`/`suspender_loja`/`email_do_dono` por `loja_id`, usados pela tela Lojas), `EstadoOnboarding` |
 | `backend/app/application/onboarding/guarda.py` | `GuardaLiberacao`: `situacao_ia(loja, canal, contato)` (`atende`, `nao_liberada` ou `fora_do_horario`, spec 034), `ia_atende` (= `situacao_ia is atende`), `ia_liberada` (liberação e pausa, sem o horário; usada pelos comandos do cliente), `loja_liberada(loja)` (follow-up: liberada, sem pausa e no horário da IA) e `inicio_do_fechamento(loja)`. Desde a spec 044 todas leem a pausa do dono além da situação |
 | `backend/app/application/onboarding/ia_loja.py` | `CasosIaLoja` (`ler`, `definir_pausa`; 404 via `LojaNaoEncontrada`) e `EstadoIa` (`situacao`, `pausada` e a propriedade `ligada` = `liberado` e não pausada) |
 | `backend/app/application/onboarding/conexao.py` | `ConexaoWhatsappGateway`: traduz o `WhatsAppGateway` para `True`/`False`/`None` |
 | `backend/app/application/onboarding/memoria.py` | Implementações em memória (repositório, situações, sessões do simulador, checklist e WhatsApp falsos) para testes |
-| `backend/app/adapters/inbound/http/onboarding.py` | Router `/lojas/{loja_id}/onboarding` (4 rotas; `loja_autorizada_admin_altera`) |
+| `backend/app/adapters/inbound/http/onboarding.py` | Router `/lojas/{loja_id}/onboarding` (3 rotas; `loja_autorizada_admin_altera`) |
 | `backend/app/adapters/inbound/http/admin_operacao.py` | Router `/admin/lojas` (`admin_autorizada`): criar loja, liberar, suspender, redefinir senha e perfil em uso (ver/derrubar); monta os casos de uso no próprio arquivo a partir dos getters existentes |
 | `backend/app/adapters/inbound/http/ia_loja.py` | Router `GET/PUT /lojas/{loja_id}/ia` (`loja_autorizada_admin_altera`); `IaLojaSchema`, `PausaIn`; o `PUT` comita a sessão |
 | `backend/app/adapters/inbound/http/simulador.py` | Router `/lojas/{loja_id}/simulador`: `POST /sessoes` (aqui) e `GET /sessoes/{sessao}/depuracao` (ver [simulador.md](simulador.md)) |
-| `backend/app/adapters/inbound/http/schemas_onboarding.py` | `RespostasNegocioSchema`, `AdiadasIn`, `EstadoAbaSchema`, `EstadoOnboardingSchema`, `SessaoSimuladorSchema` |
+| `backend/app/adapters/inbound/http/schemas_onboarding.py` | `RespostasNegocioSchema`, `EstadoAbaSchema`, `EstadoOnboardingSchema`, `SessaoSimuladorSchema` |
 | `backend/app/adapters/outbound/db/onboarding.py` | `RepositorioOnboardingSql` (upsert por coluna), `SituacaoLojasSql` (`obter` devolve `SituacaoAtual`; `definir_pausa`; `listar` traz `ia_pausada`), conversão `respostas_para_json`/`respostas_de_json` |
 | `backend/app/adapters/outbound/simulador/sessoes_redis.py` | `SessoesSimuladorRedis`: chave `[prefixo]simulador:<loja>:<sessao>`, TTL 30 dias |
 | `backend/app/infra/situacao_lojas.py` | `SituacaoLojasPorFabrica`: `SituacaoLojas` com sessão curta por consulta (e `definir_pausa` com commit próprio), para quem não tem sessão própria (gancho dos comandos do cliente) |
@@ -68,29 +68,29 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 
 - **`lojas.situacao_agente`** (texto com CHECK) e **`lojas.onboarding_enviado_em`**: a situação e a data do envio.
 - **`lojas.ia_pausada`** (boolean, padrão `false`, spec 044): a pausa do dono, independente da situação.
-- **`onboarding_lojas`** (uma linha por loja, criada na primeira gravação): `respostas_negocio` (JSONB com as 11 respostas) e `abas_adiadas` (JSONB com a lista de abas "para a reunião").
+- **`onboarding_lojas`** (uma linha por loja, criada na primeira gravação): `respostas_negocio` (JSONB com as 11 respostas). A coluna `abas_adiadas` (JSONB) continua na tabela, **sem uso** desde a spec 061: ninguém lê nem grava; ficou para o rollback do CD voltar à versão anterior sem quebrar.
 - **Redis** `[prefixo]simulador:<loja>:<sessao>`: marca uma sessão de chat web como sendo do simulador autenticado do painel.
 - Detalhes de campos, defaults e a migration em [../database.md](../database.md) (seções 3.1, 3.18, 5 e 6).
 
 ### As 11 abas (ordem do servidor = ordem de `Aba`; 10 obrigatórias e 1 opcional)
 
-**Os capítulos não existem no servidor.** O backend continua com as 11 abas, o mesmo estado e as mesmas validações; o agrupamento em capítulos é só do frontend (`frontend/src/features/onboarding/capitulos.ts`, ver [frontend.md](frontend.md)): **Sua loja** = `negocio`, `loja`, `vendedores`, `atendimento`; **Suas regras** = `preco`, `pagamento`, `taxas`, `troca`, `estoque`; **Conectar** = `whatsapp`, `revisao`. Por isso a ordem de navegação do painel (Atendimento logo depois de Vendedores) **difere** da ordem de `Aba` abaixo (Atendimento entre WhatsApp e Revisão). Desde a spec 043 não há mais "capítulo pronto": a trilha mostra o estado de cada etapa (Feita, Agora, Na reunião, Falta), e o Continuar vai para a **próxima etapa que falta** (`proximaQueFalta`), não para a vizinha; só o Voltar segue a ordem fixa (ver [frontend.md](frontend.md)).
+**Os capítulos não existem no servidor.** O backend continua com as 11 abas, o mesmo estado e as mesmas validações; o agrupamento em capítulos é só do frontend (`frontend/src/features/onboarding/capitulos.ts`, ver [frontend.md](frontend.md)): **Sua loja** = `negocio`, `loja`, `vendedores`, `atendimento`; **Suas regras** = `preco`, `pagamento`, `taxas`, `troca`, `estoque`; **Conectar** = `whatsapp`, `revisao`. Por isso a ordem de navegação do painel (Atendimento logo depois de Vendedores) **difere** da ordem de `Aba` abaixo (Atendimento entre WhatsApp e Revisão). Desde a spec 043 não há mais "capítulo pronto": a trilha mostra o estado de cada etapa (Feita, Agora, Falta), e o Continuar vai para a **próxima etapa que falta** (`proximaQueFalta`), não para a vizinha; só o Voltar segue a ordem fixa (ver [frontend.md](frontend.md)).
 
-| Aba | De onde vem "completa" | Adiável? |
-|---|---|---|
-| `negocio` | As 9 perguntas obrigatórias respondidas (`desafio` é opcional) e `validar_respostas` sem erro | Não |
-| `loja` | Item `perfil` do checklist da configuração **e** a garantia cadastrada (spec 029): enquanto `FatosOnboarding.garantia_cadastrada` for falso a aba ganha a pendência `"Garantia"` (`PENDENCIA_GARANTIA`), que o envio mostra como "Loja: Garantia" | Não |
-| `vendedores` | Item `vendedores` | Não |
-| `preco` | Item `regras_preco` | Não |
-| `pagamento` | Item `pagamento` | Não |
-| `taxas` | Item `taxas` | Sim |
-| `troca` | Item `tabela_troca` | Sim |
-| `estoque` | Só o item `estoque` (spec 058: o `mapeamento_sku` saiu da aba). Com conexão ERP salva, completa com 1+ aparelho; com 0, pendência "confirme os aparelhos pendentes na tela Estoque" | Sim |
-| `whatsapp` | WhatsApp conectado (consulta à Evolution); `None` = não deu para consultar, conta como pendente | Sim |
-| `atendimento` (**opcional**) | A loja já mandou alguma versão do perfil de atendimento (`FatosOnboarding.perfil_atendimento_enviado`, via `ConsultaPerfilAtendimento.tem_versao`, de qualquer situação). Nunca vira pendência de envio, não é adiável e **não entra na contagem** `concluidas`/`total` (o total continua 10) | Não (opcional) |
-| `revisao` | `situacao != aguardando_onboarding` (ou seja, o onboarding foi enviado) | Não |
+| Aba | De onde vem "completa" |
+|---|---|
+| `negocio` | As 9 perguntas obrigatórias respondidas (`desafio` é opcional) e `validar_respostas` sem erro |
+| `loja` | Item `perfil` do checklist da configuração **e** a garantia cadastrada (spec 029): enquanto `FatosOnboarding.garantia_cadastrada` for falso a aba ganha a pendência `"Garantia"` (`PENDENCIA_GARANTIA`), que o envio mostra como "Loja: Garantia" |
+| `vendedores` | Item `vendedores` |
+| `preco` | Item `regras_preco` |
+| `pagamento` | Item `pagamento` |
+| `taxas` | Item `taxas` |
+| `troca` | Item `tabela_troca` |
+| `estoque` | Só o item `estoque` (spec 058: o `mapeamento_sku` saiu da aba). Com conexão ERP salva, completa com 1+ aparelho; com 0, pendência "confirme os aparelhos pendentes na tela Estoque" |
+| `whatsapp` | WhatsApp conectado (consulta à Evolution); `None` = não deu para consultar, conta como pendente (pendências "conecte o número da loja" ou "não foi possível conferir o WhatsApp agora; tente de novo") |
+| `atendimento` (**opcional**) | A loja já mandou alguma versão do perfil de atendimento (`FatosOnboarding.perfil_atendimento_enviado`, via `ConsultaPerfilAtendimento.tem_versao`, de qualquer situação). Nunca vira pendência de envio e **não entra na contagem** `concluidas`/`total` (o total continua 10) |
+| `revisao` | `situacao != aguardando_onboarding` (ou seja, o onboarding foi enviado) |
 
-Uma aba **adiada** conta como completa, mas só enquanto ainda tem pendências: se os dados já a completam, `adiada` vira `False` e `completa` continua `True` (`completa_pelos_dados = not pendencias`; `adiada = adiavel and aba in adiadas and not completa_pelos_dados`; `completa = adiada or completa_pelos_dados`). Assim a marcação "para a reunião" deixa de aparecer depois que o dono preenche a aba, e voltaria a valer se ela deixasse de estar completa. O checklist vem de `CasosDeUsoConfig.checklist` (mesma fonte do antigo `GET /onboarding/checklist`, que continua existindo: ver [config-loja.md](config-loja.md)). As abas `revisao` e `atendimento` nunca entram nas pendências de envio. A aba `atendimento` fica entre `whatsapp` e `revisao` e reaproveita o formulário (9 perguntas, com o rapport) da página "Como sua IA atende"; o envio, com o aceite, vale na hora (sem teste) e a aba mostra a versão em uso ([perfil-atendimento.md](perfil-atendimento.md)); no frontend ela tem o rótulo "opcional", o botão "Pular por agora" e não conta como pendente em `primeiroPendente` nem na tela de Revisão.
+Desde a spec 061 **não há aba "adiada"**: `EstadoAba` tem só `aba`, `completa` e `pendencias`, e `completa = not pendencias` (aba vazia é pendente; marcas antigas de `abas_adiadas` não valem mais). O checklist vem de `CasosDeUsoConfig.checklist` (mesma fonte do antigo `GET /onboarding/checklist`, que continua existindo: ver [config-loja.md](config-loja.md)). As abas `revisao` e `atendimento` nunca entram nas pendências de envio. A aba `atendimento` fica entre `whatsapp` e `revisao` e reaproveita o formulário (9 perguntas, com o rapport) da página "Como sua IA atende"; o envio, com o aceite, vale na hora (sem teste) e a aba mostra a versão em uso ([perfil-atendimento.md](perfil-atendimento.md)); no frontend ela tem o rótulo "opcional", o botão "Pular por agora" e não conta como pendente em `primeiroPendente` nem na tela de Revisão.
 
 ## Interfaces
 
@@ -98,9 +98,8 @@ Uma aba **adiada** conta como completa, mas só enquanto ainda tem pendências: 
 
 | Método e rota | Handler | O que faz | Erros |
 |---|---|---|---|
-| `GET /lojas/{loja_id}/onboarding` | `obter_estado` | `EstadoOnboardingSchema`: situação, `enviado_em`, 11 abas (`completa`, `adiada`, `adiavel`, `pendencias`), `concluidas`/`total` (só as 10 obrigatórias), `pode_enviar`, `pendencias_envio`, `negocio`, `negocio_editavel` | 404 loja inexistente |
+| `GET /lojas/{loja_id}/onboarding` | `obter_estado` | `EstadoOnboardingSchema`: situação, `enviado_em`, 11 abas (`completa`, `pendencias`), `concluidas`/`total` (só as 10 obrigatórias), `pode_enviar`, `pendencias_envio`, `negocio`, `negocio_editavel` | 404 loja inexistente |
 | `PUT /lojas/{loja_id}/onboarding/negocio` | `salvar_negocio` | Grava as respostas (parcial vale; lista vazia limpa). Devolve o estado novo | 404; 409 se a situação não é `aguardando_onboarding`/`aguardando_liberacao` (`negocio_editavel`), com "A loja já foi liberada: as respostas do negócio ficam só para consulta."; 422 (`erp_outro` vazio com ERP "outro", textos longos demais) |
-| `PUT /lojas/{loja_id}/onboarding/adiadas` | `salvar_adiadas` | Grava o **conjunto inteiro** de abas adiadas (substitui o anterior). Devolve o estado | 404; 422 se alguma aba não for adiável |
 | `POST /lojas/{loja_id}/onboarding/enviar` | `enviar` | `aguardando_onboarding` -> `aguardando_liberacao` e grava `onboarding_enviado_em` | 404; 409 `OnboardingIncompleto` (um erro `onboarding` por pendência) ou "Onboarding já enviado." |
 | `GET /lojas/{loja_id}/ia` | `ler_ia` (`ia_loja.py`) | `{situacao, pausada, ligada}`; `ligada` = `liberado` e não pausada | 404 loja inexistente |
 | `PUT /lojas/{loja_id}/ia` | `definir_pausa` (`ia_loja.py`) | Corpo `{pausada: bool}`; grava em qualquer situação e devolve o mesmo corpo do GET (commit na rota) | 404 |
@@ -216,11 +215,11 @@ sequenceDiagram
     participant EV as Evolution
     participant PG as Postgres
     D->>API: GET /onboarding
-    API->>PG: situacao + respostas + abas adiadas
+    API->>PG: situacao + respostas
     API->>CFG: checklist da configuracao
     API->>EV: status da conexao (None se fora)
     API-->>D: abas, pendencias, pode_enviar
-    D->>API: PUT /onboarding/negocio e /adiadas (varias vezes)
+    D->>API: PUT /onboarding/negocio (varias vezes)
     D->>API: POST /onboarding/enviar
     API->>API: dominio.enviar(situacao, pendencias)
     API->>PG: situacao = aguardando_liberacao + enviado_em
@@ -324,7 +323,7 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 - **Uma consulta de situação por mensagem, sem cache de propósito** (liberar tem de valer já). O gancho dos comandos do cliente roda na API, sem sessão própria, e por isso usa `SituacaoLojasPorFabrica` (abre e fecha uma sessão por consulta); o turno, o vigia e o follow-up usam `SituacaoLojasSql` sobre a sessão do job.
 - **Vários usuários por loja**: `por_email` e `listar` assumem um dono (`min(email)` na listagem). Ver a dívida de `usuarios` em [../database.md](../database.md).
 - **Comandos do cliente (`/reset`, `/ia`) e o vigia (M13)** só estão descritos aqui e em [atendimento-handoff.md](atendimento-handoff.md) no que toca à trava; o restante dessas peças ainda não tem documento próprio.
-- **Admin geral altera o onboarding da loja** (`loja_autorizada_admin_altera`): ele pode salvar respostas e adiadas e enviar o onboarding no lugar do dono; nada registra quem fez. A conexão do WhatsApp também: desde a spec 051 o admin geral **conecta e desvincula** o número da loja (o `router_loja` de `whatsapp` passou de `loja_autorizada` para `loja_autorizada_admin_altera`; decisão do dono, 2026-12-16, para conectar na reunião de onboarding). Isso reverte a regra "o WhatsApp é só leitura para o admin" da spec 014/046. O vendedor continua recebendo 403. Ver [canais.md](canais.md).
+- **Admin geral altera o onboarding da loja** (`loja_autorizada_admin_altera`): ele pode salvar respostas e enviar o onboarding no lugar do dono; nada registra quem fez. A conexão do WhatsApp também: desde a spec 051 o admin geral **conecta e desvincula** o número da loja (o `router_loja` de `whatsapp` passou de `loja_autorizada` para `loja_autorizada_admin_altera`; decisão do dono, 2026-12-16, para conectar na reunião de onboarding). Isso reverte a regra "o WhatsApp é só leitura para o admin" da spec 014/046. O vendedor continua recebendo 403. Ver [canais.md](canais.md).
 - **Nomes de erro da tela Lojas são estáveis (`codigo`)**; mudar um código quebra a tela (`features/lojas/operacao.ts` lê `codigo` e `casos`).
 - **Aba opcional não altera o `total` nem o `pode_enviar`.** `concluidas`/`total` contam só as abas fora de `ABAS_OPCIONAIS`; a aba `atendimento` aparece em `abas` com `completa = true` assim que existe qualquer versão do perfil (mesmo recusada ou substituída). O texto do README da raiz ainda fala em "10 abas".
 - **A aba "Sobre o seu negócio" fica só leitura** depois que a loja é `liberado` ou `suspenso` (`negocio_editavel`), mas as demais abas continuam editáveis (são a configuração normal da loja, que vale na próxima mensagem).
@@ -334,6 +333,7 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 - **`PUT /lojas/{id}/ia` grava em qualquer situação.** Só a tela trava o botão (suspensa ou sem liberação); quem chamar a API direto consegue gravar a pausa numa loja `aguardando_onboarding`, e ela passa a valer quando a loja for liberada. O admin geral também grava (`loja_autorizada_admin_altera`; a rota entrou em `ESCRITAS_DO_ADMIN` de `test_rotas_protegidas.py`) e nada registra quem pausou.
 - **O `ia_pausada` fica de fora do `GET /auth/eu`.** O painel lê a pausa por `GET /lojas/{id}/ia` ao abrir Ajustes; alterá-la por outro lugar com Ajustes aberto só aparece ao recarregar. Religar não avisa o vendedor nem responde o que chegou durante a pausa (fora do escopo da spec 044).
 - **`SituacaoLojas.obter` mudou de forma (spec 044):** devolve `SituacaoAtual` (`NamedTuple`), não mais a tupla `(situacao, enviado_em)`; quem implementar a porta ou tiver teste próprio com tupla precisa se adaptar (os chamadores internos já foram).
+- **`onboarding_lojas.abas_adiadas` ficou órfã (spec 061).** O modelo SQLAlchemy ainda tem o campo (`OnboardingLojaRow`) e a coluna segue no banco, mas `RepositorioOnboardingSql.obter` já não a lê (devolve só `RespostasNegocio`; a porta `RepositorioOnboarding` perdeu `salvar_adiadas`). Lojas que tinham abas marcadas "para a reunião" deixam de tê-las completas na hora: a etapa vazia volta a pendente, e uma loja que ainda não enviou pode ficar sem poder enviar até preencher. Apagar a coluna fica para uma limpeza futura (manter a coluna deixa o rollback automático do CD voltar sem quebrar).
 
 
 ## Specs relacionadas
@@ -353,3 +353,4 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 - [051-qr-whatsapp](../specs/051-qr-whatsapp/prd.md) — o passo WhatsApp do onboarding passa a usar a tela `features/whatsapp` (QR que se renova, número e Desvincular) e o admin geral deixa de ser só leitura na conexão (EQ-377) ([tech-spec](../specs/051-qr-whatsapp/tech-spec.md)).
 - [053-ganho-fora-do-horario](../specs/053-ganho-fora-do-horario/prd.md) — o passo "Dados da loja" (aba `loja`) troca a tabela de horários em texto pela grade de 7 dias e a observação (rota `PUT /config/horario-loja`, chamada só se a loja mexeu na grade); o `PUT /config/perfil` do passo não grava mais o horário. A regra de completude do checklist e as pendências da aba não mudaram ([config-loja.md](config-loja.md#horário-da-loja-em-grade-spec-053)) ([tech-spec](../specs/053-ganho-fora-do-horario/tech-spec.md)).
 - [058-estoque-e-fotos-com-erp](../specs/058-estoque-e-fotos-com-erp/prd.md) — a aba `estoque` exige só o item `estoque` (`_POR_CHECKLIST[Aba.ESTOQUE]` sem `mapeamento_sku`) e, na loja com ERP, a pendência manda para a tela Estoque; no painel a etapa vira "Estoque e fotos" ([tech-spec](../specs/058-estoque-e-fotos-com-erp/tech-spec.md)).
+- [061-taxas-do-erp-e-sem-reuniao](../specs/061-taxas-do-erp-e-sem-reuniao/prd.md) — fim do "vou ver isso na reunião": sem `ABAS_ADIAVEIS`, `adiada`/`adiavel`, `salvar_adiadas` nem `PUT /onboarding/adiadas`; a coluna `abas_adiadas` fica sem uso (EQ-466 e EQ-468) ([tech-spec](../specs/061-taxas-do-erp-e-sem-reuniao/tech-spec.md)).
