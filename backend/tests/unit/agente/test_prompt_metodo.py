@@ -76,6 +76,10 @@ EXTRA_050_BATERIA_PALAVRAS = 30
 # observacao incluidos) em vez de `seg: 09:00-18:00`.
 EXTRA_053_HORARIO_CARACTERES = 100
 EXTRA_053_HORARIO_PALAVRAS = 20
+# Spec 063 (EQ-488): 5 conversas modelo no fim do prefixo (cada fala da IA com a ferramenta e o
+# objetivo do turno), mais "lacrado" na fala da IA e duas opcoes numa frase.
+EXTRA_063_EXEMPLOS_CARACTERES = 6300
+EXTRA_063_EXEMPLOS_PALAVRAS = 1050
 
 
 def ficha_com_so_a_bateria_faltando() -> Ficha:
@@ -112,6 +116,7 @@ def test_texto_de_sistema_cabe_em_120_por_cento_do_anterior_ao_m13() -> None:
         + EXTRA_M37_CARACTERES
         + EXTRA_050_BATERIA_CARACTERES
         + EXTRA_053_HORARIO_CARACTERES
+        + EXTRA_063_EXEMPLOS_CARACTERES
     )
     assert len(prefixo) + len(bloco) <= teto, (
         f"sistema com {len(prefixo) + len(bloco)} caracteres; teto {teto:.0f}"
@@ -137,6 +142,7 @@ def test_palavras_do_sistema_cabem_em_120_por_cento_do_anterior_ao_m13() -> None
         + EXTRA_M37_PALAVRAS
         + EXTRA_050_BATERIA_PALAVRAS
         + EXTRA_053_HORARIO_PALAVRAS
+        + EXTRA_063_EXEMPLOS_PALAVRAS
     )
     assert palavras <= teto, f"{palavras} palavras; teto {teto:.0f}"
 

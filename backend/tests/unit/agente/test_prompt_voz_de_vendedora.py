@@ -30,7 +30,7 @@ def test_prompt_proibe_as_frases_de_sistema_do_caso_real() -> None:
 
 
 def test_prompt_traz_o_exemplo_da_voz_de_loja() -> None:
-    assert "Vou deixar anotado o iPhone 17 preto, novo" in carregar_prefixo()
+    assert "Vou deixar anotado o iPhone 17 preto, lacrado" in carregar_prefixo()
 
 
 def test_regra_da_voz_nao_da_ordem_de_tamanho() -> None:

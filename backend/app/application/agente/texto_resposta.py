@@ -67,12 +67,17 @@ SEM_PONTO_E_VIRGULA = "sem_ponto_e_virgula"
 SEM_EMOJI = "sem_emoji"
 FALHA_TECNICA = "falha_tecnica"
 PROMESSA = "promessa"
+LACUNA = "lacuna"
 
 FRASE_NEUTRA = "O vendedor confirma esse detalhe na loja."
 FRASE_FALHA = "O vendedor confirma isso pra você."
 FRASE_PIX_NEUTRA = "O vendedor passa os dados do Pix na loja."
 
 _FIM_DE_FRASE = re.compile(r"(?<=[.!?])\s+")
+
+# lacuna das conversas modelo do prompt ("[preço à vista]", spec 063): valor que so as ferramentas
+# trazem; se a IA a copiar literal, a frase some. 1 a 40 caracteres, sem quebra de linha.
+_LACUNA = re.compile(r"\[[^\[\]\n]{1,40}\]")
 
 # campo vazio que virou texto (o dado nao veio e o modelo repassou a falta ao cliente)
 _CAMPO_VAZIO = re.compile(
@@ -201,7 +206,7 @@ class SaidaValidada:
     texto: str
     correcoes: tuple[str, ...] = ()
     """Tipos das correcoes, na ordem (`falha_tecnica`, `promessa`, `termo_proibido`, `chave_pix`,
-    `sem_ponto_e_virgula`, `sem_emoji`)."""
+    `lacuna`, `sem_ponto_e_virgula`, `sem_emoji`)."""
 
 
 def _termo_proibido_sem_falha(frase: str) -> bool:
@@ -334,6 +339,8 @@ def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaVal
        (correcao `promessa`; o texto vazio vira `FRASE_FALHA`: o vendedor confirma);
     1. termos proibidos (campo vazio, erro interno, JSON, nome de ferramenta): a frase inteira
        e apagada;
+    1b. lacuna entre colchetes ("[preco a vista]", copiada das conversas modelo do prompt): a
+       frase e apagada (correcao `lacuna`);
     2. chave Pix: so sai na mensagem pronta do `fechar_acordo`; em qualquer outra saida a frase
        (ou a linha "Chave:"/"Favorecido:") e apagada.
     Em cada passo, se o texto ficar vazio, entra a frase fixa do passo (`FRASE_FALHA`,
@@ -357,6 +364,10 @@ def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaVal
     texto, mudou = _apagar_frases(texto, _termo_proibido_sem_falha, FRASE_NEUTRA)
     if mudou:
         correcoes.append(TERMO_PROIBIDO)
+
+    texto, mudou = _apagar_frases(texto, lambda f: _LACUNA.search(f) is not None, FRASE_NEUTRA)
+    if mudou:
+        correcoes.append(LACUNA)
 
     e_fechamento = contexto.fechamento is not None and contexto.fechamento.strip() in texto
     if not e_fechamento:
