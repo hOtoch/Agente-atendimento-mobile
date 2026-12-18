@@ -17,6 +17,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.adapters.outbound.db.simulador import CANAL_SIMULADOR
 from app.application.metricas import (
     AtividadeIa,
     CelulaHorario,
@@ -40,6 +41,16 @@ from app.domain.metricas import (
 LIMITE_MODELOS_PROCURADOS = 10
 
 _PERIODO = "loja_id = :loja AND criado_em >= :ini AND criado_em < :fim"
+# Conversas do Simulador (canal de teste, spec 057) nao entram em nenhum numero do Desempenho.
+_LEADS_REAIS = f"{_PERIODO} AND canal <> :canal_teste"
+_MENSAGENS_REAIS = (
+    f"{_PERIODO} AND conversa_id NOT IN "
+    "(SELECT id FROM conversas WHERE loja_id = :loja AND canal = :canal_teste)"
+)
+_EVENTOS_REAIS = (
+    f"{_PERIODO} AND (lead_id IS NULL OR lead_id NOT IN "
+    "(SELECT id FROM leads WHERE loja_id = :loja AND canal = :canal_teste))"
+)
 _DIA_LOCAL = "(criado_em AT TIME ZONE :tz)::date"
 
 
@@ -66,7 +77,7 @@ SELECT
 FROM (
   SELECT {_num("latencia_llm_ms")} AS llm, {_num("latencia_rodada_ms")} AS rodada,
          {_num("tempo_resposta_ms")} AS resposta
-  FROM eventos WHERE {_PERIODO} AND tipo = 'llm_uso'
+  FROM eventos WHERE {_EVENTOS_REAIS} AND tipo = 'llm_uso'
 ) amostras
 """
 
@@ -79,7 +90,7 @@ SELECT dia,
 FROM (
   SELECT {_DIA_LOCAL} AS dia, {_num("latencia_llm_ms")} AS llm,
          {_num("tempo_resposta_ms")} AS resposta
-  FROM eventos WHERE {_PERIODO} AND tipo = 'llm_uso'
+  FROM eventos WHERE {_EVENTOS_REAIS} AND tipo = 'llm_uso'
 ) amostras GROUP BY dia
 """
 
@@ -88,7 +99,7 @@ SELECT coalesce(payload->>'modelo', '') AS modelo,
   coalesce(sum({_num("entrada")}), 0), coalesce(sum({_num("saida")}), 0),
   coalesce(sum({_num("cache_leitura")}), 0), coalesce(sum({_num("cache_escrita")}), 0),
   coalesce(sum({_num("chamadas")}), 0)
-FROM eventos WHERE {_PERIODO} AND tipo = 'llm_uso'
+FROM eventos WHERE {_EVENTOS_REAIS} AND tipo = 'llm_uso'
 GROUP BY 1 ORDER BY 1
 """
 
@@ -97,7 +108,7 @@ SELECT {_DIA_LOCAL} AS dia, coalesce(payload->>'modelo', '') AS modelo,
   coalesce(sum({_num("entrada")}), 0), coalesce(sum({_num("saida")}), 0),
   coalesce(sum({_num("cache_leitura")}), 0), coalesce(sum({_num("cache_escrita")}), 0),
   coalesce(sum({_num("chamadas")}), 0)
-FROM eventos WHERE {_PERIODO} AND tipo = 'llm_uso'
+FROM eventos WHERE {_EVENTOS_REAIS} AND tipo = 'llm_uso'
 GROUP BY 1, 2 ORDER BY 1, 2
 """
 
@@ -106,40 +117,40 @@ SELECT count(*) FILTER (WHERE direcao = 'entrada'),
        count(*) FILTER (WHERE direcao = 'saida'),
        count(*) FILTER (WHERE direcao = 'saida' AND autor = 'ia'),
        count(DISTINCT conversa_id)
-FROM mensagens WHERE {_PERIODO}
+FROM mensagens WHERE {_MENSAGENS_REAIS}
 """
 
 _SQL_MENSAGENS_DIA = f"""
 SELECT {_DIA_LOCAL} AS dia, count(*) FILTER (WHERE direcao = 'entrada'),
        count(DISTINCT conversa_id)
-FROM mensagens WHERE {_PERIODO} GROUP BY 1
+FROM mensagens WHERE {_MENSAGENS_REAIS} GROUP BY 1
 """
 
 _SQL_MAPA = f"""
 SELECT extract(isodow FROM criado_em AT TIME ZONE :tz)::int - 1 AS dia_semana,
        extract(hour FROM criado_em AT TIME ZONE :tz)::int AS hora, count(*)
-FROM mensagens WHERE {_PERIODO} AND direcao = 'entrada'
+FROM mensagens WHERE {_MENSAGENS_REAIS} AND direcao = 'entrada'
 GROUP BY 1, 2 ORDER BY 1, 2
 """
 
-_SQL_LEADS_NOVOS = f"SELECT count(*) FROM leads WHERE {_PERIODO}"
+_SQL_LEADS_NOVOS = f"SELECT count(*) FROM leads WHERE {_LEADS_REAIS}"
 _SQL_LEADS_NOVOS_DIA = (
-    f"SELECT {_DIA_LOCAL} AS dia, count(*) FROM leads WHERE {_PERIODO} GROUP BY 1"
+    f"SELECT {_DIA_LOCAL} AS dia, count(*) FROM leads WHERE {_LEADS_REAIS} GROUP BY 1"
 )
-_SQL_FUNIL = f"SELECT etapa, count(*) FROM leads WHERE {_PERIODO} GROUP BY etapa"
+_SQL_FUNIL = f"SELECT etapa, count(*) FROM leads WHERE {_LEADS_REAIS} GROUP BY etapa"
 
 _SQL_HANDOFFS = f"""
 SELECT payload->>'motivo', count(*), count(DISTINCT lead_id)
-FROM eventos WHERE {_PERIODO} AND tipo = 'dono_mudou' AND payload->>'motivo' IS NOT NULL
+FROM eventos WHERE {_EVENTOS_REAIS} AND tipo = 'dono_mudou' AND payload->>'motivo' IS NOT NULL
 GROUP BY 1 ORDER BY 2 DESC, 1
 """
 
 _SQL_LEADS_COM_HANDOFF = f"""
 SELECT count(DISTINCT lead_id) FROM eventos
-WHERE {_PERIODO} AND tipo = 'dono_mudou' AND payload->>'motivo' IS NOT NULL
+WHERE {_EVENTOS_REAIS} AND tipo = 'dono_mudou' AND payload->>'motivo' IS NOT NULL
 """
 
-_ACORDO_FECHADO = f"""{_PERIODO} AND lead_id IS NOT NULL AND (
+_ACORDO_FECHADO = f"""{_EVENTOS_REAIS} AND lead_id IS NOT NULL AND (
   (tipo = 'handoff_resumo' AND jsonb_typeof(payload->'acordo') = 'object')
   OR (tipo = 'dono_mudou' AND payload->>'motivo' = 'acordo_fechado')
 )"""
@@ -159,29 +170,30 @@ LEFT JOIN LATERAL (
   ORDER BY e.criado_em DESC LIMIT 1
 ) cliente ON true
 WHERE m.loja_id = :loja AND m.criado_em >= :ini AND m.criado_em < :fim
+  AND c.canal <> :canal_teste
   AND m.direcao = 'saida' AND m.autor = 'ia'
 ORDER BY m.criado_em
 """
 
 _SQL_HANDOFFS_DATADOS = f"""
 SELECT lead_id, criado_em FROM eventos
-WHERE {_PERIODO} AND tipo = 'dono_mudou' AND payload->>'motivo' IS NOT NULL
+WHERE {_EVENTOS_REAIS} AND tipo = 'dono_mudou' AND payload->>'motivo' IS NOT NULL
 ORDER BY criado_em
 """
 
 _SQL_ERROS_LLM = f"""
 SELECT coalesce(payload->>'tipo', 'desconhecido'), count(*)
-FROM eventos WHERE {_PERIODO} AND tipo = 'erro_llm' GROUP BY 1 ORDER BY 2 DESC, 1
+FROM eventos WHERE {_EVENTOS_REAIS} AND tipo = 'erro_llm' GROUP BY 1 ORDER BY 2 DESC, 1
 """
 
 _SQL_ATRITOS = f"""
 SELECT tipo, count(*) FROM eventos
-WHERE {_PERIODO} AND tipo IN ({_TIPOS_DE_ATRITO}) GROUP BY tipo
+WHERE {_EVENTOS_REAIS} AND tipo IN ({_TIPOS_DE_ATRITO}) GROUP BY tipo
 """
 
 _SQL_FERRAMENTAS = f"""
 SELECT payload->>'nome', count(*), count(*) FILTER (WHERE payload->>'erro' = 'true')
-FROM eventos WHERE {_PERIODO} AND tipo = 'ferramenta' AND payload->>'nome' IS NOT NULL
+FROM eventos WHERE {_EVENTOS_REAIS} AND tipo = 'ferramenta' AND payload->>'nome' IS NOT NULL
 GROUP BY 1 ORDER BY 2 DESC, 1
 """
 
@@ -189,7 +201,7 @@ _SQL_MODELOS_PROCURADOS = f"""
 SELECT min(btrim(payload#>>'{{entrada,modelo}}') COLLATE "C"),
        count(DISTINCT coalesce(lead_id::text, id::text)) AS leads
 FROM eventos
-WHERE {_PERIODO} AND tipo = 'ferramenta'
+WHERE {_EVENTOS_REAIS} AND tipo = 'ferramenta'
   AND payload->>'nome' IN ('registrar_interesse', 'consultar_estoque')
   AND btrim(coalesce(payload#>>'{{entrada,modelo}}', '')) <> ''
 GROUP BY lower(btrim(payload#>>'{{entrada,modelo}}'))
@@ -198,7 +210,7 @@ ORDER BY leads DESC, 1 LIMIT {LIMITE_MODELOS_PROCURADOS}
 
 _SQL_ERROS_DIA = f"""
 SELECT {_DIA_LOCAL} AS dia, count(*) FROM eventos
-WHERE {_PERIODO} AND {_EVENTO_DE_ERRO} GROUP BY 1
+WHERE {_EVENTOS_REAIS} AND {_EVENTO_DE_ERRO} GROUP BY 1
 """
 
 
@@ -236,6 +248,7 @@ class LeitorMetricasSql:
                 "ini": periodo.inicio,
                 "fim": periodo.fim_exclusivo,
                 "tz": FUSO_NOME,
+                "canal_teste": CANAL_SIMULADOR,
             },
         )
         return list(resultado.all())

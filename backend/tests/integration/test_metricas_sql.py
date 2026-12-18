@@ -39,33 +39,35 @@ class Cenario:
         self.loja_id = uuid.uuid4()
         self.leads: dict[str, uuid.UUID] = {}
         self.conversas: dict[str, uuid.UUID] = {}
+        self.canais: dict[str, str] = {}
 
     async def preparar(self) -> None:
         self.s.add(Loja(id=self.loja_id, nome="Loja metricas"))
         await self.s.flush()
 
-    async def lead(self, nome: str, criado: str, etapa: str) -> None:
+    async def lead(self, nome: str, criado: str, etapa: str, canal: str = "whatsapp") -> None:
         lead = Lead(
             loja_id=self.loja_id,
             nome=nome,
             telefone=f"t-{nome}",
-            canal="webchat",
+            canal=canal,
             etapa=etapa,
             criado_em=_z(criado),
         )
         self.s.add(lead)
         await self.s.flush()
-        conversa = Conversa(loja_id=self.loja_id, lead_id=lead.id, canal="webchat")
+        conversa = Conversa(loja_id=self.loja_id, lead_id=lead.id, canal=canal)
         self.s.add(conversa)
         await self.s.flush()
         self.leads[nome], self.conversas[nome] = lead.id, conversa.id
+        self.canais[nome] = canal
 
     async def msg(self, lead: str, direcao: str, quando: str, autor: str | None = None) -> None:
         self.s.add(
             Mensagem(
                 loja_id=self.loja_id,
                 conversa_id=self.conversas[lead],
-                canal="webchat",
+                canal=self.canais[lead],
                 direcao=direcao,
                 autor=autor or ("cliente" if direcao == "entrada" else "ia"),
                 conteudo="oi",
@@ -499,3 +501,71 @@ async def test_leitor_horario_loja(cenario) -> None:  # type: ignore[no-untyped-
         {"loja": c.loja_id, "h": '{"seg": "09:00-18:00", "sab": "09:00-13:00"}'},
     )
     assert await leitor.horarios(c.loja_id) == {"seg": "09:00-18:00", "sab": "09:00-13:00"}
+
+
+async def test_metricas_ignoram_simulador(cenario) -> None:  # type: ignore[no-untyped-def]
+    """Spec 057: as conversas do Simulador (canal webchat) nao entram em nenhum numero."""
+    c, leitor, s = cenario
+    antes_totais = await leitor.totais(c.loja_id, ATUAL)
+    antes_ia = await leitor.atividade_ia(c.loja_id, ATUAL)
+    antes_dias = await leitor.dias(c.loja_id, ATUAL)
+    assert antes_totais.conversas_novas == 3  # ja tem leads do WhatsApp contando
+
+    # um lead do simulador no periodo, com mensagens, resposta da IA, uso, erro, ferramenta etc.
+    await c.lead("SIM", "2026-11-09T12:00", "com_o_vendedor", canal="webchat")
+    await c.msg("SIM", "entrada", "2026-11-09T12:05")  # seg 09:05 (mapa)
+    await c.msg("SIM", "saida", "2026-11-09T12:06")  # resposta da IA
+    await c.evento(
+        "llm_uso",
+        "2026-11-09T12:06",
+        _uso(
+            "modelo-simulador",
+            9000,
+            900,
+            100,
+            10,
+            latencia_llm_ms=8000,
+            latencia_rodada_ms=8500,
+            tempo_resposta_ms=9000,
+        ),
+        "SIM",
+    )
+    await c.evento("erro_llm", "2026-11-09T12:07", {"tipo": "SimErro"}, "SIM")
+    for tipo in ("limite_iteracoes", "resposta_descartada", "sem_resposta", "vigia_disparou"):
+        await c.evento(tipo, "2026-11-09T12:08", {"motivo": "x"}, "SIM")
+    await c.evento(
+        "ferramenta",
+        "2026-11-09T12:09",
+        _ferramenta("consultar_estoque", {"modelo": "Galaxy Simulado"}, erro=True),
+        "SIM",
+    )
+    await c.evento(
+        "dono_mudou",
+        "2026-11-09T12:20",
+        {"dono": "vendedor", "vendedor_id": None, "motivo": "acordo_fechado"},
+        "SIM",
+    )
+    await c.evento(
+        "handoff_resumo", "2026-11-09T12:20", {"motivo": "x", "acordo": {"forma": "Pix"}}, "SIM"
+    )
+    await s.commit()
+
+    assert await leitor.totais(c.loja_id, ATUAL) == antes_totais
+    assert await leitor.atividade_ia(c.loja_id, ATUAL) == antes_ia
+    assert await leitor.dias(c.loja_id, ATUAL) == antes_dias
+
+
+async def test_lead_demo_do_whatsapp_continua_contando(cenario) -> None:  # type: ignore[no-untyped-def]
+    """Leads `demo:` (popular_metricas_demo.py) sao do canal whatsapp e seguem nos numeros."""
+    c, leitor, s = cenario
+    antes = await leitor.totais(c.loja_id, ATUAL)
+    await c.lead("demo:1", "2026-11-11T12:00", "novo_contato")
+    await c.msg("demo:1", "entrada", "2026-11-11T12:05")
+    await c.evento("erro_llm", "2026-11-11T12:06", {"tipo": "Demo"}, "demo:1")
+    await s.commit()
+    depois = await leitor.totais(c.loja_id, ATUAL)
+    assert depois.conversas_novas == antes.conversas_novas + 1
+    assert depois.mensagens_recebidas == antes.mensagens_recebidas + 1
+    assert sum(e.quantidade for e in depois.erros_llm_por_tipo) == (
+        sum(e.quantidade for e in antes.erros_llm_por_tipo) + 1
+    )

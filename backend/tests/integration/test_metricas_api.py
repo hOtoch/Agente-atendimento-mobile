@@ -72,15 +72,15 @@ async def test_periodo_informado_traz_numeros_e_comparacao(client) -> None:  # t
     from uuid import UUID
 
     async with factory() as s:
-        lead = Lead(loja_id=UUID(loja), telefone="1", canal="webchat", etapa="novo_contato")
+        lead = Lead(loja_id=UUID(loja), telefone="1", canal="whatsapp", etapa="novo_contato")
         s.add(lead)
         await s.flush()
-        conversa = Conversa(loja_id=UUID(loja), lead_id=lead.id, canal="webchat")
+        conversa = Conversa(loja_id=UUID(loja), lead_id=lead.id, canal="whatsapp")
         s.add(conversa)
         await s.flush()
         s.add(
             Mensagem(
-                loja_id=UUID(loja), conversa_id=conversa.id, canal="webchat", direcao="entrada",
+                loja_id=UUID(loja), conversa_id=conversa.id, canal="whatsapp", direcao="entrada",
                 autor="cliente", conteudo="oi",
                 criado_em=datetime(2026, 11, 10, 15, 0, tzinfo=UTC),
             )
@@ -166,10 +166,10 @@ async def test_loja_com_grade_traz_o_bloco_fora_do_horario(client) -> None:  # t
     )
     assert r.status_code == 200
     async with factory() as s:
-        lead = Lead(loja_id=UUID(loja), telefone="1", canal="webchat", etapa="novo_contato")
+        lead = Lead(loja_id=UUID(loja), telefone="1", canal="whatsapp", etapa="novo_contato")
         s.add(lead)
         await s.flush()
-        conversa = Conversa(loja_id=UUID(loja), lead_id=lead.id, canal="webchat")
+        conversa = Conversa(loja_id=UUID(loja), lead_id=lead.id, canal="whatsapp")
         s.add(conversa)
         await s.flush()
         # Terca 10/11, 21:30 em Brasilia (00:30 UTC): loja fechada; a IA responde 1 min depois.
@@ -179,7 +179,7 @@ async def test_loja_com_grade_traz_o_bloco_fora_do_horario(client) -> None:  # t
         ):
             s.add(
                 Mensagem(
-                    loja_id=UUID(loja), conversa_id=conversa.id, canal="webchat",
+                    loja_id=UUID(loja), conversa_id=conversa.id, canal="whatsapp",
                     direcao=direcao, autor=autor, conteudo="x", criado_em=quando,
                 )
             )  # fmt: skip
