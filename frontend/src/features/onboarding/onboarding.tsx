@@ -12,7 +12,7 @@ import { api } from "@/lib/api"
 
 import { AbaAtendimento } from "./aba-atendimento"
 import { AbaNegocio } from "./aba-negocio"
-import { AdiarReuniao } from "./adiar-reuniao"
+import { EscolhaDoModo } from "./escolha-do-modo"
 import {
   GRADE_ESTOQUE,
   GRADE_TAXAS,
@@ -78,33 +78,6 @@ function PlanilhaDaAba({
   )
 }
 
-function Adiavel({
-  passo,
-  c,
-  planilha,
-  preencher,
-  rotuloPreencher,
-}: {
-  passo: Passo
-  c: Contexto
-  planilha?: ReactNode
-  preencher: ReactNode
-  rotuloPreencher?: string
-}) {
-  return (
-    <AdiarReuniao
-      aba={passo.id}
-      estado={c.estado}
-      cliente={c.cliente}
-      lojaId={c.lojaId}
-      aoAtualizar={c.aplicar}
-      planilha={planilha}
-      preencher={preencher}
-      rotuloPreencher={rotuloPreencher}
-    />
-  )
-}
-
 type EstoqueDaEtapa = { origem: "erp" | "loja"; quantidade: number }
 
 /**
@@ -112,11 +85,9 @@ type EstoqueDaEtapa = { origem: "erp" | "loja"; quantidade: number }
  * dão lugar ao quadro do ERP. A origem vem de `GET /config/estoque`.
  */
 function EtapaEstoque({
-  passo,
   c,
   grade,
 }: {
-  passo: Passo
   c: Contexto
   grade: (definicao: Parameters<typeof PassoGrade>[0]["definicao"]) => ReactNode
 }) {
@@ -166,10 +137,7 @@ function EtapaEstoque({
 
   if (estoque.origem === "erp") {
     return (
-      <Adiavel
-        passo={passo}
-        c={c}
-        rotuloPreencher="Ver o estoque do ERP"
+      <EscolhaDoModo
         preencher={
           <div className="flex flex-col gap-6">
             <QuadroEstoqueErp cliente={cliente} lojaId={lojaId} quantidade={estoque.quantidade} />
@@ -180,9 +148,7 @@ function EtapaEstoque({
     )
   }
   return (
-    <Adiavel
-      passo={passo}
-      c={c}
+    <EscolhaDoModo
       planilha={<PlanilhaDaAba titulo="Planilha de estoque" tipo="estoque" c={c} />}
       preencher={
         <div className="flex flex-col gap-6">
@@ -260,32 +226,23 @@ function ConteudoDaAba({
       )
     case "taxas":
       return (
-        <Adiavel
-          passo={passo}
-          c={c}
+        <EscolhaDoModo
           planilha={<PlanilhaDaAba titulo="Planilha de taxas" tipo="taxas" c={c} />}
           preencher={grade(GRADE_TAXAS)}
         />
       )
     case "troca":
       return (
-        <Adiavel
-          passo={passo}
-          c={c}
+        <EscolhaDoModo
           planilha={<PlanilhaDaAba titulo="Planilha da tabela de troca" tipo="troca" c={c} />}
           preencher={grade(GRADE_TROCA)}
         />
       )
     case "estoque":
-      return <EtapaEstoque passo={passo} c={c} grade={grade} />
+      return <EtapaEstoque c={c} grade={grade} />
     case "whatsapp":
       return (
-        <Adiavel
-          passo={passo}
-          c={c}
-          preencher={<PassoWhatsapp cliente={cliente} lojaId={lojaId} />}
-          rotuloPreencher="Conectar agora pelo QR"
-        />
+        <EscolhaDoModo preencher={<PassoWhatsapp cliente={cliente} lojaId={lojaId} />} />
       )
     case "atendimento":
       return <AbaAtendimento cliente={cliente} lojaId={lojaId} aoEnviado={aoSalvar} />
@@ -391,7 +348,7 @@ export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?
   // A ordem é a dos capítulos, não a de `PASSOS` (o servidor põe Atendimento depois do WhatsApp).
   const { anterior } = vizinhas(passo.id)
   const estadoAba = estadoDaAba(estado, passo.id)
-  const pendencias = estadoAba && !estadoAba.completa && !estadoAba.adiada ? estadoAba.pendencias : []
+  const pendencias = estadoAba && !estadoAba.completa ? estadoAba.pendencias : []
   const contexto: Contexto = { cliente, lojaId, estado, aoSalvar: recarregar, aplicar, registrarSalvar }
   const voltar = anterior ? () => irPara(anterior) : undefined
   // Continuar leva à próxima etapa que ainda falta (não à vizinha); a Revisão é o fim da trilha.

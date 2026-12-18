@@ -466,11 +466,9 @@ function TrilhaEtapasDemo() {
       estado:
         i.id === atual
           ? ("agora" as const)
-          : i.id === "taxas"
-            ? ("adiada" as const)
-            : ids.indexOf(i.id) < ids.indexOf(atual)
-              ? ("feita" as const)
-              : ("falta" as const),
+          : ids.indexOf(i.id) < ids.indexOf(atual)
+            ? ("feita" as const)
+            : ("falta" as const),
     })),
   }))
   return (

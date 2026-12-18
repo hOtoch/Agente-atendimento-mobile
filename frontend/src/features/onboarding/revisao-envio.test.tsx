@@ -32,28 +32,35 @@ const TUDO_OK = {
   vendedores: { completa: true },
   preco: { completa: true },
   pagamento: { completa: true },
-  taxas: { adiada: true },
-  troca: { adiada: true },
-  estoque: { adiada: true },
-  whatsapp: { adiada: true },
+  taxas: { completa: true },
+  troca: { completa: true },
+  estoque: { completa: true },
+  whatsapp: { completa: true },
 } as const
 
 beforeEach(() => recarregarIdentidade.mockClear())
 
 describe("RevisaoEnvio", () => {
-  it("resume completas, adiadas e pendentes", () => {
+  it("resume completas e pendentes, sem grupo 'Para a reunião'", () => {
     montar(
       estadoFalso({
         abas: { ...TUDO_OK, whatsapp: { completa: false }, vendedores: { completa: false } },
       }),
     )
     const completas = screen.getByRole("region", { name: /completas/i })
-    expect(within(completas).getAllByRole("listitem")).toHaveLength(4)
+    expect(within(completas).getAllByRole("listitem")).toHaveLength(7)
     expect(within(completas).getByText("Sobre o seu negócio")).toBeInTheDocument()
-    const adiadas = screen.getByRole("region", { name: /para a reunião/i })
-    expect(within(adiadas).getAllByRole("listitem")).toHaveLength(3)
+    expect(screen.queryByRole("region", { name: /para a reunião/i })).not.toBeInTheDocument()
     const pendentes = screen.getByRole("region", { name: /pendentes/i })
     expect(within(pendentes).getAllByRole("listitem")).toHaveLength(2)
+  })
+
+  it("as etapas vazias aparecem como pendentes (nada fica 'para a reunião')", () => {
+    montar(estadoFalso())
+    const pendentes = screen.getByRole("region", { name: /pendentes/i })
+    expect(within(pendentes).getAllByRole("listitem")).toHaveLength(9)
+    expect(screen.queryByRole("region", { name: /para a reunião/i })).not.toBeInTheDocument()
+    expect(screen.queryByText(/o que ficou para a reunião/i)).not.toBeInTheDocument()
   })
 
   it("a etapa de estoque aparece como 'Estoque e fotos' na Revisão", () => {
@@ -74,12 +81,12 @@ describe("RevisaoEnvio", () => {
     montar(
       estadoFalso({
         abas: { ...TUDO_OK, whatsapp: { completa: false } },
-        pendencias_envio: ["WhatsApp: conecte ou marque 'vou ver isso na reunião'"],
+        pendencias_envio: ["WhatsApp: conecte o número da loja"],
       }),
     )
     expect(screen.getByRole("button", { name: "Enviar onboarding" })).toBeDisabled()
     const lista = screen.getByRole("list", { name: /o que falta/i })
-    expect(within(lista).getByText("WhatsApp: conecte ou marque 'vou ver isso na reunião'")).toBeInTheDocument()
+    expect(within(lista).getByText("WhatsApp: conecte o número da loja")).toBeInTheDocument()
   })
 
   it("oferece o atalho para testar a IA no Simulador", () => {
@@ -126,11 +133,11 @@ describe("RevisaoEnvio", () => {
     const { aoAtualizar } = montar(estadoFalso({ abas: TUDO_OK }), {
       [`POST ${ESTADO}/enviar`]: {
         status: 409,
-        corpo: { erros: [{ caminho: "onboarding", mensagem: "WhatsApp: conecte ou marque 'vou ver isso na reunião'" }] },
+        corpo: { erros: [{ caminho: "onboarding", mensagem: "WhatsApp: conecte o número da loja" }] },
       },
     })
     await userEvent.click(screen.getByRole("button", { name: "Enviar onboarding" }))
-    expect(await screen.findByRole("alert")).toHaveTextContent("WhatsApp: conecte ou marque")
+    expect(await screen.findByRole("alert")).toHaveTextContent("WhatsApp: conecte o número")
     expect(aoAtualizar).not.toHaveBeenCalled()
     expect(recarregarIdentidade).not.toHaveBeenCalled()
     expect(screen.getByRole("button", { name: "Enviar onboarding" })).toBeEnabled()

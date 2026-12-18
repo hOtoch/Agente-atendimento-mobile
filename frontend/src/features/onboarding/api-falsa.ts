@@ -45,9 +45,8 @@ const ORDEM: Aba[] = [
   "atendimento",
   "revisao",
 ]
-const ADIAVEIS: Aba[] = ["taxas", "troca", "estoque", "whatsapp"]
 
-type OverrideAba = { completa?: boolean; adiada?: boolean; pendencias?: string[] }
+type OverrideAba = { completa?: boolean; pendencias?: string[] }
 
 /** Abas fora da conta (como no backend): nunca têm pendência e não entram em `concluidas`/`total`. */
 const OPCIONAIS: Aba[] = ["atendimento"]
@@ -59,12 +58,10 @@ export function estadoFalso(
   const { abas: ajustes = {}, ...resto } = extra
   const abas = ORDEM.map((aba) => {
     const a = ajustes[aba] ?? {}
-    const completa = a.completa ?? a.adiada ?? false
+    const completa = a.completa ?? false
     return {
       aba,
       completa,
-      adiada: a.adiada ?? false,
-      adiavel: ADIAVEIS.includes(aba),
       pendencias: a.pendencias ?? (completa || OPCIONAIS.includes(aba) ? [] : ["falta preencher"]),
     }
   })

@@ -18,10 +18,10 @@ export function capituloDaAba(aba: IdPasso): IdCapitulo {
   return (CAPITULOS.find((c) => c.abas.includes(aba)) ?? CAPITULOS[0]).id
 }
 
-/** Aba resolvida: completa, ou adiada para a reunião (conta como completa, como no servidor). */
+/** Aba resolvida: só a completa conta. */
 function resolvida(estado: EstadoOnboarding, aba: IdPasso): boolean {
   const e = estadoDaAba(estado, aba)
-  return !!e && (e.completa || e.adiada)
+  return !!e && e.completa
 }
 
 const SEQUENCIA: IdPasso[] = CAPITULOS.flatMap((c) => c.abas)
@@ -38,8 +38,6 @@ export function vizinhas(aba: IdPasso): { anterior: IdPasso | null; proxima: IdP
 function estadoDaEtapa(estado: EstadoOnboarding, aba: IdPasso, atual: IdPasso): EstadoEtapa {
   if (aba === atual) return "agora"
   const e = estadoDaAba(estado, aba)
-  // O servidor marca a adiada também como completa: `adiada` vem primeiro para ela não virar "feita".
-  if (e?.adiada) return "adiada"
   if (e?.completa) return "feita"
   return "falta"
 }

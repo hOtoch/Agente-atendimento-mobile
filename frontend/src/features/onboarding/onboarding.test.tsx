@@ -40,7 +40,7 @@ describe("Onboarding: trilha de etapas e progresso", () => {
     const { cliente } = apiFalsa({
       [`GET ${ESTADO}`]: {
         corpo: estadoFalso({
-          abas: { negocio: { completa: true }, loja: { completa: true }, taxas: { adiada: true } },
+          abas: { negocio: { completa: true }, loja: { completa: true }, taxas: { completa: true } },
         }),
       },
       [`GET /lojas/${LOJA}/config/vendedores`]: { corpo: { vendedores: [] } },
@@ -65,8 +65,9 @@ describe("Onboarding: trilha de etapas e progresso", () => {
     expect(within(grupos[2]).getAllByRole("listitem")).toHaveLength(2)
     expect(etapa("Negócio")).toHaveTextContent("Feita")
     expect(etapa("Vendedores")).toHaveTextContent("Agora")
-    expect(etapa("Taxas")).toHaveTextContent("Na reunião")
+    expect(etapa("Taxas")).toHaveTextContent("Feita")
     expect(etapa("Preço")).toHaveTextContent("Falta")
+    expect(within(nav).queryByText("Na reunião")).not.toBeInTheDocument()
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument()
     expect(screen.queryByRole("tab")).not.toBeInTheDocument()
   })
@@ -89,23 +90,6 @@ describe("Onboarding: trilha de etapas e progresso", () => {
     expect(etapa("Negócio")).not.toHaveAttribute("aria-current")
     expect(etapa("Atendimento")).toHaveTextContent("opcional")
     expect(screen.getAllByText("opcional")).toHaveLength(1)
-  })
-
-  it("trilha: etapa adiada aparece como 'Na reunião'; a aberta continua 'Agora'", async () => {
-    params = new URLSearchParams("passo=taxas")
-    const { cliente } = apiFalsa({
-      [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: { taxas: { adiada: true } } }) },
-      [`GET /lojas/${LOJA}/config/taxas`]: { corpo: { taxas: [] } },
-    })
-    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
-    await screen.findByRole("heading", { level: 2, name: "Taxas da maquininha" })
-
-    expect(etapa("Taxas")).toHaveTextContent("Agora")
-    expect(etapa("Taxas")).toHaveAttribute("aria-current", "step")
-    // Sai da etapa: a adiada vira "Na reunião" (não "Feita").
-    expect(etapa("Preço")).toHaveTextContent("Falta")
-    await userEvent.click(etapa("Preço"))
-    await waitFor(() => expect(etapa("Taxas")).toHaveTextContent("Na reunião"))
   })
 
   it("sem cartões de capítulo nem botões de etapa no topo: só a trilha e o título da etapa", async () => {
@@ -796,27 +780,47 @@ describe("Onboarding: aba Pagamento", () => {
   })
 })
 
-describe("Onboarding: adiar (vou ver isso na reunião)", () => {
-  it("adiar: marcar na aba Taxas envia o conjunto inteiro de abas adiadas e completa a aba", async () => {
-    params = new URLSearchParams("passo=taxas")
-    let corpo: unknown = null
-    const depois = estadoFalso({ abas: { troca: { adiada: true }, taxas: { adiada: true } } })
-    const { cliente } = apiFalsa({
-      [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: { troca: { adiada: true } } }) },
-      [`GET /lojas/${LOJA}/config/taxas`]: { corpo: { taxas: [] } },
-      [`PUT ${ESTADO}/adiadas`]: async (req) => {
-        corpo = await req.json()
-        return { corpo: depois }
-      },
+describe("Onboarding: sem o \"Vou ver isso na reunião\"", () => {
+  const SEM_REUNIAO = /vou ver isso na reunião/i
+
+  it("Troca: só a planilha ou a grade; nada de reunião, e nenhum PUT de abas adiadas", async () => {
+    params = new URLSearchParams("passo=troca")
+    const { cliente, chamadas } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/config/troca`]: { corpo: { tabela_troca: [] } },
     })
-    const user = userEvent.setup()
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
 
-    await user.click(await screen.findByRole("radio", { name: /vou ver isso na reunião/i }))
+    expect(await screen.findByRole("radio", { name: "Enviar a planilha modelo" })).toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: "Preencher na grade" })).toBeChecked()
+    expect(screen.getAllByRole("radio")).toHaveLength(2)
+    expect(screen.queryByText(SEM_REUNIAO)).not.toBeInTheDocument()
+    expect(chamadas.some((c) => c.url.includes("adiadas"))).toBe(false)
+  })
 
-    await waitFor(() => expect(corpo).toEqual({ abas: ["troca", "taxas"] }))
-    await waitFor(() => expect(within(trilha()).getByText("2 de 10 prontas")).toBeInTheDocument())
-    expect(etapa("Troca")).toHaveTextContent("Na reunião")
+  it("Taxas: sem a opção de reunião", async () => {
+    params = new URLSearchParams("passo=taxas")
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/config/taxas`]: { corpo: { taxas: [] } },
+    })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+    await screen.findByRole("heading", { level: 2, name: "Taxas da maquininha" })
+    expect(screen.queryByText(SEM_REUNIAO)).not.toBeInTheDocument()
+  })
+
+  it("WhatsApp: a conexão pelo QR aparece direto, sem a pergunta 'Como você prefere fazer isto?'", async () => {
+    params = new URLSearchParams("passo=whatsapp")
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/whatsapp/status`]: { corpo: { status: "desconectado" } },
+    })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    expect(await screen.findByRole("button", { name: "Conectar" })).toBeInTheDocument()
+    expect(screen.queryByText(/como você prefere fazer isto/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument()
+    expect(screen.queryByText(SEM_REUNIAO)).not.toBeInTheDocument()
   })
 })
 
@@ -955,16 +959,6 @@ describe("Onboarding: rodapé Salvar e continuar nas abas de configuração", ()
     expect(replace).not.toHaveBeenCalled()
   })
 
-  it("grade sem alterações avança sem PUT; com 'vou ver na reunião' o rodapé é só Continuar", async () => {
-    params = new URLSearchParams("passo=taxas")
-    const { cliente } = apiFalsa({
-      [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: { taxas: { adiada: true } } }) },
-    })
-    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
-    expect(await screen.findByRole("button", { name: "Continuar" })).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Salvar e continuar" })).not.toBeInTheDocument()
-  })
-
   function rotasEstoque(extra: Parameters<typeof apiFalsa>[0], origem: "loja" | "erp" = "loja") {
     return {
       [`GET ${ESTADO}`]: { corpo: estadoFalso() },
@@ -1034,8 +1028,8 @@ describe("Onboarding: rodapé Salvar e continuar nas abas de configuração", ()
     expect(await screen.findByText("1 aparelho espera você")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Abrir o Estoque" })).toHaveAttribute("href", "/estoque-erp")
     expect(screen.getByText("Fotos dos aparelhos")).toBeInTheDocument()
-    expect(screen.getByRole("radio", { name: "Ver o estoque do ERP" })).toBeInTheDocument()
-    expect(screen.queryByRole("radio", { name: "Enviar a planilha modelo" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument()
+    expect(screen.queryByText(/como você prefere fazer isto/i)).not.toBeInTheDocument()
     expect(screen.queryByRole("table", { name: "Estoque" })).not.toBeInTheDocument()
     expect(screen.queryByRole("table", { name: "Mapeamento de SKU" })).not.toBeInTheDocument()
     expect(chamadas.some((c) => c.url.includes("mapeamento-sku"))).toBe(false)

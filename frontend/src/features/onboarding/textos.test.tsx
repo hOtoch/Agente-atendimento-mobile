@@ -7,8 +7,8 @@ import { conferirUmaFrasePorCartao, frases } from "@/test/frases";
 
 import { AbaAtendimento } from "./aba-atendimento";
 import { AbaNegocio } from "./aba-negocio";
-import { AdiarReuniao } from "./adiar-reuniao";
-import { ESTADO, LOJA, apiFalsa, estadoFalso, type Rotas } from "./api-falsa";
+import { EscolhaDoModo } from "./escolha-do-modo";
+import { LOJA, apiFalsa, estadoFalso, type Rotas } from "./api-falsa";
 import { FotosEstoque } from "./fotos-estoque";
 import {
   GRADE_ESTOQUE,
@@ -72,7 +72,6 @@ const ROTAS: Rotas = {
   [`POST /lojas/${LOJA}/vendedores/importar-erp`]: {
     corpo: { criados: 2, atualizados: 0, desativados: 0, sem_alteracao: 0 },
   },
-  [`PUT ${ESTADO}/adiadas`]: { corpo: estadoFalso() },
   [`GET /lojas/${LOJA}/config/preco`]: {
     corpo: {
       max_parcelas: 12,
@@ -191,20 +190,11 @@ const ETAPAS: Etapa[] = [
       return container;
     },
   },
-  ...(["planilha", "reuniao"] as const).map((modo) => ({
+  ...(["planilha", "grade"] as const).map((modo) => ({
     nome: `Escolha "como prefere fazer" (${modo})`,
     montar: async () => {
-      const estado = estadoFalso({
-        abas: modo === "reuniao" ? { troca: { adiada: true } } : {},
-      });
-      const { cliente } = apiFalsa(ROTAS);
       const { container } = render(
-        <AdiarReuniao
-          aba="troca"
-          estado={estado}
-          cliente={cliente}
-          lojaId={LOJA}
-          aoAtualizar={() => {}}
+        <EscolhaDoModo
           planilha={<p>Baixe o modelo.</p>}
           preencher={<p>Grade.</p>}
         />,
@@ -253,7 +243,7 @@ const ETAPAS: Etapa[] = [
         <RevisaoEnvio
           estado={estadoFalso({
             situacao,
-            abas: { taxas: { adiada: true }, loja: { completa: true } },
+            abas: { taxas: { completa: true }, loja: { completa: true } },
           })}
           cliente={cliente}
           lojaId={LOJA}
@@ -457,25 +447,6 @@ describe("onboarding: o que saiu da tela está no ?", () => {
     ).toBeInTheDocument();
   });
 
-  it("Escolha adiada: a aba conta como completa", async () => {
-    const estado = estadoFalso({ abas: { troca: { adiada: true } } });
-    const { cliente } = apiFalsa(ROTAS);
-    render(
-      <AdiarReuniao
-        aba="troca"
-        estado={estado}
-        cliente={cliente}
-        lojaId={LOJA}
-        aoAtualizar={() => {}}
-        preencher={<p>Grade.</p>}
-      />,
-    );
-    await abrirAjuda("Combinado para a reunião");
-    expect(
-      screen.getByText(/conta como completa e você pode mudar de ideia/i),
-    ).toBeInTheDocument();
-  });
-
   it("WhatsApp: o QR é renovado sozinho", async () => {
     await ETAPAS.find((e) => e.nome === "WhatsApp (desconectado)")!.montar();
     await abrirAjuda("Conectar o WhatsApp da loja");
@@ -484,14 +455,12 @@ describe("onboarding: o que saiu da tela está no ?", () => {
     ).toBeInTheDocument();
   });
 
-  it("Revisão: o que ficou para a reunião e o que ainda dá para ajustar depois do envio", async () => {
+  it("Revisão: sem frase sobre a reunião no resumo, e o que ainda dá para ajustar depois do envio", async () => {
     await ETAPAS.find(
       (e) => e.nome === "Revisão e envio (aguardando_onboarding)",
     )!.montar();
-    await abrirAjuda("Resumo");
-    expect(
-      screen.getByText(/o que ficou para a reunião a gente vê juntos/i),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ajuda: Resumo" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/o que ficou para a reunião/i)).not.toBeInTheDocument();
     await abrirAjuda("Enviar para a nossa equipe");
     expect(
       screen.getByText(/você ainda poderá ajustar as respostas/i),
