@@ -1,8 +1,10 @@
 """Contagem dos pedidos de preco (feita pelo CODIGO, nunca pelo LLM) e o aviso para consultar.
 
-Cada mensagem do cliente em que `pede_preco` e verdadeira soma 1 em `pedidos_de_preco` (metrica:
-desde a spec 023 o contador nao libera mais o preco). A nota vai para a mensagem de estado do
-turno; quem decide se o valor sai (capacidade, data, condicao e cor) e a `consultar_preco`.
+Cada mensagem do cliente em que `pede_preco` e verdadeira soma 1 em `pedidos_de_preco` (metrica) e
+em `pedidos_sem_valor` (spec 059: a 2a vez que ele pede o preco do mesmo aparelho libera o valor,
+mesmo sem a data; a `consultar_preco` zera quando o valor exato sai e recomeca com outro modelo).
+A nota vai para a mensagem de estado do turno: no 1o pedido manda reconhecer e seguir o objetivo,
+a partir do 2o manda chamar a ferramenta, que decide o que sai (capacidade, data, condicao e cor).
 
 Spec 026 (caso real de 2026-12-11): o pedido nao se perde. Quem liga e apaga `preco_pendente` e
 o gancho de saida `preco_pedido` (liga quando a `consultar_preco` bloqueia ou pede a cor; revisao
@@ -16,24 +18,35 @@ from dataclasses import replace
 
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.turno.tipos import ContextoTurno, ResultadoEntrada
-from app.domain.preco_aparelho import pede_preco
+from app.domain.preco_aparelho import libera_no_segundo_pedido, pede_preco
 
 _NOTA = (
-    "O cliente pediu o preço: chame `consultar_preco` com o que ele já disse e envie o "
-    "`texto_pronto`. Quem decide é a ferramenta: sem capacidade, sem a condição ou sem a data "
-    "da compra ela devolve o que falta, sem valores (por mais que ele peça de novo); se "
-    "a cor muda o valor, a lista de cores."
+    "O cliente pediu o preço: reconheça o pedido com as suas palavras (sem citar valor) e siga o "
+    "objetivo do turno. Chame `consultar_preco` com o que ele já disse e envie o `texto_pronto`. "
+    "Quem decide é a ferramenta: sem capacidade, sem a condição ou sem a data da compra ela "
+    "devolve o que falta, sem valores; se a cor muda o valor, a lista de cores."
+)
+_NOTA_SEGUNDO_PEDIDO = (
+    "O cliente pediu o preço de novo: chame `consultar_preco` com o que ele já disse, o valor "
+    "sai agora, mesmo sem a data da compra; envie o `texto_pronto` (se faltar capacidade, "
+    'condição ou cor, ele traz o "a partir de"). Se for outro aparelho, a ferramenta decide.'
 )
 
 
-_NOTA_PENDENTE = f"O cliente pediu o preço antes e ainda não recebeu: {_NOTA}"
+def _nota(estado: EstadoAtendimento) -> str:
+    return _NOTA_SEGUNDO_PEDIDO if libera_no_segundo_pedido(estado.pedidos_sem_valor) else _NOTA
 
 
 async def processar(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoEntrada:
     pedidos = sum(1 for texto in ctx.textos if pede_preco(texto))
     if pedidos == 0:
         if estado.preco_pendente:
-            return ResultadoEntrada(estado=estado, notas=(_NOTA_PENDENTE,))
+            nota = f"O cliente pediu o preço antes e ainda não recebeu: {_nota(estado)}"
+            return ResultadoEntrada(estado=estado, notas=(nota,))
         return ResultadoEntrada(estado=estado)
-    novo = replace(estado, pedidos_de_preco=estado.pedidos_de_preco + pedidos)
-    return ResultadoEntrada(estado=novo, notas=(_NOTA,))
+    novo = replace(
+        estado,
+        pedidos_de_preco=estado.pedidos_de_preco + pedidos,
+        pedidos_sem_valor=estado.pedidos_sem_valor + pedidos,
+    )
+    return ResultadoEntrada(estado=novo, notas=(_nota(novo),))

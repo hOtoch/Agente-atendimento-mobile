@@ -110,12 +110,13 @@ async def _conta(amb: Ambiente, base: int, forma: Any) -> Any:
 # --- data: trava total -------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("pedidos", [1, 2, 3, 6])
-async def test_sem_data_bloqueia_no_terceiro_pedido(pedidos: int) -> None:
-    """Spec 023: sem a data da compra o valor nunca sai, nem no 2o ou 3o pedido (antes o 2o
-    pedido liberava). Rodada 4 (2026-12-09): o preco saia por insistencia, nao por decisao."""
+@pytest.mark.parametrize("pedidos", [0, 1])
+async def test_sem_data_bloqueia_no_primeiro_pedido(pedidos: int) -> None:
+    """Spec 023: sem a data da compra o valor nao sai por insistencia (rodada 4, 2026-12-09: o
+    preco saia por insistencia, nao por decisao). Spec 059: so o 2o pedido do mesmo aparelho
+    libera (`test_consultar_preco_segundo_pedido.py`); ate la a data trava."""
     amb = await _amb()
-    estado = _estado("iPhone 15", capacidade=128, data=False, pedidos_de_preco=pedidos)
+    estado = _estado("iPhone 15", capacidade=128, data=False, pedidos_sem_valor=pedidos)
     r = await amb.rodar("consultar_preco", IP15_128_NOVO, estado)
     assert not r.erro, r.conteudo
     c = r.conteudo

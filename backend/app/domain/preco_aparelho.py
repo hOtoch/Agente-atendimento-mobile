@@ -4,7 +4,9 @@
 condicao nao travam: com "tanto faz" ou pergunta ignorada vale a opcao mais cara
 (`opcao_mais_cara`). A cor so segura o preco quando as cores tem precos diferentes (pede uma
 vez, insiste uma vez, depois sai a mais cara); com o mesmo preco o valor sai e a cor vira a
-pergunta da mensagem (spec 029). A data trava sempre (sem liberar no 2o pedido).
+pergunta da mensagem (spec 029). No 1o pedido a data trava; no 2o pedido do mesmo aparelho o
+valor sai na hora (spec 059): o exato quando o produto esta definido, ou o "a partir de" (o menor
+preco entre as opcoes que batem) quando falta capacidade, condicao ou cor.
 O valor da troca e a proposta completa continuam exigindo a ficha completa
 (`ficha.pode_passar_preco`).
 """
@@ -18,7 +20,7 @@ from dataclasses import dataclass, replace
 from typing import Final, Literal
 
 from app.domain.catalogo import chave_cor
-from app.domain.cores import cor_ao_cliente, lista_de_cores
+from app.domain.cores import cor_ao_cliente, lista_de_cores, sem_cores_recusadas
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.intencoes import TipoPergunta, extrair_perguntas
 from app.domain.perfil_atendimento import Ritmo
@@ -124,7 +126,38 @@ class PrecoExato:
     """Capacidade e/ou condicao escolhidas pela opcao mais cara (spec 037), na ordem das etapas."""
 
 
-DecisaoPreco = FaltaDado | PedirCor | PrecoExato
+@dataclass(frozen=True, slots=True)
+class APartirDe:
+    """2o pedido de preco com o produto ainda aberto (spec 059): sai o menor preco entre as opcoes
+    que batem com o que o cliente disse, e a pergunta do que falta vem na mesma mensagem."""
+
+    item: ItemEstoque
+    """A opcao mais barata entre as que batem (sem as cores recusadas)."""
+    falta: Literal["capacidade", "condicao", "cor"]
+    """O primeiro dado do aparelho que ainda falta, na ordem capacidade -> condicao -> cor."""
+
+
+DecisaoPreco = FaltaDado | PedirCor | PrecoExato | APartirDe
+
+_PEDIDOS_PARA_LIBERAR: Final = 2
+
+
+def libera_no_segundo_pedido(pedidos_sem_valor: int) -> bool:
+    """O cliente pediu o preco deste aparelho pela 2a vez (ou mais) sem receber o valor: o valor
+    sai agora, mesmo sem a data da compra (spec 059)."""
+    return pedidos_sem_valor >= _PEDIDOS_PARA_LIBERAR
+
+
+def menor_preco(itens: Sequence[ItemEstoque], cores_recusadas: Sequence[str] = ()) -> ItemEstoque:
+    """O item de menor `preco_pix` entre os `itens`, sem as cores que o cliente recusou (so se
+    sobrarem so elas, valem todas). No empate fica a menor capacidade, depois a ordem do estoque.
+    `ValueError` se `itens` vier vazio."""
+    if not itens:
+        raise ValueError("menor_preco exige ao menos um item")
+    return min(
+        sem_cores_recusadas(itens, cores_recusadas),
+        key=lambda i: (i.preco_pix.valor, int(i.capacidade)),
+    )
 
 
 def _chave(item: ItemEstoque) -> str:
@@ -185,8 +218,9 @@ def decidir_preco(
     sem_preferencia: frozenset[CampoPreferencia],
     vezes_cor_pedida: int,
     perguntar_uso: bool = False,
+    segundo_pedido: bool = False,
 ) -> DecisaoPreco:
-    """Decide o que sai para o cliente: falta dado, pedir a cor ou o preco exato.
+    """Decide o que sai para o cliente: falta dado, pedir a cor, o preco exato ou o "a partir de".
 
     `itens` sao os do modelo (em estoque, ja filtrados por orcamento), nao vazio. Ordem das
     etapas (spec 037): capacidade -> condicao -> cor -> data. Capacidade e condicao nao ditas
@@ -197,6 +231,11 @@ def decidir_preco(
     Precos iguais com duas ou mais cores, sem cor escolhida nem "tanto faz": o valor sai e
     `perguntar_cor` leva as cores (spec 029). `perguntar_uso` (ritmo consultivo, spec 050) vem antes
     de tudo: `FaltaDado("uso")`.
+
+    `segundo_pedido` (spec 059): o cliente pediu o preco deste aparelho de novo. Capacidade ou
+    condicao nao ditas e cores de precos diferentes viram `APartirDe` (o menor preco entre as
+    opcoes que batem, com o primeiro dado que falta), e a data nao segura mais. Quem disse
+    "tanto faz" segue pela opcao mais cara, e o uso (ritmo consultivo) continua primeiro.
     """
     if not itens:
         raise ValueError("decidir_preco exige ao menos um item")
@@ -209,6 +248,8 @@ def decidir_preco(
     if capacidade is None:
         if len({i.capacidade for i in candidatos}) > 1:
             if CampoPreferencia.CAPACIDADE not in sem_preferencia:
+                if segundo_pedido:
+                    return APartirDe(menor_preco(candidatos), "capacidade")
                 return FaltaDado("capacidade")
             escolhida = opcao_mais_cara(candidatos, CampoPreferencia.CAPACIDADE).capacidade
             candidatos = [i for i in candidatos if i.capacidade == escolhida]
@@ -219,6 +260,8 @@ def decidir_preco(
     if condicao is None:
         if len({i.condicao for i in candidatos}) > 1:
             if CampoPreferencia.CONDICAO not in sem_preferencia:
+                if segundo_pedido:
+                    return APartirDe(menor_preco(candidatos), "condicao")
                 return FaltaDado("condicao")
             escolhida_cond = opcao_mais_cara(candidatos, CampoPreferencia.CONDICAO).condicao
             candidatos = [i for i in candidatos if i.condicao is escolhida_cond]
@@ -250,12 +293,14 @@ def decidir_preco(
             perguntar = () if cor or cor_sem_preferencia else lista_de_cores(candidatos)
             resultado = replace(resultado, perguntar_cor=perguntar)
         elif len(precos_por_cor) >= 2:
+            if segundo_pedido and vezes_cor_pedida < 2 and not cor_sem_preferencia:
+                return APartirDe(menor_preco(candidatos), "cor")
             if vezes_cor_pedida == 0:
                 return PedirCor(lista_de_cores(candidatos), insistencia=False)
             if vezes_cor_pedida == 1 and not cor_sem_preferencia:
                 return PedirCor(lista_de_cores(candidatos), insistencia=True)
             resultado = replace(resultado, cor_assumida=True)
 
-    if not data_respondida:
+    if not data_respondida and not segundo_pedido:
         return FaltaDado("data")
     return resultado

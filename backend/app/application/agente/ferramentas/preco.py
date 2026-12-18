@@ -4,15 +4,18 @@ A regra de quando o preco sai e do dominio (`decidir_preco`, spec 023): o preco 
 capacidade + condicao + data da compra (nunca libera por insistencia); capacidade ou condicao em
 "tanto faz" saem pela mais cara, dizendo qual (spec 037); a cor so segura o valor quando as cores
 tem precos diferentes (pede, insiste uma vez e depois sai a mais cara, citando a cor em portugues).
-Nao ha mais faixa "a partir de" nem dois precos. Os valores saem de
+Nao ha faixa nem dois precos; o "a partir de" so sai no 2o pedido do mesmo aparelho (spec 059).
+Os valores saem de
 `calcular_pagamento` (mesma conta da proposta, sem desconto nem troca): o LLM so repete o que a
 ferramenta devolveu. O preco nunca sai sozinho: o texto pronto segue o metodo de vendas (atributos
 + a vista + parcelamento maximo).
 
 Saidas (`status`): `bloqueado` (falta capacidade, condicao ou data, com o `passo` da pendencia que
-ja leva a justificativa, sem valores), `pedir_cor` (lista de cores, sem valores) e `preco` (so
-fatos e valores; o `passo` do retorno e a avaliacao do usado, a cor, a troca ou o pagamento, nessa
-ordem, e traz `assumida` quando o codigo escolheu a opcao mais cara).
+ja leva a justificativa, sem valores), `pedir_cor` (lista de cores, sem valores), `a_partir_de`
+(spec 059, 2o pedido com o produto aberto: o menor preco entre as opcoes que batem e o `passo` do
+que falta) e `preco` (so fatos e valores; o `passo` do retorno e a avaliacao do usado, a cor, a
+troca ou o pagamento, nessa ordem, e traz `assumida` quando o codigo escolheu a opcao mais cara;
+no 2o pedido sem a data traz `data_pendente` e o `passo` e a data).
 
 Perguntas laterais de pagamento (#253): a saida traz `cartao` (parcela e total, `sem_juros`),
 `debito` (valor pela regra da loja) e, com `forma="misto"`, `misto` (entrada no Pix sem desconto e
@@ -59,12 +62,14 @@ from app.domain.pagamento import (
     parcela_ate,
 )
 from app.domain.preco_aparelho import (
+    APartirDe,
     FaltaDado,
     PedirCor,
     PrecoExato,
     decidir_preco,
     deve_perguntar_uso,
     frase_assumida,
+    libera_no_segundo_pedido,
     pergunta_valor_troca,
 )
 from app.domain.preferencia import CampoPreferencia, sem_preferencia_em
@@ -127,6 +132,15 @@ _EXTRA_DATA = " 'Ainda não sei' vale como resposta."
 _EXTRA_USO = (
     " Quando ele responder, registre o uso em registrar_interesse (uso); se ele pular o "
     "assunto, não volte a ele."
+)
+_ENVIAR_A_PARTIR_DE = (
+    "Envie o texto_pronto como está: é o menor valor entre as opções que batem, não o valor "
+    "final, e sem outra pergunta que não a do objetivo do turno (o dado que falta está em "
+    "`faltam`). Não cite outros valores, não faça contas e não diga que o valor não pode sair."
+)
+_DATA_PENDENTE = (
+    " O cliente pediu o preço de novo, então o valor sai agora, mesmo sem a data da compra "
+    "(`data_pendente`): a pergunta do objetivo do turno é a da data."
 )
 _USAR_ASSUMIDA = (
     " O texto_pronto já diz qual opção foi escolhida pelo sistema (`assumida`): mantenha essa "
@@ -374,6 +388,7 @@ async def _consultar_preco(
 ) -> _Saida:
     pedido = _pedido(entrada)
     modelo = await _modelo_da_loja(_texto_obrigatorio(entrada, "modelo"), ctx)
+    estado = _contagem_do_modelo(estado, modelo)
     capacidade: Capacidade | None = _capacidade_opcional(entrada)
     condicao = _condicao_opcional(entrada)
     parcelas = _int_opcional(entrada, "parcelas")
@@ -439,6 +454,7 @@ async def _consultar_preco(
         sem_preferencia=sem_preferencia,
         vezes_cor_pedida=vezes,
         perguntar_uso=perguntar_uso,
+        segundo_pedido=libera_no_segundo_pedido(estado.pedidos_sem_valor),
     )
     if isinstance(decisao, FaltaDado):
         if decisao.dado == "uso":
@@ -450,8 +466,32 @@ async def _consultar_preco(
         estado = replace(estado, vezes_cor_pedida=vezes + 1)
         saida = _pedir_cor(decisao, cor if _cor_inexistente(cor, candidatos) else None)
         return _Saida(saida, estado, Candidato(Passo.COR, "preco"))
+    if isinstance(decisao, APartirDe):
+        return await _a_partir_de(ctx, estado, modelo, decisao, candidatos)
     return await _preco_decidido(
-        ctx, estado, modelo, decisao, candidatos, cor, confirmado is not None, parcelas, pedido
+        ctx,
+        estado,
+        modelo,
+        decisao,
+        candidatos,
+        cor,
+        confirmado is not None,
+        parcelas,
+        pedido,
+        data_pendente=not data_respondida,
+    )
+
+
+def _contagem_do_modelo(estado: EstadoAtendimento, modelo: ModeloAparelho) -> EstadoAtendimento:
+    """A contagem dos pedidos sem valor e por aparelho (spec 059): com outro modelo ela recomeca
+    em 1 (se havia pedido); sem modelo gravado, a contagem ja feita passa a valer para este."""
+    chave = _nome_exibicao(modelo)
+    if estado.pedidos_sem_valor == 0 or estado.pedido_valor_modelo == chave:
+        return estado
+    if estado.pedido_valor_modelo is None:
+        return replace(estado, pedido_valor_modelo=chave)
+    return replace(
+        estado, pedido_valor_modelo=chave, pedidos_sem_valor=min(estado.pedidos_sem_valor, 1)
     )
 
 
@@ -503,6 +543,7 @@ async def _preco_decidido(
     confirmado: bool,
     parcelas: int | None,
     pedido: _Pedido,
+    data_pendente: bool = False,
 ) -> _Saida:
     item = decisao.item
     citar = _citar_cor(item, itens, cor, assumida=decisao.cor_assumida, confirmado=confirmado)
@@ -511,7 +552,56 @@ async def _preco_decidido(
     )
     mostrado = {"sku": item.sku, "preco_pix": str(item.preco_pix.valor)}
     passo = _passo_final(estado, decisao.perguntar_cor)
-    return _Saida(saida, replace(estado, preco_mostrado=mostrado), passo)
+    if data_pendente:
+        # 2o pedido (spec 059): o valor saiu sem a data; a pergunta do turno e a da data
+        saida["data_pendente"] = True
+        saida["mensagem"] += _DATA_PENDENTE
+        passo = Candidato(Passo.DATA, "preco")
+    novo = replace(estado, preco_mostrado=mostrado, pedidos_sem_valor=0)
+    return _Saida(saida, novo, passo)
+
+
+_PASSO_DO_QUE_FALTA: dict[str, Passo] = {
+    "capacidade": Passo.CAPACIDADE,
+    "condicao": Passo.CONDICAO,
+    "cor": Passo.COR,
+}
+
+
+async def _a_partir_de(
+    ctx: ContextoFerramentas,
+    estado: EstadoAtendimento,
+    modelo: ModeloAparelho,
+    decisao: APartirDe,
+    itens: list[ItemEstoque],
+) -> _Saida:
+    """2o pedido com o produto aberto (spec 059): o menor preco entre as opcoes que batem, em
+    frase pronta do codigo e sem pergunta (a do que falta vem do `passo`). Nao grava
+    `preco_mostrado` e a contagem dos pedidos fica."""
+    item = decisao.item
+    desconto = await _desconto_dado(ctx, estado, item.preco_pix)
+    a_vista = await _a_vista(ctx, item.preco_pix, desconto)
+    opcao = str(item.capacidade)
+    if item.condicao is Condicao.SEMINOVO:
+        opcao += " seminovo"
+    if decisao.falta == "cor" and item.cor:
+        opcao += f", na cor {cor_ao_cliente(item.cor)}"
+    texto = f"O {_nome_exibicao(modelo)} sai a partir de {destacar(str(a_vista))} no Pix ({opcao})."
+    detalhe = {"cores": ", ".join(lista_de_cores(itens))} if decisao.falta == "cor" else {}
+    saida: dict[str, Any] = {
+        "status": "a_partir_de",
+        "a_partir_de": {
+            "sku": item.sku,
+            "preco_pix": str(a_vista),
+            "capacidade": str(item.capacidade),
+            "condicao": item.condicao.value,
+            "cor": item.cor,
+        },
+        "faltam": [decisao.falta],
+        "texto_pronto": texto,
+        "mensagem": _ENVIAR_A_PARTIR_DE,
+    }
+    return _Saida(saida, estado, Candidato(_PASSO_DO_QUE_FALTA[decisao.falta], "preco", detalhe))
 
 
 def _pedir_cor(decisao: PedirCor, cor_inexistente: str | None) -> dict[str, Any]:
@@ -959,9 +1049,12 @@ _DEF_CONSULTAR_PRECO = DefinicaoFerramenta(
         "Preço do APARELHO (não da troca) com texto pronto. Chame quando o cliente pedir preço, "
         "com o que ele já disse (modelo, capacidade, condição). O sistema decide e devolve um "
         "`status`: `bloqueado` (falta a capacidade, a condição ou a data da compra: nenhum "
-        "valor sai; o valor só sai depois, por mais que ele peça), `pedir_cor` "
-        "(as cores têm preços diferentes: a lista sai sem valores) ou `preco` (com `assumida` "
-        "quando o sistema escolheu a opção mais cara). Use o "
+        "valor sai no 1º pedido), `pedir_cor` "
+        "(as cores têm preços diferentes: a lista sai sem valores), `a_partir_de` (o cliente "
+        "pediu de novo e falta capacidade, condição ou cor: o texto_pronto traz o menor valor "
+        "entre as opções que batem, e a pergunta é a do objetivo do turno) ou `preco` (com "
+        "`assumida` quando o sistema escolheu a opção mais cara, ou `data_pendente` quando ele "
+        "pediu de novo e a data ainda falta). Use o "
         "`texto_pronto` como veio. Com a troca já avaliada (todas as perguntas do aparelho "
         "respondidas) devolve também `com_troca` (troca, pix e parcelas já com a troca "
         "descontada): são os únicos valores a dizer. Também responde juros e débito: `cartao` "
