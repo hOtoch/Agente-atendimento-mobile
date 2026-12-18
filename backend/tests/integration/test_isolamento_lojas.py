@@ -284,5 +284,6 @@ async def test_chat_do_simulador_exige_login_e_e_da_propria_loja(duas: DuasLojas
     assert r.status_code == 201, r.text
     r = await _mandar(duas.a, duas.loja_a, r.json()["sessao"])
     assert r.status_code == 202, r.text
-    assert "webchat" in (await duas.a.get(f"/lojas/{duas.loja_a}/leads")).text
+    # spec 057: o lead do Simulador nao aparece em nenhuma lista do painel (nem na loja A)
+    assert "webchat" not in (await duas.a.get(f"/lojas/{duas.loja_a}/leads")).text
     assert "webchat" not in (await duas.b.get(f"/lojas/{duas.loja_b}/leads")).text

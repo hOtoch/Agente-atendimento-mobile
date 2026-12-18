@@ -49,20 +49,25 @@ class Ambiente:
             return v.id
 
     async def lead(
-        self, telefone: str, *, dono: str = "ia", vendedor_id: UUID | None = None
+        self,
+        telefone: str,
+        *,
+        dono: str = "ia",
+        vendedor_id: UUID | None = None,
+        canal: str = "whatsapp",
     ) -> UUID:
         async with self.factory() as s:
             lead = Lead(
                 loja_id=self.loja,
                 telefone=telefone,
-                canal="webchat",
+                canal=canal,
                 etapa="novo_contato",
                 dono=dono,
                 vendedor_id=vendedor_id,
             )
             s.add(lead)
             await s.flush()
-            s.add(Conversa(loja_id=self.loja, lead_id=lead.id, canal="webchat"))
+            s.add(Conversa(loja_id=self.loja, lead_id=lead.id, canal=canal))
             await s.commit()
             return lead.id
 
@@ -75,7 +80,7 @@ class Ambiente:
                 Mensagem(
                     loja_id=self.loja,
                     conversa_id=conversa,
-                    canal="webchat",
+                    canal="whatsapp",
                     direcao="entrada" if autor == "cliente" else "saida",
                     autor=autor,
                     tipo="texto",
@@ -406,7 +411,7 @@ async def test_assumir_pelo_painel_grava_a_atribuicao_e_nao_deixa_nova_para_quem
 
 async def test_enviar_mensagem_marca_a_conversa_como_vista(amb: Ambiente) -> None:
     ana = await amb.vendedor("Ana")
-    lead = await amb.lead("1")
+    lead = await amb.lead("1", canal="instagram")  # sem adaptador: grava sem sair para a rede
     await amb.atribuir(lead, ana)
     cliente = await amb.login_vendedor(ana, "ana@x.com")
     async with cliente:

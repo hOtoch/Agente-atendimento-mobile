@@ -181,7 +181,7 @@ async def test_fluxo_completo_pelo_processar_conversa_sem_travar(
 
     await semear(db_url)
     lead_id, conversa = await RepositorioConversasSql(session).obter_ou_criar(
-        LOJA_DEMO_ID, Canal.WEBCHAT, "s1"
+        LOJA_DEMO_ID, Canal.WHATSAPP, "s1"
     )
     # spec 056: a 1a resposta sem nome e a abertura fixa (sem LLM); aqui a IA ja respondeu antes
     await RepositorioAtendimentoSql(session).salvar(
@@ -190,7 +190,7 @@ async def test_fluxo_completo_pelo_processar_conversa_sem_travar(
     await RepositorioConversasSql(session).registrar_entrada(
         conversa,
         MensagemEntrada(
-            LOJA_DEMO_ID, Canal.WEBCHAT, "ext1", "s1", TipoMensagem.TEXTO,
+            LOJA_DEMO_ID, Canal.WHATSAPP, "ext1", "s1", TipoMensagem.TEXTO,
             "o iphone que comprei aí parou de carregar", None, datetime.now(UTC),
         ),
     )  # fmt: skip
@@ -208,7 +208,7 @@ async def test_fluxo_completo_pelo_processar_conversa_sem_travar(
     caso = montar_processar_conversa(
         session,
         llm=llm,
-        canais={Canal.WEBCHAT: WebChatAdapter(BarramentoEmMemoria())},
+        canais={Canal.WHATSAPP: WebChatAdapter(BarramentoEmMemoria())},
         painel=publicador,
         aviso_handoff=aviso,
         hoje=lambda: date(2026, 11, 20),

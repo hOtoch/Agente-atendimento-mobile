@@ -579,3 +579,20 @@ def test_aviso_sem_orcamento_nem_uso_nao_tem_a_linha() -> None:
         url_painel=PAINEL,
     )
     assert "Orçamento" not in texto and "Usa para" not in texto
+
+
+async def test_handoff_do_simulador_nao_distribui_nem_avisa() -> None:
+    """Conversa de teste (webchat): sem vendedor sorteado, sem DonoMudou e sem WhatsApp."""
+    c = Cenario()
+    await c.vendedor("Carla", "(11) 98888-1111", "100")
+    lead = c.repo.adicionar_lead(
+        c.loja, telefone="sessao-sim", canal=Canal.WEBCHAT, dono="vendedor"
+    )
+    c.atribuicoes.criar_lead(c.loja, lead)
+
+    await c.caso.handoff_solicitado(c.loja, lead, resumo_completo())
+
+    assert c.repo.leads[lead].vendedor_id is None
+    assert c.gateway.enviados == [] and c.registro.ids == []
+    assert c.publicador.publicados == []
+    assert c.atribuicoes.contagem(c.loja) == {}

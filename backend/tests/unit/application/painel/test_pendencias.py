@@ -61,7 +61,7 @@ class Cenario:
         )
 
     def lead(self, tel: str, **kw: object) -> UUID:
-        return self.repo.adicionar_lead(self.loja, telefone=tel, canal=Canal.WEBCHAT, **kw)  # type: ignore[arg-type]
+        return self.repo.adicionar_lead(self.loja, telefone=tel, canal=Canal.WHATSAPP, **kw)  # type: ignore[arg-type]
 
     def msg(self, lead: UUID, autor: str, quando: datetime) -> None:
         self.repo.adicionar_mensagem(lead, autor=autor, texto="oi", em=quando)
@@ -261,7 +261,7 @@ async def test_pendencias_sem_vistos_configurado_e_vazio() -> None:
         canais={},
     )
     loja = uuid4()
-    repo.adicionar_lead(loja, telefone="1", dono="vendedor")
+    repo.adicionar_lead(loja, telefone="1", canal=Canal.WHATSAPP, dono="vendedor")
 
     assert (await casos.pendencias(loja, solicitante=None)).total == 0
     colunas = await casos.kanban(loja)
@@ -315,3 +315,19 @@ async def test_gerente_assumir_nao_marca_visto_da_ana(c: Cenario) -> None:
     await c.casos.enviar_mensagem(c.loja, lead, "ola", solicitante=c.gerente())
 
     assert (await c.cards(c.ana_logada()))[lead].pendencia.nova
+
+
+# --- conversa do Simulador nao conta (spec 057) -------------------------------------------------
+
+
+async def test_pendencias_ignoram_conversa_do_simulador(c: Cenario) -> None:
+    """Cliente do simulador falou e ninguem respondeu: nao entra no kanban nem na lista."""
+    simulador = c.repo.adicionar_lead(c.loja, telefone="sim", canal=Canal.WEBCHAT)
+    c.msg(simulador, "cliente", _min(5))
+    real = c.lead("2")
+    c.msg(real, "cliente", _min(6))
+
+    for quem in (c.gerente(), c.admin(), c.ana_logada()):
+        cards = await c.cards(quem)
+        assert simulador not in cards
+        assert real in cards

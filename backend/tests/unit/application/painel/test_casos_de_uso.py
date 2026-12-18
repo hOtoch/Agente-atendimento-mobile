@@ -99,10 +99,11 @@ async def test_kanban_traz_as_cinco_etapas_em_ordem_mesmo_vazias(c: Cenario) -> 
 
 
 async def test_kanban_agrupa_por_etapa_com_dados_do_card(c: Cenario) -> None:
-    novo = c.lead(nome="Ana", telefone="s1")
+    novo = c.lead(nome="Ana", telefone="s1", canal=Canal.WHATSAPP)
     qualificado = c.lead(
         nome="Bia",
         telefone="5511999990000",
+        canal=Canal.WHATSAPP,
         etapa=Etapa.INTERESSE_QUALIFICADO,
         estado=_estado_com_interesse(),
         etapa_desde=datetime(2026, 11, 20, 14, 0, tzinfo=UTC),
@@ -125,9 +126,10 @@ async def test_kanban_agrupa_por_etapa_com_dados_do_card(c: Cenario) -> None:
 
 
 async def test_card_sem_proposta_usa_preco_do_aparelho_ou_nada(c: Cenario) -> None:
-    sem = c.lead(telefone="a")
+    sem = c.lead(telefone="a", canal=Canal.WHATSAPP)
     pix = c.lead(
         telefone="b",
+        canal=Canal.WHATSAPP,
         estado=EstadoAtendimento(ultima_proposta={"forma_escolhida": {"valor_a_vista": "4500.00"}}),
     )
     colunas = await c.casos.kanban(c.loja)
@@ -139,8 +141,8 @@ async def test_card_sem_proposta_usa_preco_do_aparelho_ou_nada(c: Cenario) -> No
 
 
 async def test_kanban_so_traz_leads_da_loja(c: Cenario) -> None:
-    c.repo.adicionar_lead(uuid4(), telefone="outra-loja")
-    c.lead(telefone="minha")
+    c.repo.adicionar_lead(uuid4(), telefone="outra-loja", canal=Canal.WHATSAPP)
+    c.lead(telefone="minha", canal=Canal.WHATSAPP)
     colunas = await c.casos.kanban(c.loja)
     assert [x.telefone for x in colunas[0].leads] == ["minha"]
 

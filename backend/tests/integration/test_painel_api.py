@@ -59,7 +59,7 @@ class Ambiente:
         loja: str,
         *,
         telefone: str = "sessao-1",
-        canal: str = "webchat",
+        canal: str = "whatsapp",
         etapa: str = "novo_contato",
         dono: str = "ia",
         vendedor_id: UUID | None = None,
@@ -200,9 +200,24 @@ async def test_lista_leads_por_etapa_com_dados_do_card(amb: Ambiente) -> None:
     assert card["dono"] == f"vendedor:{vend}"
     assert card["vendedor_id"] == str(vend)
     assert card["vendedor_nome"] == "Carla"
-    assert card["canal"] == "webchat"
+    assert card["canal"] == "whatsapp"
     assert card["etapa"] == "interesse_qualificado"
     assert card["etapa_desde"]  # fallback: criacao do lead
+
+
+async def test_kanban_e_leads_sem_simulador(amb: Ambiente) -> None:
+    """Spec 057: o Simulador (webchat) fica fora do kanban e da lista; o detalhe abre."""
+    loja = await amb.loja()
+    real, _ = await amb.lead(loja, telefone="5511999990001", canal="whatsapp")
+    simulador, _ = await amb.lead(loja, telefone="sessao-sim", canal="webchat")
+
+    r = await amb.client.get(f"/lojas/{loja}/leads")
+
+    assert r.status_code == 200
+    ids = {c["id"] for e in r.json()["etapas"] for c in e["leads"]}
+    assert ids == {str(real)}
+    d = await amb.client.get(f"/lojas/{loja}/leads/{simulador}")
+    assert d.status_code == 200
 
 
 async def test_etapa_desde_usa_o_ultimo_evento_de_etapa(amb: Ambiente) -> None:
@@ -464,7 +479,9 @@ async def test_vendedor_envia_mensagem_persiste_entrega_no_webchat_e_publica(
 ) -> None:
     loja = await amb.loja()
     vend = await amb.vendedor(loja)
-    lead, conversa = await amb.lead(loja, telefone="sessao-9", dono="vendedor", vendedor_id=vend)
+    lead, conversa = await amb.lead(
+        loja, telefone="sessao-9", canal="webchat", dono="vendedor", vendedor_id=vend
+    )
     entrega = amb.barramento.assinar(topico_webchat(UUID(loja), "sessao-9"))
 
     async def enviar() -> None:
@@ -480,12 +497,7 @@ async def test_vendedor_envia_mensagem_persiste_entrega_no_webchat_e_publica(
 
     eventos = await amb.ler_sse(f"/lojas/{loja}/eventos", enviar, topico_painel(UUID(loja)))
 
-    assert [e["evento"] for e in eventos] == ["MensagemNova"]
-    assert (eventos[0]["autor"], eventos[0]["lead_id"], eventos[0]["conversa_id"]) == (
-        "vendedor",
-        str(lead),
-        str(conversa),
-    )
+    assert eventos == []  # spec 057: a conversa do Simulador (webchat) nao chega ao painel
     assert (await anext(entrega))["texto"] == "Oi, sou a Carla"  # type: ignore[call-overload]
     async with amb.factory() as s:
         m = (await s.execute(select(Mensagem).where(Mensagem.conversa_id == conversa))).scalar_one()
@@ -518,7 +530,7 @@ async def test_mensagem_em_canal_sem_adaptador_e_persistida_com_enviada_false(
     assert r.json()["enviada"] is False
 
 
-async def test_mensagem_do_cliente_pelo_webchat_publica_mensagem_nova_no_painel(
+async def test_mensagem_do_cliente_pelo_webchat_persiste_mas_nao_chega_ao_painel(
     amb: Ambiente,
 ) -> None:
     loja = await amb.loja()
@@ -533,12 +545,7 @@ async def test_mensagem_do_cliente_pelo_webchat_publica_mensagem_nova_no_painel(
 
     eventos = await amb.ler_sse(f"/lojas/{loja}/eventos", cliente_fala, topico_painel(UUID(loja)))
 
-    assert [e["evento"] for e in eventos] == ["MensagemNova"]
-    assert (eventos[0]["autor"], eventos[0]["direcao"], eventos[0]["texto"]) == (
-        "cliente",
-        "entrada",
-        "quero um iphone",
-    )
+    assert eventos == []  # spec 057: a conversa do Simulador (webchat) nao chega ao painel
     async with amb.factory() as s:
         m = (await s.execute(select(Mensagem))).scalar_one()
     assert m.autor == "cliente"

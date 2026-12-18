@@ -172,16 +172,18 @@ class RepositorioPainelSql:
         await self._session.commit()
         return vendedor_id
 
-    async def dono_do_lead(self, loja_id: UUID, lead_id: UUID) -> tuple[str, UUID | None] | None:
-        """`(dono, vendedor_id)` do lead, sem montar o card (o filtro do SSE chama por evento)."""
+    async def dono_do_lead(
+        self, loja_id: UUID, lead_id: UUID
+    ) -> tuple[str, UUID | None, Canal] | None:
+        """`(dono, vendedor_id, canal)` do lead, sem montar o card (o SSE chama por evento)."""
         linha = (
             await self._session.execute(
-                select(Lead.dono, Lead.vendedor_id).where(
+                select(Lead.dono, Lead.vendedor_id, Lead.canal).where(
                     Lead.id == lead_id, Lead.loja_id == loja_id
                 )
             )
         ).one_or_none()
-        return None if linha is None else (linha[0], linha[1])
+        return None if linha is None else (linha[0], linha[1], Canal(linha[2]))
 
     async def mover_etapa(
         self, loja_id: UUID, lead_id: UUID, etapa: Etapa, payload_evento: dict[str, Any]
