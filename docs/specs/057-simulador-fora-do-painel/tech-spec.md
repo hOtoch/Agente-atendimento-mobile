@@ -90,3 +90,4 @@ Nenhuma. Os dados de produção não são tocados; o filtro de leitura cobre as 
 | Data | Mudança |
 |---|---|
 | 2026-12-17 | Rascunho inicial |
+| 2026-12-17 | Implementada (EQ-438, EQ-439); nota dos leads `demo:` em `webchat` |
