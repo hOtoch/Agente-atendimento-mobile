@@ -223,7 +223,7 @@ async def test_proposta_usa_a_troca_limitada() -> None:
     estado, _ = await amb.seq(
         EstadoAtendimento(),
         ("registrar_interesse", {"modelo": "iPhone 15 Pro", "capacidade": "256GB", "cor": None}),
-        ("consultar_estoque", {"modelo": "iPhone 15 Pro", "capacidade": "256GB", "cor": None}),
+        ("consultar_estoque", {"modelo": "iPhone 15 Pro", "capacidade": "256GB", "cor": "Preto"}),
         ("registrar_usado", COMPLETO),
         ("registrar_compra", COMPRA_HOJE_12X),
     )
@@ -287,7 +287,7 @@ async def test_teto_do_desejado_em_preco_proposta_usado() -> None:
     estado, _ = await amb.seq(
         EstadoAtendimento(),
         ("registrar_interesse", INTERESSE_14),
-        ("consultar_estoque", INTERESSE_14),
+        ("consultar_estoque", {**INTERESSE_14, "cor": "Preto"}),
         ("registrar_usado", COMPLETO),
         ("registrar_compra", COMPRA_HOJE_12X),
     )

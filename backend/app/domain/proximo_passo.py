@@ -39,6 +39,7 @@ class Passo(StrEnum):
     CONDICAO = "condicao"
     COR = "cor"
     ESCOLHER_OPCAO = "escolher_opcao"
+    ACEITA_OPCAO_UNICA = "aceita_opcao_unica"  # "Serve pra você?", a loja só tem uma opção
     SEGUIR_COM_RECOMENDACAO = "seguir_com_recomendacao"
     DATA = "data"
     TROCA = "troca"
@@ -89,7 +90,8 @@ class Candidato:
     """O que uma ferramenta ou gancho sabe sobre o proximo passo; so o `decidir` escolhe.
 
     `detalhe` (chaves conhecidas): `modelo` (oferecer o equivalente), `cor` (aceitar a cor),
-    `cores` (lista "preto, azul, branco" da pergunta da cor), `opcoes`, `motivo="preco"` (a
+    `cores` (lista "preto, azul, branco" da pergunta da cor), `opcoes`, `opcao` e `sku` (a unica
+    opcao oferecida, com `pedido` = o modelo que o cliente pediu), `motivo="preco"` (a
     pergunta leva a justificativa "Para te passar o valor certinho, ...") e `pagamento=
     "vista_ou_simulacao"`. O resto vai so para o texto do objetivo.
     """
@@ -181,6 +183,7 @@ _COM_TOM: Final[dict[Passo, Pergunta]] = {
 """Passos cuja pergunta tem versao formal, neutra e descontraida (`perguntas.py`, spec 050)."""
 
 _ESCOLHA_DA_OPCAO: Final = "Qual dessas opções prefere?"  # a mesma de `pergunta_pendente`
+_SERVE_A_OPCAO_UNICA: Final = "Serve pra você?"
 _FRASES_FIXAS: Final[dict[Passo, str]] = {
     Passo.NOME: "Como posso te chamar?",
     Passo.ORCAMENTO: "Qual valor você pretende investir?",
@@ -235,6 +238,8 @@ def _pergunta_modelo(passo: Passo, detalhe: Mapping[str, str], s: SituacaoTurno)
         return pergunta_da_pendencia(_DA_FICHA[passo], formas_aceitas=s.formas_aceitas)
     if passo is Passo.ESCOLHER_OPCAO:
         return _ESCOLHA_DA_OPCAO
+    if passo is Passo.ACEITA_OPCAO_UNICA:
+        return _SERVE_A_OPCAO_UNICA
     if passo is Passo.OFERECER_EQUIVALENTE:
         modelo = detalhe.get("modelo")
         return f"Quer conferir o {modelo}?" if modelo else "Quer conferir esse modelo?"
@@ -356,6 +361,15 @@ def ja_resolvido(c: Candidato, ficha: Ficha) -> bool:
             return False
         ja_sabidos = {pedido.casefold(), c.detalhe.get("na_ficha", "").casefold()}
         return i.modelo.nome.casefold() not in ja_sabidos
+    if passo is Passo.ACEITA_OPCAO_UNICA:
+        # cai quando o cliente aceitou (sku confirmado) ou foi para outro modelo (spec 059)
+        pedido = c.detalhe.get("pedido")
+        mudou = (
+            pedido is not None
+            and i.modelo is not None
+            and i.modelo.nome.casefold() != (pedido.casefold())
+        )
+        return i.sku_estoque_confirmado is not None or mudou
     if passo is Passo.USO:
         return bool((ficha.uso or "").strip())
     pendencia = _DA_PENDENCIA_DO_PASSO.get(passo)
@@ -449,6 +463,9 @@ _DESCRICAO: Final[dict[Passo, str]] = {
     Passo.CONDICAO: "saber se o cliente quer novo ou seminovo",
     Passo.COR: "saber qual cor o cliente prefere",
     Passo.ESCOLHER_OPCAO: "o cliente escolher entre as opções mostradas",
+    Passo.ACEITA_OPCAO_UNICA: (
+        "saber se a única opção que a loja tem serve ao cliente (ele ainda não escolheu nada)"
+    ),
     Passo.SEGUIR_COM_RECOMENDACAO: "saber se o cliente quer seguir com a recomendação",
     Passo.DATA: "saber para quando o cliente pensa em comprar",
     Passo.TROCA: "saber se o cliente tem aparelho para dar na troca",

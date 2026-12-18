@@ -736,3 +736,54 @@ def test_pedido_pendente_so_conta_no_passo_do_modelo() -> None:
     o = decidir(_situacao(ficha=_ficha_so_falta_data(), pedido_pendente=_PEDIDO))
     assert o.passo is Passo.DATA
     assert "ja_escreveu" not in o.detalhe
+
+
+# --- a opcao unica oferecida (spec 059, EQ-460) -----------------------------------------------
+
+_OPCAO_UNICA = Candidato(
+    Passo.ACEITA_OPCAO_UNICA,
+    "estoque",
+    {
+        "opcao": "iPhone 17 Pro Max de 256GB na cor Azul intenso",
+        "sku": "IP17PM-256-AZUL",
+        "pedido": "iPhone 17 Pro Max",
+    },
+)
+
+
+def test_aceita_opcao_unica_pergunta_se_serve() -> None:
+    """Caso de 2026-12-17: o cliente pediu so o modelo e a loja tem uma opcao: o objetivo e
+    oferecer e perguntar se serve, sem tratar como escolha."""
+    o = decidir(_situacao(candidatos=(_OPCAO_UNICA,)))
+    assert o.passo is Passo.ACEITA_OPCAO_UNICA
+    assert o.pergunta_modelo == "Serve pra você?"
+    texto = texto_do_objetivo(o)
+    assert "iPhone 17 Pro Max de 256GB na cor Azul intenso" in texto
+    assert '"Serve pra você?"' in texto
+
+
+def test_aceita_opcao_unica_resolvida_com_sku() -> None:
+    ficha = Ficha().com_interesse(
+        modelo=ModeloAparelho.de("iPhone 17 Pro Max"), sku_estoque_confirmado="IP17PM-256-AZUL"
+    )
+    assert ja_resolvido(_OPCAO_UNICA, ficha)
+    o = decidir(_situacao(ficha=ficha, candidatos=(_OPCAO_UNICA,)))
+    assert o.passo is not Passo.ACEITA_OPCAO_UNICA
+
+
+def test_aceita_opcao_unica_resolvida_com_o_modelo_mudado() -> None:
+    ficha = Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 16"))
+    assert ja_resolvido(_OPCAO_UNICA, ficha)
+
+
+def test_aceita_opcao_unica_nao_resolvida_com_o_mesmo_modelo_sem_sku() -> None:
+    ficha = Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 17 Pro Max"))
+    assert not ja_resolvido(_OPCAO_UNICA, ficha)
+    assert not ja_resolvido(_OPCAO_UNICA, Ficha())
+
+
+def test_aceita_opcao_unica_adiada_cai_quando_ele_aceita() -> None:
+    ficha = _ficha_so_falta_data()
+    o = decidir(_situacao(adiado=_OPCAO_UNICA, ficha=ficha))
+    assert o.passo is Passo.DATA
+    assert o.adiado is None

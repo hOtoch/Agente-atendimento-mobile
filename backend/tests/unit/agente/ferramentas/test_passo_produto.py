@@ -316,9 +316,23 @@ async def test_varias_opcoes_da_mesma_cor_escolher_a_opcao() -> None:
 async def test_item_unico_confirmado_nao_traz_ordem_nem_passo() -> None:
     itens = [item("I16-128-P", "iPhone 16", 128, "Preto", 4830)]
     amb = await _ambiente(itens)
-    saida = await _rodar(amb, estoque, "consultar_estoque", _consulta(capacidade="128GB"))
+    saida = await _rodar(
+        amb, estoque, "consultar_estoque", _consulta(capacidade="128GB", cor="Preto")
+    )
     assert saida.conteudo["sku_confirmado"] == "I16-128-P"
     assert saida.passo is None
+
+
+async def test_item_unico_oferecido_traz_o_passo_e_nenhuma_ordem_de_forma() -> None:
+    """Spec 059: sem a cor dita, a unica opcao e oferecida: o passo `ACEITA_OPCAO_UNICA` leva a
+    pergunta (o retorno nao manda perguntar nada)."""
+    itens = [item("I16-128-P", "iPhone 16", 128, "Preto", 4830)]
+    amb = await _ambiente(itens)
+    saida = await _rodar(amb, estoque, "consultar_estoque", _consulta(capacidade="128GB"))
+    assert saida.conteudo["etapa"] == "opcao_unica"
+    passo = _passo(saida)
+    assert passo.passo is Passo.ACEITA_OPCAO_UNICA
+    assert passo.detalhe["sku"] == "I16-128-P"
 
 
 async def test_assumida_e_instrucao_de_preferencia_sem_ordem_de_tamanho() -> None:

@@ -170,7 +170,10 @@ async def test_consultar_estoque_encontra_outra_marca() -> None:
     )
     assert not r.erro, r.conteudo
     assert r.conteudo["total_opcoes"] == 1
-    assert r.estado.ficha.interesse.sku_estoque_confirmado == "SS-A07"
+    # o cliente so disse o modelo: a unica opcao e oferecida, nao confirmada (spec 059)
+    assert r.conteudo["etapa"] == "opcao_unica"
+    assert r.conteudo["opcao"]["sku"] == "SS-A07"
+    assert r.estado.ficha.interesse.sku_estoque_confirmado is None
 
 
 async def test_modelo_ambiguo_pede_para_escolher_entre_os_do_estoque() -> None:
@@ -259,9 +262,10 @@ async def test_consultar_estoque_com_varias_opcoes_nao_confirma() -> None:
 
 
 async def test_consultar_estoque_com_uma_opcao_confirma_o_sku() -> None:
+    """Com capacidade, condicao (novo e o esperado) e cor ditas, a unica opcao e confirmada."""
     amb = await criar_ambiente()
     r = await amb.rodar(
-        "consultar_estoque", {"modelo": "iPhone 16", "capacidade": "128GB", "cor": None}, VAZIO
+        "consultar_estoque", {"modelo": "iPhone 16", "capacidade": "128GB", "cor": "Preto"}, VAZIO
     )
     assert r.estado.ficha.interesse.sku_estoque_confirmado == "IP16-128-PRETO"
     assert r.conteudo["confirmado"] is True
@@ -274,8 +278,10 @@ async def test_consultar_usa_o_interesse_ja_registrado() -> None:
     r = await amb.rodar(
         "consultar_estoque", {"modelo": "iPhone 16", "capacidade": None, "cor": None}, estado
     )
-    # capacidade veio do interesse: so o 128GB (um item so, confirmado)
-    assert r.conteudo["sku_confirmado"] == "IP16-128-PRETO"
+    # capacidade veio do interesse: so o 128GB (um item so); o cliente nao disse a cor a esta
+    # consulta, entao a opcao e oferecida e nao confirmada (spec 059)
+    assert r.conteudo["etapa"] == "opcao_unica"
+    assert r.conteudo["opcao"]["sku"] == "IP16-128-PRETO"
 
 
 async def test_seminovo_mostra_bateria_e_esgotado_nao_aparece() -> None:
@@ -283,8 +289,8 @@ async def test_seminovo_mostra_bateria_e_esgotado_nao_aparece() -> None:
     r13 = await amb.rodar(
         "consultar_estoque", {"modelo": "iPhone 13", "capacidade": None, "cor": None}, VAZIO
     )
-    assert r13.conteudo["sku_confirmado"] == "IP13-128-AZUL"
-    assert r13.conteudo["opcoes"][0]["bateria_pct"] == 88
+    assert r13.conteudo["opcao"]["sku"] == "IP13-128-AZUL"
+    assert r13.conteudo["opcao"]["bateria_pct"] == 88
     r14 = await amb.rodar(
         "consultar_estoque", {"modelo": "iPhone 14", "capacidade": None, "cor": None}, VAZIO
     )
@@ -360,7 +366,7 @@ async def test_condicao_registrada_vale_nas_consultas_seguintes() -> None:
     estado, (_, r) = await amb.seq(
         VAZIO,
         ("registrar_interesse", {"modelo": "iPhone 16", "capacidade": "128GB", "condicao": "novo"}),
-        ("consultar_estoque", {"modelo": "iPhone 16", "capacidade": None, "cor": "Preto"}),
+        ("consultar_estoque", {"modelo": "iPhone 16", "capacidade": "128GB", "cor": "Preto"}),
     )
     assert estado.ficha.interesse.sku_estoque_confirmado == "IP16-128-PRETO"
     assert all(o["condicao"] == "novo" for o in r.conteudo.get("opcoes", []))

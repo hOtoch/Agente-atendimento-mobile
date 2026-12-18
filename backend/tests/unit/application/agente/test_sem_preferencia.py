@@ -117,7 +117,7 @@ async def test_tanto_faz_na_bateria_escolhe_o_seminovo_de_maior_bateria() -> Non
         condicao="seminovo",
         sem_preferencia=["bateria"],
     )
-    assert r.conteudo["sku_confirmado"] == "B"
+    assert r.conteudo["opcao"]["sku"] == "B"  # oferecida: a cor nao foi dita (spec 059)
 
 
 async def test_orcamento_da_ficha_limita_a_escolha() -> None:
@@ -204,7 +204,9 @@ async def test_reforco_na_pergunta_da_capacidade_vale_para_a_capacidade() -> Non
     assert r1.conteudo["etapa"] == "capacidades"
     r2 = await _rodar(_com_fala(amb, "pode ser qualquer"), "consultar_estoque", r1.estado)
     assert CAP in r2.estado.ficha.interesse.sem_preferencia
-    assert r2.estado.ficha.interesse.capacidade == 256  # a mais cara (spec 037)
+    # a mais cara (spec 037), oferecida: o cliente nao disse a cor, entao a ficha nao a grava
+    assert r2.conteudo["opcao"]["capacidade"] == "256GB"
+    assert r2.estado.ficha.interesse.sku_estoque_confirmado is None
 
 
 async def test_reforco_nao_aplica_tanto_faz_de_outro_assunto_na_cor() -> None:

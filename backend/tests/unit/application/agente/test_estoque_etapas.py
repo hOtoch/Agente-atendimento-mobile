@@ -114,14 +114,22 @@ async def test_condicoes_antes_das_cores_e_cores_depois_da_escolha() -> None:
 
 
 async def test_cor_unica_sem_pergunta() -> None:
-    """Condicao novo e uma cor so: a ferramenta diz a cor, sem perguntar, e confirma o item."""
+    """Condicao novo e uma cor so: a ferramenta diz a cor, sem perguntar qual. Com a cor dita,
+    confirma o item; sem ela, oferece a unica opcao (spec 059)."""
     amb = await criar_ambiente(ITENS_ROSA)
-    r = await _consultar(amb, capacidade="256GB", condicao="novo")
+    r = await _consultar(amb, capacidade="256GB", condicao="novo", cor="rosa")
     c = r.conteudo
     assert c["sku_confirmado"] == "N15-256-PINK"
     assert c["cor_unica"] == "rosa"
     assert "pergunte" not in c["mensagem"].lower() or "sem perguntar" in c["mensagem"].lower()
     assert "etapa" not in c
+
+    r = await _consultar(amb, capacidade="256GB", condicao="novo")
+    c = r.conteudo
+    assert c["etapa"] == "opcao_unica"
+    assert c["opcao"]["sku"] == "N15-256-PINK"
+    assert c["cor_unica"] == "rosa"
+    assert r.estado.ficha.interesse.sku_estoque_confirmado is None
 
 
 async def test_uma_condicao_so_segue_para_as_cores_e_diz_qual_e() -> None:
@@ -154,7 +162,7 @@ async def test_so_seminovo_o_texto_diz_antes_da_lista() -> None:
 async def test_nao_ha_etapa_de_condicoes_com_so_seminovos_ou_so_novos() -> None:
     amb = await criar_ambiente([i for i in ITENS_CORES if i.condicao is SEMI])
     r = await _consultar(amb, capacidade="128GB")
-    assert r.conteudo["sku_confirmado"] == "S15-128-BLACK"
+    assert r.conteudo["opcao"]["sku"] == "S15-128-BLACK"  # a unica opcao, oferecida (spec 059)
 
 
 # --- "tanto faz" / pergunta ignorada: a mais cara -----------------------------------------------
@@ -171,7 +179,7 @@ async def test_condicao_sem_preferencia_assume_a_mais_cara_e_diz() -> None:
     amb = await criar_ambiente(ITENS_ROSA)
     r = await _consultar(amb, _sem_pref(CampoPreferencia.CONDICAO), capacidade="256GB")
     c = r.conteudo
-    assert c["sku_confirmado"] == "N15-256-PINK"  # o novo custa mais
+    assert c["opcao"]["sku"] == "N15-256-PINK"  # o novo custa mais (oferecido: a cor nao foi dita)
     assert c["assumida"] == "te passo o valor do novo; se preferir o seminovo, me avisa"
     assert c.get("etapa") != "condicoes"
 
@@ -183,7 +191,7 @@ async def test_condicao_assumida_seminovo_mostra_a_bateria() -> None:
     ]
     amb = await criar_ambiente(itens)
     r = await _consultar(amb, _sem_pref(CampoPreferencia.CONDICAO), capacidade="256GB")
-    assert r.conteudo["sku_confirmado"] == "S"
+    assert r.conteudo["opcao"]["sku"] == "S"
     assert "seminovo" in r.conteudo["assumida"]
     assert r.conteudo["opcao"]["bateria_pct"] == 90
 
@@ -195,11 +203,13 @@ async def test_capacidade_sem_preferencia_assume_a_mais_cara() -> None:
     ]
     amb = await criar_ambiente(itens)
     r = await _consultar(amb, _sem_pref(CampoPreferencia.CAPACIDADE))
-    assert r.conteudo["sku_confirmado"] == "B"
+    assert r.conteudo["opcao"]["sku"] == "B"
     assert r.conteudo["assumida"] == (
         "te passo o valor do de 256GB; se preferir outra capacidade, me avisa"
     )
-    assert r.estado.ficha.interesse.capacidade is not None
+    # a opcao so e oferecida (a cor nao foi dita): a ficha nao grava a capacidade nem o sku
+    assert r.estado.ficha.interesse.capacidade is None
+    assert r.estado.ficha.interesse.sku_estoque_confirmado is None
 
 
 async def test_cor_sem_preferencia_assume_a_mais_cara_em_portugues() -> None:

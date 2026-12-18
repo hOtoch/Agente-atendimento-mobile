@@ -124,8 +124,9 @@ async def test_sincroniza_grava_o_estoque_com_o_id_do_erp_e_o_agente_encontra_o_
     )
     assert r.erro is False
     assert r.conteudo["total_opcoes"] == 1
-    assert r.conteudo["opcoes"][0]["sku"] == "IP15P-256-PRETO"
-    assert r.estado.ficha.interesse.sku_estoque_confirmado == "IP15P-256-PRETO"
+    # o cliente nao disse a cor: a unica opcao e oferecida, nao confirmada (spec 059)
+    assert r.conteudo["opcao"]["sku"] == "IP15P-256-PRETO"
+    assert r.estado.ficha.interesse.sku_estoque_confirmado is None
 
 
 async def test_loja_com_cadastro_proprio_vai_para_a_fila_e_a_leitura_vazia_grava_fila_e_vistos(

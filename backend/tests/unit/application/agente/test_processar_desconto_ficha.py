@@ -19,7 +19,7 @@ from app.domain.valores import Dinheiro
 from .apoio_ferramentas import COMPRA_HOJE_12X, item
 from .apoio_processar import Cenario, chamada, criar_cenario, resultados_json, texto
 
-INTERESSE = {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB", "cor": None}
+INTERESSE = {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB", "cor": "Preto"}
 PIX_HOJE = {
     **dict.fromkeys(COMPRA_HOJE_12X),
     "data_prevista": "2026-11-20",

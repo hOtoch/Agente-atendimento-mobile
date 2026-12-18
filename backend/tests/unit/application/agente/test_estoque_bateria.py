@@ -63,7 +63,8 @@ async def test_seminovo_sem_bateria_sai_com_null_e_instrucao() -> None:
 
 async def test_consultar_item_unico_seminovo_sem_bateria_traz_instrucao() -> None:
     amb = await criar_ambiente()
-    r = await _consultar(amb, {"modelo": "iPhone 12", "capacidade": "128GB", "cor": "Preto"})
+    entrada = {"modelo": "iPhone 12", "capacidade": "128GB", "cor": "Preto", "condicao": "seminovo"}
+    r = await _consultar(amb, entrada)
     assert r.conteudo["sku_confirmado"] == SEM_BATERIA
     assert "instrucao_bateria" in r.conteudo
 
@@ -109,7 +110,13 @@ async def test_bateria_minima_sem_nenhum_que_atenda_devolve_o_melhor_e_avisa() -
 
 async def test_bateria_minima_sem_nenhuma_bateria_cadastrada_nao_esvazia_a_resposta() -> None:
     amb = await criar_ambiente()
-    entrada = {"modelo": "iPhone 12", "capacidade": "128GB", "cor": "Preto", "bateria_minima": 90}
+    entrada = {
+        "modelo": "iPhone 12",
+        "capacidade": "128GB",
+        "cor": "Preto",
+        "condicao": "seminovo",
+        "bateria_minima": 90,
+    }
     r = await _consultar(amb, entrada)
     assert r.conteudo["sku_confirmado"] == SEM_BATERIA
     assert "o vendedor confirma na loja" in r.conteudo["aviso_bateria"]
@@ -145,7 +152,7 @@ async def test_resposta_nunca_traz_percentual_inventado() -> None:
 
 
 async def test_conversa_segue_quando_a_bateria_do_seminovo_nao_esta_cadastrada() -> None:
-    entrada = {"modelo": "iPhone 12", "capacidade": "128GB", "cor": "Preto"}
+    entrada = {"modelo": "iPhone 12", "capacidade": "128GB", "cor": "Preto", "condicao": "seminovo"}
     c = await criar_cenario(
         [
             RespostaRoteirizada(

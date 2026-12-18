@@ -620,7 +620,7 @@ async def test_devolver_a_ia_nao_repete_pergunta_ja_respondida_ao_vendedor() -> 
         vistos["contexto_1"] = list(msgs)
         return RespostaRoteirizada(
             chamadas=[
-                chamada("t2", "registrar_interesse", INTERESSE_16),
+                chamada("t2", "registrar_interesse", {**INTERESSE_16, "cor": None}),
             ]
         )
 

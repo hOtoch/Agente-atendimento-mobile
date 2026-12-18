@@ -175,7 +175,7 @@ def sem_valores(conteudo: dict[str, Any]) -> None:
 
 # Entradas prontas -------------------------------------------------------------------------
 
-INTERESSE_16 = {"modelo": "iPhone 16", "capacidade": "128GB", "cor": None}
+INTERESSE_16 = {"modelo": "iPhone 16", "capacidade": "128GB", "cor": "Preto"}
 USADO_EXEMPLO = {
     "tem_troca": True,
     "modelo": "iPhone 16",
