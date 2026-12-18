@@ -64,7 +64,7 @@ async def _ate_a_ficha(
     estado, rs = await amb.seq(
         VAZIO,
         ("registrar_interesse", {**produto, "orcamento_max": orcamento, "uso": "fotos"}),
-        ("consultar_estoque", produto),
+        ("consultar_estoque", {**produto, "condicao": "seminovo"}),
         ("registrar_usado", {"tem_troca": False}),
         ("registrar_compra", compra or COMPRA_HOJE_12X),
         ("calcular_proposta", {}),
@@ -321,8 +321,9 @@ async def test_consultar_estoque_nao_oferece_alem_de_15_por_cento_do_orcamento()
     r = await amb.rodar("consultar_estoque", {"modelo": "iPhone 16"}, r1.estado)
     assert not r.erro, r.conteudo
     # R$ 4.500 + 15% = R$ 5.175: o 128GB (R$ 4.830, a opcao "um pouco acima") entra e o 256GB
-    # (R$ 5.430) nao; so sobra o 128GB, que ja vem confirmado
-    assert r.conteudo.get("sku_confirmado") == "IP16-128"
+    # (R$ 5.430) nao; so sobra o 128GB, que e oferecido (spec 059: ele ainda nao escolheu)
+    assert r.conteudo["etapa"] == "opcao_unica"
+    assert r.conteudo["opcao"]["sku"] == "IP16-128"
     assert "256GB" not in _json(r.conteudo)
 
 
@@ -504,7 +505,7 @@ async def test_orquestrador_ficha_upgrade_aceito_nova_ficha() -> None:
     roteiro = [
         _chamadas(
             ("a1", "registrar_interesse", {**produto, "uso": "fotos"}),
-            ("a2", "consultar_estoque", produto),
+            ("a2", "consultar_estoque", {**produto, "condicao": "seminovo"}),
             ("a3", "registrar_usado", {"tem_troca": False}),
             ("a4", "registrar_compra", COMPRA_HOJE_12X),
             ("a5", "calcular_proposta", None),

@@ -69,7 +69,7 @@ async def test_ficha_tem_aparelho_troca_valor_na_forma_escolhida_data_e_pergunta
     estado, _ = await amb.seq(
         VAZIO,
         ("registrar_interesse", interesse),
-        ("consultar_estoque", interesse),
+        ("consultar_estoque", {**interesse, "condicao": "seminovo"}),
         ("registrar_usado", USADO_EXEMPLO),
         ("registrar_compra", CREDITO_10X),
     )

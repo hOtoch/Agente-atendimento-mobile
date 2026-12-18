@@ -323,7 +323,10 @@ async def test_contraproposta_com_a_ficha_no_ar_nao_refaz_a_ficha() -> None:
             "registrar_interesse",
             {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB", "cor": None},
         ),
-        ("consultar_estoque", {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB", "cor": None}),
+        (
+            "consultar_estoque",
+            {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB", "cor": "Preto"},
+        ),
         ("registrar_usado", {"tem_troca": False}),
         (
             "registrar_compra",

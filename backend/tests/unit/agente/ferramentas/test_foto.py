@@ -99,7 +99,8 @@ async def test_antes_do_item_escolhido_e_recusado_e_nada_sai() -> None:
 async def test_so_com_o_modelo_e_a_capacidade_e_recusado() -> None:
     amb, canal, repo = await _amb()
     await _foto(repo, amb.loja_id, "http://x/modelo.jpg")
-    r = await amb.rodar("registrar_interesse", INTERESSE_16, EstadoAtendimento())
+    so_o_modelo_e_a_capacidade = {**INTERESSE_16, "cor": None}
+    r = await amb.rodar("registrar_interesse", so_o_modelo_e_a_capacidade, EstadoAtendimento())
     assert not r.erro
 
     r = await amb.rodar("enviar_foto", {"sku": SKU}, r.estado)

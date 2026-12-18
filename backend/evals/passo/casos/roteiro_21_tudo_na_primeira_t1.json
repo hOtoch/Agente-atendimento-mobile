@@ -176,7 +176,7 @@
           "id": "toolu_fake_165",
           "nome": "consultar_estoque",
           "entrada": {
-            "cor": null,
+            "cor": "Lavanda",
             "modelo": "iPhone 17",
             "capacidade": "256GB"
           }

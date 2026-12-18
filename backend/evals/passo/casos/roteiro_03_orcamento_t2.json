@@ -217,7 +217,8 @@
           "entrada": {
             "modelo": "iPhone 13",
             "capacidade": "128GB",
-            "cor": "Azul"
+            "cor": "Azul",
+            "condicao": "seminovo"
           }
         }
       ],

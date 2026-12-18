@@ -560,11 +560,13 @@ async def _consultar_estoque(
     else:
         modelo = await _modelo_da_loja(texto_modelo, ctx)  # ambiguo: levanta o erro com as opcoes
     capacidade = _capacidade_opcional(entrada)
+    capacidade_da_entrada = capacidade
     recusadas = estado.cores_recusadas
     # a cor recusada nao e pedida de novo pela IA: sai das cores que a busca vai procurar
     pedidas = [c for c in _cores_da_entrada(entrada, modelo) if familia_da_cor(c) not in recusadas]
     varias = len(pedidas) > 1
     cor = pedidas[0] if len(pedidas) == 1 else None
+    cor_da_entrada = cor
     condicao = _condicao_opcional(entrada)
     condicao_da_entrada = condicao
     bateria_minima = _int_opcional(entrada, "bateria_minima")
@@ -669,6 +671,7 @@ async def _consultar_estoque(
 
     etapa: dict[str, Any]
     passo: Candidato | None = None
+    oferta_unica: ItemEstoque | None = None
     # a consulta traz algo a dizer ao cliente ("Não há...", a bateria pedida): a pergunta do uso
     # do consultivo fica para a consulta seguinte, para nao calar a resposta (revisao 2 do PR 487)
     tem_resposta = bool(aviso_condicao) or bateria_pedida or aviso_bateria is not None
@@ -714,18 +717,35 @@ async def _consultar_estoque(
                 ficha = ficha.com_interesse(capacidade=unica)
     elif len(itens) == 1 or _novos_iguais(itens):
         i = itens[0]
-        ficha = ficha.com_interesse(
-            capacidade=i.capacidade,
-            cor=i.cor if _informada(i) else None,
-            sku_estoque_confirmado=i.sku,
-        )
-        etapa = {
-            "sku_confirmado": i.sku,
-            "mensagem": (
-                "Só existe uma opção compatível, então o cliente já fica com ela: diga qual é (a "
-                "cor, se houver)."
-            ),
-        }
+        ja_aceita = estado.ficha.interesse.sku_estoque_confirmado == i.sku
+        if ja_aceita or _disse_tudo(
+            i,
+            capacidade_da_entrada,
+            condicao_da_entrada,
+            cor_da_entrada,
+            prefs,
+        ):
+            ficha = ficha.com_interesse(
+                capacidade=i.capacidade,
+                cor=i.cor if _informada(i) else None,
+                sku_estoque_confirmado=i.sku,
+            )
+            etapa = {
+                "sku_confirmado": i.sku,
+                "mensagem": (
+                    "Só existe uma opção compatível, então o cliente já fica com ela: diga qual "
+                    "é (a cor, se houver)."
+                ),
+            }
+        else:
+            # o cliente nao escolheu: a opcao e oferecida e so vira escolha no aceite
+            # (confirmar_item). Caso real de 2026-12-17
+            ficha = ficha.com_interesse(sku_estoque_confirmado=None)
+            oferta_unica = i
+            etapa = {
+                "etapa": "opcao_unica",
+                "mensagem": _mensagem_opcao_unica(i),
+            }
     else:
         etapa, unica = _etapa_apos_filtros(
             itens, capacidade, condicao_dita=condicao_dita, baterias=baterias_cor
@@ -762,11 +782,18 @@ async def _consultar_estoque(
     if "sku_confirmado" in conteudo:
         exibidos = [i for i in itens if i.sku == conteudo["sku_confirmado"]]
         conteudo["opcao"] = _opcao(exibidos[0], bateria)
-    if "sku_confirmado" in conteudo or conteudo.get("etapa") == "opcoes":
+    if oferta_unica is not None:
+        exibidos = [oferta_unica]
+        conteudo["opcao"] = _opcao(oferta_unica, bateria)
+    if (
+        "sku_confirmado" in conteudo
+        or oferta_unica is not None
+        or conteudo.get("etapa") == "opcoes"
+    ):
         cor_unica = _cor_unica(itens)
         if cor_unica is not None:
             conteudo["cor_unica"] = cor_unica
-    passo = passo or _passo_da_etapa(conteudo)
+    passo = passo or _passo_da_etapa(conteudo, oferta_unica)
     _instrucao_de_opcoes(conteudo)
     # a bateria dos seminovos que a lista (de cores ou de condicoes) nao detalha, so quando pedida
     listagem = conteudo.get("etapa") in ("cores", "condicoes")
@@ -810,9 +837,64 @@ async def _consultar_estoque(
     )
 
 
-def _passo_da_etapa(conteudo: dict[str, Any]) -> Candidato | None:
+def _disse_tudo(
+    item: ItemEstoque,
+    capacidade: Capacidade | None,
+    condicao: Condicao | None,
+    cor: str | None,
+    prefs: frozenset[CampoPreferencia],
+) -> bool:
+    """O cliente disse (na entrada da ferramenta) a capacidade, a condicao e, se o item tem cor
+    informada, a cor, e todas batem com a unica opcao. "Tanto faz" tambem e dizer, e a condicao nao
+    dita vale quando a opcao e nova (o esperado). So assim a opcao unica vira escolha sem ele
+    aceitar (spec 059)."""
+    capacidade_ok = CampoPreferencia.CAPACIDADE in prefs or capacidade == item.capacidade
+    # o novo e o esperado: quem nao diz a condicao e tem so o novo a escolher nao precisa dizer
+    condicao_ok = (
+        CampoPreferencia.CONDICAO in prefs
+        or condicao is item.condicao
+        or (condicao is None and item.condicao is Condicao.NOVO)
+    )
+    cor_ok = (
+        not _informada(item)
+        or CampoPreferencia.COR in prefs
+        or (cor is not None and chave_cor(cor, item.modelo) == _chave_cor(item))
+    )
+    return capacidade_ok and condicao_ok and cor_ok
+
+
+def _frase_da_opcao(item: ItemEstoque) -> str:
+    """ "iPhone 17 Pro Max de 256GB na cor Azul intenso" (seminovo, quando for)."""
+    cor = f" na cor {cor_ao_cliente(item.cor or '')}" if _informada(item) else ""
+    seminovo = " seminovo" if item.condicao is Condicao.SEMINOVO else ""
+    return f"{_nome_exibicao(item.modelo)} de {item.capacidade}{cor}{seminovo}"
+
+
+def _mensagem_opcao_unica(item: ItemEstoque) -> str:
+    return (
+        f"A loja só tem uma opção compatível: {_frase_da_opcao(item)}. Ofereça só essa, como a "
+        'disponibilidade do momento ("No momento só tenho..."), e veja com ele se serve. '
+        "Ele ainda não escolheu nada: não elogie nem trate como escolha dele. Se aceitar, chame "
+        f"confirmar_item com o sku {item.sku}. Se recusar, descubra o que ele queria diferente "
+        "(cor, capacidade) ou ofereça um modelo parecido do estoque."
+    )
+
+
+def _passo_da_etapa(
+    conteudo: dict[str, Any], oferta_unica: ItemEstoque | None = None
+) -> Candidato | None:
     """O passo que a etapa devolvida implica (a pergunta e do objetivo do turno)."""
     etapa = conteudo.get("etapa")
+    if etapa == "opcao_unica" and oferta_unica is not None:
+        return Candidato(
+            Passo.ACEITA_OPCAO_UNICA,
+            "estoque",
+            {
+                "opcao": _frase_da_opcao(oferta_unica),
+                "sku": oferta_unica.sku,
+                "pedido": oferta_unica.modelo.nome,
+            },
+        )
     if etapa == "capacidades":
         return Candidato(Passo.CAPACIDADE, "estoque")
     if etapa == "condicoes":
@@ -1108,8 +1190,11 @@ _DEF_CONSULTAR_ESTOQUE = DefinicaoFerramenta(
         "recusou ('nada de preto') o sistema já guarda e nunca devolve; se vier so_cor_recusada, "
         "o modelo só tem essa cor: diga isso. "
         "Cada opção traz o rotulo completo (modelo, capacidade, cor em português, condição e, "
-        "se pedida, bateria): use-o como o nome da opção na lista. Só existindo um item "
-        "compatível ele já é confirmado. "
+        "se pedida, bateria): use-o como o nome da opção na lista. Passe só o que o cliente "
+        "disse (capacidade, condição, cor): não complete com o que a consulta mostrou. Só "
+        "existindo um item compatível e ele tendo dito capacidade, condição e cor, o item já é "
+        "confirmado; senão a consulta devolve etapa opcao_unica: ofereça a opção e confirme com "
+        "confirmar_item só quando ele aceitar. "
         "Se o cliente disse que quer novo ou seminovo, passe condicao: a consulta traz só "
         "essa condição (e lembra dela nas próximas). Perguntar do seminovo ('tem quanto de "
         "bateria?', 'o novo tem garantia?') não é escolher: não passe condicao. A bateria do "
