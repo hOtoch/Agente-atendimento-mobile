@@ -64,7 +64,7 @@ Nenhuma migration. A coluna `onboarding.abas_adiadas` fica no banco sem leitura 
 | ERP fora ou chave recusada | `test_puxar_taxas_erp.py::test_puxar_erro_mantem_tudo`; `origem-taxas.test.tsx::erro mostra o motivo` | unit / componente |
 | Não sincroniza o estoque | `test_puxar_taxas_erp.py::test_puxar_nao_toca_no_estoque` (a fonte de estoque falsa não é chamada); `test_taxas_api.py::test_puxar_erp_rota` | unit |
 | 409 sem conexão / sem chave | `test_puxar_taxas_erp.py::test_puxar_sem_conexao`, `::test_puxar_sem_chave`; `test_taxas_api.py::test_puxar_erp_409` | unit |
-| Sem "Vou ver isso na reunião" e sem "Para a reunião" | `adiar-reuniao.test.tsx` (ou o teste do componente renomeado) `::não oferece a reunião`; `revisao-envio.test.tsx::não tem grupo Para a reunião`; `trilha-etapas.test.tsx` sem o estado `adiada` | componente |
+| Sem "Vou ver isso na reunião" e sem "Para a reunião" | `escolha-do-modo.test.tsx` (era `adiar-reuniao.test.tsx`) `::não oferece a reunião`; `revisao-envio.test.tsx::não tem grupo Para a reunião`; `trilha-etapas.test.tsx` sem o estado `adiada` | componente |
 | WhatsApp sem a pergunta | `onboarding.test.tsx::WhatsApp mostra direto a conexão` | componente |
 | Marca antiga não vale mais: etapa vazia pendente | `backend/tests/unit/domain/test_onboarding.py::test_aba_vazia_e_pendente_sem_adiamento`; `tests/integration/test_onboarding_sql.py::test_abas_adiadas_gravadas_sao_ignoradas` | unit / integration |
 | Rota `PUT /onboarding/adiadas` não existe | `tests/unit/adapters/test_onboarding_api.py::test_rota_adiadas_removida` | unit |
@@ -95,3 +95,4 @@ Nenhuma migration. A coluna `onboarding.abas_adiadas` fica no banco sem leitura 
 | Data | Mudança |
 |---|---|
 | 2026-12-18 | Rascunho inicial |
+| 2026-12-18 | Implementada: `AdiarReuniao` virou `EscolhaDoModo` (`escolha-do-modo.tsx`); `PuxarTaxasErp` recebe a porta mínima `CredenciaisDaLoja`; o quadro recarrega a grade também em `sem_taxas` (ela volta a ser editável); a dica "Para editar, desligue…" foi para o "?" do quadro. |

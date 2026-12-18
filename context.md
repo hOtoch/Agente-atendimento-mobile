@@ -294,7 +294,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | EQ-437 | Conversas do simulador fora do painel (Kanban, Conversas, Hoje, Desempenho e handoff) | `task/057-simulador-fora-do-painel` | 2026-12-17 | ✅ implementado, PR em revisão (spec `docs/specs/057-simulador-fora-do-painel/`; onda 1: EQ-438 regra, painel, SSE e handoff e EQ-439 Desempenho) |
 | EQ-446 | Etapa "Estoque e fotos" de Minha loja para lojas com ERP | `task/058-estoque-e-fotos-com-erp` | 2026-12-17 | ✅ implementado (spec `docs/specs/058-estoque-e-fotos-com-erp/`, subtarefas EQ-447 e EQ-448; PR em revisão, merge depois da avaliação local) |
 | EQ-449 | Momento do preço sem colagem e oferta da opção única | `task/059-momento-do-preco-e-opcao-unica` | 2026-12-18 | ✅ implementado (spec `docs/specs/059-momento-do-preco-e-opcao-unica/`, subtarefas EQ-459 a EQ-461; PR em revisão, merge depois da avaliação local) |
-| EQ-465 | Taxas do ERP com botão de puxar e o fim do "Vou ver na reunião" | `task/061-taxas-do-erp-e-sem-reuniao` | 2026-12-19 | 🟡 planejado (spec `docs/specs/061-taxas-do-erp-e-sem-reuniao/`, subtarefas EQ-466 a EQ-468) |
+| EQ-465 | Taxas do ERP com botão de puxar e o fim do "Vou ver na reunião" | `task/061-taxas-do-erp-e-sem-reuniao` | 2026-12-18 | ✅ implementado (spec `docs/specs/061-taxas-do-erp-e-sem-reuniao/`, subtarefas EQ-466 a EQ-468; PR em revisão, merge depois da avaliação local) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -1166,3 +1166,8 @@ _Atualizado ao final de cada milestone._
   - Agente: `consultar_preco` com o status `a_partir_de` e `data_pendente`; estado `pedidos_sem_valor`/`pedido_valor_modelo` (JSON, sem migration); `consultar_estoque` com a etapa `opcao_unica`; `preco_pedido.processar` não cola mais nada; prompt do preço no 2º pedido. Eval de passo: 56 casos (novos `preco_segundo_pedido_t3` e `real_2026_12_17_opcao_unica_t2`).
   - Ficou de fora: encomenda sem estoque (EQ-147), a colagem da cor mais barata e o resto do decisor.
   - Riscos: sem a colagem, a IA pode deixar de dizer o valor (o pedido fica pendente e a Qualidade mostra); a opção única depende de a IA passar ao estoque só o que o cliente disse e de chamar `confirmar_item` no aceite; `preco_demorou` cai e `valor_liberado_nao_dito` deve subir depois do deploy.
+- **2026-12-18 — EQ-465 Taxas do ERP com botão de puxar e o fim do "Vou ver na reunião"** (EQ-466, EQ-467 e EQ-468; spec 061).
+  - Backend: `PuxarTaxasErp` (só as taxas, religa `usar_taxas_erp`), rota `POST /config/taxas/puxar-erp`, `erp_conectado` no `GET /config/taxas`; fim de `ABAS_ADIAVEIS`, `salvar_adiadas` e `PUT /onboarding/adiadas` (a coluna `abas_adiadas` fica sem uso, sem migration).
+  - Painel: `OrigemDasTaxas` ("Taxas do ERP, atualizadas em…" ou "Taxas digitadas pela loja", avisos, botão com confirmação e retorno na aba); `EscolhaDoModo` no lugar de `AdiarReuniao` (planilha ou grade; WhatsApp e estoque do ERP sem pergunta); sem "Para a reunião" na Revisão nem "Na reunião" na trilha.
+  - Ficou de fora: apagar a coluna `abas_adiadas`; puxar o estoque pelo botão.
+  - Riscos: lojas que tinham etapas "na reunião" vazias voltam a ter pendências (o envio do onboarding fica bloqueado até preencher); botão e cron podem gravar ao mesmo tempo (a última escrita vence, com os mesmos dados).
