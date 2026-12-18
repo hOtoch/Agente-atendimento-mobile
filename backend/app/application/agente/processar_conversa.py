@@ -392,6 +392,8 @@ class _Turno:
         self._texto_final: str | None = None
         self._saidas_enviadas = 0
         self._descartada = False
+        self._conversa_ja_respondida = False
+        """A conversa ja tinha saida (IA ou vendedor) antes deste turno (EQ-441)."""
         self._abertura_enviada: str | None = None
         """Spec 056: a abertura que saiu antes da resposta do LLM; o descarte a mantem como a
         ultima resposta da IA, para a rodada seguinte nao abrir de novo."""
@@ -485,6 +487,7 @@ class _Turno:
             estoque=self._c._estoque,
             config=self._c._config,
             nome_perfil=conversa.nome_perfil,
+            conversa_ja_respondida=self._conversa_ja_respondida,
             objetivo=self._objetivo,
         )
 
@@ -734,6 +737,11 @@ class _Turno:
         if so_falhas_de_audio:
             await self._resposta_direta(usuario, MENSAGEM_PEDIR_TEXTO, ate)
             return
+        # a abertura so sai na primeira resposta de verdade (EQ-441): a tabela de mensagens diz se
+        # a IA ou o vendedor ja falaram, sem depender do estado
+        self._conversa_ja_respondida = await c._conversas.conversa_ja_respondida(
+            conversa.conversa_id
+        )
         notas, resposta_direta, mensagem_antes = await self._rodar_antes()
         if resposta_direta is not None:
             await self._resposta_direta(usuario, resposta_direta, ate)

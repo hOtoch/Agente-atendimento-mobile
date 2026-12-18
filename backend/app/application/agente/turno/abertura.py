@@ -1,9 +1,11 @@
 """Abertura da conversa no turno (spec 056): a primeira resposta e o texto fixo do codigo.
 
-Roda por ultimo entre os ganchos de entrada e so age quando a IA ainda nao respondeu nada na
-conversa (`ultima_resposta_ia` vazia). O texto vem de `domain/abertura.texto_da_abertura`:
-saudacao da hora local da loja, apresentacao (atendente e papel do perfil da loja) e, sem nome,
-a pergunta "Como posso te chamar?".
+Roda por ultimo entre os ganchos de entrada e so age na primeira resposta de verdade: a conversa
+ainda nao tem nenhuma mensagem de saida (IA ou vendedor, lida da tabela de mensagens pelo turno em
+`ContextoTurno.conversa_ja_respondida`), a IA nao guardou resposta (`ultima_resposta_ia`) e a
+conversa nao voltou do vendedor (`ia_retornou`, `devolvida_a_ia`, `frase_retorno`; EQ-441).
+O texto vem de `domain/abertura.texto_da_abertura`: saudacao da hora local da loja,
+apresentacao (atendente e papel do perfil da loja) e, sem nome, a pergunta "Como posso te chamar?".
 
 - Sem nome do cliente: a abertura e a `resposta_direta` (o LLM nao e chamado) e o estado sai com
   `nome_perguntado` e `ultima_resposta_ia`. O que o cliente escreveu fica em
@@ -52,8 +54,22 @@ def _loja_usa_emoji(voz: PerfilAtendimento | None) -> bool:
     return voz is not None and voz.respostas.emoji is not UsoEmoji.NENHUM
 
 
+def _ja_abriu(ctx: ContextoTurno, estado: EstadoAtendimento) -> bool:
+    """A conversa ja esta no meio: tem saida na tabela de mensagens (IA ou vendedor), a IA ja
+    guardou a ultima resposta, ou voltou do vendedor (retorno da IA). O campo
+    `ultima_resposta_ia` so existe desde 2026-12-07 e nao cobre a conversa atendida so pelo
+    vendedor: a tabela de mensagens e a prova (EQ-441)."""
+    return (
+        ctx.conversa_ja_respondida
+        or bool((estado.ultima_resposta_ia or "").strip())
+        or estado.ia_retornou
+        or estado.devolvida_a_ia
+        or bool(estado.frase_retorno)
+    )
+
+
 async def processar(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoEntrada:
-    if (estado.ultima_resposta_ia or "").strip():
+    if _ja_abriu(ctx, estado):
         if estado.pedido_antes_do_nome:
             # EQ-435: a 1a mensagem foi respondida so pela abertura; a IA ainda nao a viu
             return ResultadoEntrada(

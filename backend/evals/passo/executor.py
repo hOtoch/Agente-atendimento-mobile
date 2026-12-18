@@ -135,10 +135,10 @@ async def executar_passo(
     eventos_anteriores = eventos_do_historico(historico)
     amb = await montar_ambiente_do_caso(caso, llm, coletor, perfil)
     estado = EstadoAtendimento.de_dict(dict(caso.estado))
-    if not (estado.ultima_resposta_ia or "").strip():
-        # a IA ja falou no historico: o estado de producao guarda a ultima resposta, e sem ela o
-        # turno abriria a conversa de novo (abertura fixa, spec 056)
-        estado = replace(estado, ultima_resposta_ia=_ultima_fala_da_ia(historico))
+    if _ultima_fala_da_ia(historico) is not None:
+        # a IA ja falou no historico: na producao a tabela de mensagens tem a saida, e e ela que
+        # impede o turno de abrir a conversa de novo (abertura fixa, spec 056; EQ-441)
+        amb.conversas.adicionar_saida_antiga(amb.conversa_id)
     await amb.transcricao.acrescentar(amb.conversa_id, historico)
     await amb.atendimento.salvar(amb.loja_id, amb.lead_id, estado)
     sessao = Sessao(

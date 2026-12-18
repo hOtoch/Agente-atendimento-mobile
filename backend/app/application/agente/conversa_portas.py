@@ -62,6 +62,11 @@ class RepositorioProcessamento(Protocol):
 
     async def registrar_saida(self, conversa_id: UUID, msg: MensagemSaida) -> None: ...
 
+    async def conversa_ja_respondida(self, conversa_id: UUID) -> bool:
+        """A conversa ja tem alguma mensagem de saida, da IA ou do vendedor (EQ-441): a abertura
+        so sai na primeira resposta de verdade, e esta e a prova que nao depende do estado."""
+        ...
+
 
 class RegistroEventos(Protocol):
     async def registrar(
@@ -180,3 +185,20 @@ class ConversasEmMemoria:
 
     async def registrar_saida(self, conversa_id: UUID, msg: MensagemSaida) -> None:
         self.saidas.append((conversa_id, msg))
+
+    async def conversa_ja_respondida(self, conversa_id: UUID) -> bool:
+        return any(cid == conversa_id for cid, _ in self.saidas)
+
+    def adicionar_saida_antiga(self, conversa_id: UUID, texto: str = "Oi!") -> None:
+        """Simula uma mensagem de saida que ja estava na conversa (resposta antiga da IA ou do
+        vendedor), sem passar pelo turno."""
+        conversa = self._conversas[conversa_id]
+        lead = self._leads[conversa.lead_id]
+        self.saidas.append(
+            (
+                conversa_id,
+                MensagemSaida(
+                    lead.loja_id, lead.canal, lead.contato, TipoMensagem.TEXTO, texto, None
+                ),
+            )
+        )

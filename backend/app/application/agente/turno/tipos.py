@@ -47,6 +47,9 @@ class ContextoTurno:
     nome_perfil: str | None = None
     """Nome do perfil do contato (o do WhatsApp), do jeito que chegou: o gancho `registro` tira o
     primeiro nome (`domain/nome_cliente`). None = canal sem nome."""
+    conversa_ja_respondida: bool = False
+    """A conversa ja tem alguma mensagem de saida (IA ou vendedor), lida da tabela de mensagens
+    (EQ-441): a abertura so sai na primeira resposta de verdade, mesmo que o estado nao lembre."""
     objetivo: Objetivo | None = None
     """O objetivo do turno em vigor (spec 052), posto pelo laco: os verificadores o conferem."""
 
