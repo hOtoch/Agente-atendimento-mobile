@@ -165,6 +165,12 @@ Nenhuma. `valores_ditos` mora no JSON do estado do atendimento (como `ultima_res
 - **Rótulo da checagem:** o painel mostra o nome cru das checagens; nada mudou no painel nem em `casos_de_uso.py`.
 - **Eval:** `evals/passo/executor.py` semeia `ultima_resposta_ia` com a última fala da IA do histórico (EQ-435). `roteiro_16_pos_venda_t1` não é parada de gancho (quem detecta é a IA): ganhou nome como os outros; só `roteiro_10_pedido_humano_t1` ficou sem nome. `abertura_sem_nome_t1` confere a abertura pela ausência de LLM e de ferramentas (o formato do caso não tem checagem positiva de texto).
 
+- **Correção pedida na avaliação local (caso do dono, 2026-12-17):**
+  - A abertura não decide mais por `not estado.ultima_resposta_ia`: abre só se a conversa nunca teve saída (porta nova `RepositorioProcessamento.conversa_ja_respondida`, em `ContextoTurno.conversa_ja_respondida`), sem `ultima_resposta_ia` e sem retorno da IA (EQ-441).
+  - O pedido da 1ª mensagem (antes do nome) fica em `pedido_antes_do_nome` e chega ao turno seguinte como nota e detalhe do objetivo `MODELO` (`SituacaoTurno.pedido_pendente`, `ja_escreveu`); "Nada ainda: é o início da conversa." virou "Nada registrado ainda." (EQ-435).
+  - O prompt fixo perdeu as ordens de se apresentar e os exemplos de abertura; "Se cumprimentar" não entra no turno da abertura com nome (EQ-442).
+  - O executor do eval registra a fala da IA do histórico como saída antiga (`adicionar_saida_antiga`) em vez de semear `ultima_resposta_ia`. Caso novo `real_2026_12_17_abertura_t2`.
+
 ## Fora do escopo técnico
 - Renomear chaves JSON das ferramentas.
 - Juiz por LLM na Qualidade da IA.
@@ -176,3 +182,4 @@ Nenhuma. `valores_ditos` mora no JSON do estado do atendimento (como `ultima_res
 | 2026-12-17 | Rascunho inicial |
 | 2026-12-17 | Implementada (EQ-431 a EQ-436); desvios aceitos registrados |
 | 2026-12-17 | Revisão do PR #494: a dispensa pela consulta de preço saiu; a condição de pagamento pedida pelo cliente libera a repetição |
+| 2026-12-17 | Correção da avaliação local: critério da abertura pela conversa (EQ-441), pedido da 1ª mensagem (EQ-435) e prompt sem apresentação (EQ-442) |
