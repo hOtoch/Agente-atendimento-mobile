@@ -6,13 +6,14 @@
 | | 2 | `guarda` (#99) |
 | | 3 | `pedido_atendente` (#98) |
 | | 4 | `registro` (#100) |
-| | 5 | `pedidos_preco` (#105) |
-| | 6 | `perguntas.antes` (#107) |
-| | 7 | `desconto_pedido` (spec 028) |
-| | 8 | `retorno.antes` (#222, spec 054) |
-| | 9 | `repeticao.antes` (spec 010) |
-| | 10 | `ameaca` (spec 024) |
-| | 11 | `abertura` (spec 056; so na 1a resposta da conversa) |
+| | 5 | `marca_pedida` (spec 060; grava a ultima marca dita) |
+| | 6 | `pedidos_preco` (#105) |
+| | 7 | `perguntas.antes` (#107) |
+| | 8 | `desconto_pedido` (spec 028) |
+| | 9 | `retorno.antes` (#222, spec 054) |
+| | 10 | `repeticao.antes` (spec 010) |
+| | 11 | `ameaca` (spec 024) |
+| | 12 | `abertura` (spec 056; so na 1a resposta da conversa) |
 | depois do texto | 1 | `falha_consulta` (spec 029) |
 | | 2 | `preco_pedido` (PRD 008; rede minima, spec 054) |
 | | 3 | `ameaca` (spec 024; aviso de handoff, spec 054) |
@@ -82,6 +83,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
         falha_consulta,
         guarda,
         invariante,
+        marca_pedida,
         midia_nao_suportada,
         objetivo,
         pedido_atendente,
@@ -103,6 +105,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
             guarda.processar,
             pedido_atendente.processar,
             registro.processar,
+            marca_pedida.processar,
             pedidos_preco.processar,
             perguntas.antes,
             desconto_pedido.antes,

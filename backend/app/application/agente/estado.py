@@ -178,6 +178,11 @@ class EstadoAtendimento:
     pedido_valor_modelo: str | None = None
     """O modelo a que `pedidos_sem_valor` se refere; com outro modelo na `consultar_preco`, a
     contagem recomeca em 1."""
+    # --- marca pedida (spec 060, EQ-464): com padrao, estado antigo le igual ---
+    marca_pedida: str | None = None
+    """A ultima marca que o cliente disse querer ("Apple" de "um iPhone"), gravada pelo gancho
+    `marca_pedida` a cada mensagem. So a marca nao vira modelo na ficha, entao e ela que mantem a
+    recomendacao e a sugestao de entrada na marca dos turnos seguintes (sem a marca na fala)."""
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -244,6 +249,7 @@ class EstadoAtendimento:
             "ficha_desatualizada": self.ficha_desatualizada,
             "pedidos_sem_valor": self.pedidos_sem_valor,
             "pedido_valor_modelo": self.pedido_valor_modelo,
+            "marca_pedida": self.marca_pedida,
         }
 
     @classmethod
@@ -316,6 +322,7 @@ class EstadoAtendimento:
             ficha_desatualizada=bool(dados.get("ficha_desatualizada", False)),
             pedidos_sem_valor=int(dados.get("pedidos_sem_valor") or 0),
             pedido_valor_modelo=dados.get("pedido_valor_modelo") or None,
+            marca_pedida=dados.get("marca_pedida") or None,
         )
 
 
