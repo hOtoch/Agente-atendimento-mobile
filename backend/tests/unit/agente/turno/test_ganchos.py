@@ -74,6 +74,7 @@ def test_ordem_fixa_dos_ganchos() -> None:
         "guarda",
         "pedido_atendente",
         "registro",
+        "marca_pedida",
         "pedidos_preco",
         "perguntas.antes",
         "desconto_pedido",

@@ -4,20 +4,25 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
+from uuid import uuid4
 
 import pytest
 
 from app.adapters.outbound.llm.fake import RespostaRoteirizada
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.ferramentas import CatalogoFerramentas
+from app.application.agente.turno import ContextoTurno, marca_pedida
 from app.application.config.entradas import EntradaLinhaEstoque
+from app.application.config.modelos import PerfilLoja
 from app.domain.estoque import Condicao
 from app.domain.valores import Dinheiro, ModeloAparelho
 from app.infra.seed_data.estoque import ESTOQUE as ESTOQUE_SEED
 from tests.unit.application.agente.apoio_ferramentas import (
     COMPRA_HOJE_12X,
+    HOJE,
     Ambiente,
     criar_ambiente,
     item,
@@ -707,6 +712,120 @@ async def test_marca_do_usado_na_fala_nao_vira_sem_marca() -> None:
     amb = await _com_fala("eu uso iphone e quero um samsung", ITENS_MIX)
     r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "2500"}, VAZIO)
     assert r.conteudo["status"] == "sem_marca" and r.conteudo["marca"] == "Samsung"
+
+
+SAMSUNG_CARO = EntradaLinhaEstoque(
+    sku="SAMS-S24U",
+    marca="Samsung",
+    modelo="Galaxy S24 Ultra",
+    capacidade_gb=256,
+    cor="Preto",
+    condicao="novo",
+    preco_pix=Decimal(6500),
+    quantidade=2,
+    bateria_pct=None,
+)
+
+
+def _linha(sku: str, marca: str, modelo: str, gb: int, cor: str, preco: int) -> EntradaLinhaEstoque:
+    return EntradaLinhaEstoque(
+        sku=sku,
+        marca=marca,
+        modelo=modelo,
+        capacidade_gb=gb,
+        cor=cor,
+        condicao="novo",
+        preco_pix=Decimal(preco),
+        quantidade=2,
+        bateria_pct=None,
+    )
+
+
+async def _loja_com_poucos_iphones() -> Ambiente:
+    """So 2 modelos de iPhone: sem a marca, a sugestao de entrada completa a lista com o Samsung
+    (as marcas sem ordem de lancamento vem depois dos iPhones, pelo maior preco)."""
+    amb = await _com_fala("", ITENS_MIX)
+    await amb.casos.atualizar_estoque(
+        amb.loja_id,
+        [
+            _linha("IP12", "Apple", "iPhone 12", 128, "Preto", 1999),
+            _linha("IP13", "Apple", "iPhone 13", 128, "Azul", 2499),
+            _linha("MOTO-G34", "Motorola", "Moto G34", 128, "Azul", 900),
+            SAMSUNG_CARO,
+        ],
+    )
+    return amb
+
+
+async def _turno_do_cliente(amb: Ambiente, fala: str, estado: EstadoAtendimento) -> Any:
+    """Como o turno real: o gancho `marca_pedida` roda antes das ferramentas, com a fala."""
+    ctx_turno = ContextoTurno(
+        loja_id=amb.loja_id,
+        lead_id=uuid4(),
+        conversa_id=uuid4(),
+        perfil=PerfilLoja("Loja Demo Celulares", "Lucas", "Rua A, 1", {}, ""),
+        textos=(fala,),
+        hoje=HOJE,
+        agora=datetime(2026, 12, 18, 15, 0, tzinfo=UTC),
+    )
+    amb.ctx = replace(amb.ctx, fala_do_cliente=fala)
+    return (await marca_pedida.processar(ctx_turno, estado)).estado
+
+
+async def test_so_a_marca_vale_nos_turnos_seguintes_com_orcamento() -> None:
+    """EQ-464 (revisao do PR #498): "quero um iPhone" so com a marca nao entra na ficha (nenhum
+    modelo); no turno seguinte ("até 1000") a fala nao tinha marca e a IA recomendou o Moto G34."""
+    amb = await _com_fala("", ITENS_MIX)
+    estado = await _turno_do_cliente(amb, "quero um iPhone", VAZIO)
+    r = await amb.rodar("consultar_estoque", {"modelo": "iPhone"}, estado)
+    assert r.erro  # so a marca: o erro manda recomendar_aparelho
+    r = await amb.rodar("recomendar_aparelho", {}, r.estado)
+    assert r.conteudo["status"] == "precisa_orcamento"
+
+    estado = await _turno_do_cliente(amb, "até 1000", r.estado)
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "1000"}, estado)
+
+    assert not r.erro and "Moto" not in str(r.conteudo)
+    assert r.conteudo["principal"]["modelo"].startswith("iPhone")
+
+
+async def test_so_a_marca_vale_na_sugestao_de_entrada_quando_ignora_o_orcamento() -> None:
+    amb = await _loja_com_poucos_iphones()
+    estado = await _turno_do_cliente(amb, "quero um iPhone", VAZIO)
+    estado = replace(estado, perguntas_anteriores=("orcamento",))  # perguntou e ele ignorou
+    estado = await _turno_do_cliente(amb, "tanto faz", estado)
+    r = await amb.rodar("recomendar_aparelho", {}, estado)
+
+    assert r.conteudo["status"] == "sugestao_de_entrada"
+    assert all(o["modelo"].startswith("iPhone") for o in r.conteudo["opcoes"])
+    assert "Samsung" not in r.conteudo["texto_pronto"]
+
+
+async def test_marca_dita_na_1a_mensagem_vale_no_turno_do_uso() -> None:
+    """Caso de 2026-12-18: "to procurando uma sugestao de iphone para minha mae" (1a mensagem) e,
+    duas mensagens depois, "mais pra trabalho mesmo": a IA chamou recomendar_aparelho direto e a
+    fala do turno nao tinha a marca, entao a lista vinha com todas as marcas."""
+    amb = await _loja_com_poucos_iphones()
+    estado = await _turno_do_cliente(
+        amb, "to procurando uma sugestao de iphone para minha mae", VAZIO
+    )
+    estado = await _turno_do_cliente(amb, "mais pra trabalho mesmo", estado)
+    r = await amb.rodar(
+        "recomendar_aparelho",
+        {"uso": "trabalho"},
+        replace(estado, perguntas_anteriores=("orcamento",)),
+    )
+
+    assert r.conteudo["status"] == "sugestao_de_entrada"
+    assert all(o["modelo"].startswith("iPhone") for o in r.conteudo["opcoes"])
+
+
+async def test_modelo_da_ficha_tem_prioridade_sobre_a_marca_pedida() -> None:
+    amb = await _com_fala("tanto faz", ITENS_MIX)
+    ficha = VAZIO.ficha.com_interesse(modelo=ModeloAparelho.de("Moto G34", "Motorola"))
+    estado = replace(IGNOROU_O_ORCAMENTO, ficha=ficha, marca_pedida="Apple")
+    r = await amb.rodar("recomendar_aparelho", {}, estado)
+    assert all(o["modelo"].startswith("Moto") for o in r.conteudo["opcoes"])
 
 
 async def test_cor_em_portugues_na_recomendacao_e_no_upgrade() -> None:

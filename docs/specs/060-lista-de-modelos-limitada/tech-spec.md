@@ -84,9 +84,10 @@ Nenhuma.
 - `ja_resolvido` do ORCAMENTO vale também para o passo ORCAMENTO do `_nao_tem` (sem equivalente) quando a ficha já tem `orcamento_max`.
 - `registrar_interesse` com um modelo fora do estoque segue pelo `_nao_tem_o_modelo` (até 3 equivalentes), sem passar pelo erro do `_modelo_da_loja`.
 - O caso do eval de passo usa 6 iPhones no estoque, não 35 (o JSON fica curto; o teste de unidade usa os 35).
+- Rodada 1 da revisão: a marca pedida se perdia até a recomendação (num estoque com várias marcas, "quero um iPhone" e depois "até 1000" recomendava um Moto G34). Agora o estado guarda `marca_pedida`: o gancho de entrada `turno/marca_pedida.py` grava a última marca dita (`marca_desejada`), e `recomendacao._marca_pedida` procura na fala do turno, depois no modelo da ficha e por fim em `estado.marca_pedida`. Por isso o `recomendar_aparelho` muda (só a leitura da marca); `domain/recomendacao.py` continua igual.
 
 ## Fora do escopo técnico
-- `recomendar_aparelho` e `domain/recomendacao.py` não mudam.
+- `domain/recomendacao.py` não muda (o `recomendar_aparelho` só muda a leitura da marca; ver "Desvios aceitos").
 - A lista de cores (`etapa: cores`) continua mostrando todas.
 - `_nao_tem` e os equivalentes, já limitados a 3.
 

@@ -239,16 +239,19 @@ def _sugestao_de_entrada(
     return conteudo, Candidato(Passo.ESCOLHER_OPCAO, "recomendacao")
 
 
-def _marca_pedida(ficha: Ficha, ctx: ContextoFerramentas) -> str | MarcaAmbigua | None:
-    """A marca que o cliente pediu: a da fala do turno ("um iPhone bom") ou a do modelo da ficha.
+def _marca_pedida(estado: EstadoAtendimento, ctx: ContextoFerramentas) -> str | MarcaAmbigua | None:
+    """A marca que o cliente pediu: a da fala do turno ("um iPhone bom"), a do modelo da ficha ou a
+    ultima que ele disse em qualquer mensagem (`estado.marca_pedida`, gravada pelo gancho
+    `marca_pedida`: so a marca nao vira modelo na ficha e o turno do orcamento ou do uso nao a
+    traz).
 
     `MarcaAmbigua`: ele citou duas marcas ("iPhone ou Samsung?") e o codigo nao escolhe."""
     if ctx.fala_do_cliente:
         achada = marca_desejada(ctx.fala_do_cliente)
         if achada is not None:
             return achada
-    modelo = ficha.interesse.modelo
-    return None if modelo is None else modelo.marca
+    modelo = estado.ficha.interesse.modelo
+    return estado.marca_pedida if modelo is None else modelo.marca
 
 
 def _pediu_barato(ficha: Ficha, ctx: ContextoFerramentas) -> bool:
@@ -289,7 +292,7 @@ async def _recomendar_aparelho(
     novo = replace(estado, ficha=ficha)
     orcamento = ficha.orcamento_max
     itens = await com_preco_a_vista(ctx, await itens_da_loja(ctx))
-    marca = _marca_pedida(ficha, ctx)
+    marca = _marca_pedida(novo, ctx)
     if isinstance(marca, MarcaAmbigua):
         fatos, passo = _pedir_marca(marca)  # nao escolhe a primeira
         return _Saida(fatos, novo, passo)
