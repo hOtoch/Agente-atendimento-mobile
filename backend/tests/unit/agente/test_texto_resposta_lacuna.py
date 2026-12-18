@@ -107,3 +107,73 @@ async def test_ficha_de_confirmacao_da_loja_demo_passa_intacta() -> None:
     saida = validar_saida(ficha)
     assert saida.texto == ficha
     assert saida.correcoes == ()
+
+
+# --- revisao do PR #501, rodada 1: a lacuna nao toca nas mensagens prontas do codigo ----------
+
+
+def _acordo_com_endereco(endereco: str) -> dict[str, object]:
+    return {
+        "aparelho": {
+            "sku": "IP15-256-ROSA",
+            "modelo": "iPhone 15",
+            "capacidade": "256GB",
+            "cor": "Rosa",
+            "condicao": "novo",
+        },
+        "troca": {"status": "sem_troca", "aparelho_usado": "Sem aparelho na troca"},
+        "forma_escolhida": {"rotulo": "Pix ou dinheiro à vista", "valor_a_vista": "R$ 3.100,00"},
+        "pagamento": {"tipo": "pix", "parcelas": None, "bandeira": None, "entrada": None},
+        "data_prevista": None,
+        "informado": {
+            "endereco": endereco,
+            "horarios": "seg: 09:00-18:00; sab: 09:00-14:00",
+            "chave_pix": {
+                "tipo": "email",
+                "chave": "pix@lojademo.exemplo",
+                "favorecido": "Loja Demo Celulares",
+            },
+        },
+    }
+
+
+def test_fechamento_com_endereco_entre_colchetes_passa_intacto_com_a_chave_pix() -> None:
+    """Revisao do PR #501 (2026-12-18): o endereco da loja com "[Loja 12]" fazia a lacuna apagar a
+    linha do endereco; o texto deixava de conter o fechamento e o filtro da chave Pix apagava
+    tambem "Chave:" e "Favorecido:". O cliente ficava sem o Pix."""
+    msg = mensagem_fechamento(
+        _acordo_com_endereco("Rua das Palmeiras, 123 [Loja 12], Centro"), TipoPagamento.PIX
+    )
+    assert "[Loja 12]" in msg
+    r = validar_saida(msg, ContextoSaida(fechamento=msg, chaves_pix=("pix@lojademo.exemplo",)))
+    assert r.texto == msg
+    assert r.correcoes == ()
+
+
+def test_mensagem_pronta_com_colchete_passa_intacta() -> None:
+    """A ficha de confirmacao (ou outra mensagem pronta de ferramenta) com um nome do estoque
+    entre colchetes nao perde a linha."""
+    ficha = "Confira o pedido:\n📱 iPhone 13 128GB [vitrine], seminovo\nEstá tudo certo?"
+    r = validar_saida(ficha, ContextoSaida(mensagens_prontas=(ficha,)))
+    assert r.texto == ficha
+    assert LACUNA not in r.correcoes
+
+
+def test_texto_da_ia_fora_da_mensagem_pronta_ainda_perde_a_lacuna() -> None:
+    r = validar_saida(
+        "Sai por [preço à vista] no Pix. Fechamos?",
+        ContextoSaida(mensagens_prontas=("Confira o pedido:\n📱 iPhone 13 [vitrine]",)),
+    )
+    assert r.texto == "Fechamos?"
+    assert r.correcoes == (LACUNA,)
+
+
+def test_o_gancho_leva_a_mensagem_pronta_de_qualquer_ferramenta_ao_contexto() -> None:
+    from app.application.agente.turno.validacao_saida import _contexto
+
+    ficha = "Confira o pedido:\n📱 iPhone 13 128GB [vitrine], seminovo"
+    resultados = [
+        {"nome": "calcular_proposta", "erro": False, "saida": {"mensagem_ao_cliente": ficha}},
+        {"nome": "consultar_estoque", "erro": True, "saida": {"mensagem_ao_cliente": "x [y]"}},
+    ]
+    assert _contexto(VAZIO, resultados).mensagens_prontas == (ficha,)
