@@ -38,7 +38,7 @@ from app.application.cadastro_erp import (
     PendenteJaResolvido,
 )
 from app.application.cadastro_erp import LojaSemConexaoErp as CadastroSemConexaoErp
-from app.application.config.casos_de_uso import TaxasVemDoErp
+from app.application.config.casos_de_uso import EstoqueVemDoErp, TaxasVemDoErp
 from app.application.config.credencial_erp import CofreIndisponivel
 from app.application.config.modelos import ErroCampo, ErrosDeValidacao, LojaNaoEncontrada
 from app.application.config.vendedores_erp import (
@@ -310,6 +310,12 @@ def registrar_handlers(app: FastAPI) -> None:
     async def _taxas_do_erp(_: Request, exc: TaxasVemDoErp) -> JSONResponse:
         # `mensagem` no topo e o texto pronto para o painel (a tabela vem do ERP, so leitura)
         corpo = _corpo([ErroCampo("taxas", str(exc))], codigo="taxas_do_erp", mensagem=str(exc))
+        return JSONResponse(corpo, status_code=409)
+
+    @app.exception_handler(EstoqueVemDoErp)
+    async def _estoque_do_erp(_: Request, exc: EstoqueVemDoErp) -> JSONResponse:
+        # `mensagem` no topo e o texto pronto para o painel (o estoque vem do ERP, so leitura)
+        corpo = _corpo([ErroCampo("estoque", str(exc))], codigo="estoque_do_erp", mensagem=str(exc))
         return JSONResponse(corpo, status_code=409)
 
     @app.exception_handler(ConexaoErpNaoConfigurada)

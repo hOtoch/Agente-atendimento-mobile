@@ -2672,11 +2672,23 @@ export interface components {
         "EstoqueSchema-Input": {
             /** Estoque */
             estoque: components["schemas"]["LinhaEstoqueSchema-Input"][];
+            /**
+             * Origem
+             * @default loja
+             * @enum {string}
+             */
+            origem: "erp" | "loja";
         };
         /** EstoqueSchema */
         "EstoqueSchema-Output": {
             /** Estoque */
             estoque: components["schemas"]["LinhaEstoqueSchema-Output"][];
+            /**
+             * Origem
+             * @default loja
+             * @enum {string}
+             */
+            origem: "erp" | "loja";
         };
         /**
          * Etapa

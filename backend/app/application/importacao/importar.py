@@ -10,7 +10,7 @@ from uuid import UUID
 
 from app.application.catalogo_estoque import normalizar_catalogo
 from app.application.config import validacao
-from app.application.config.casos_de_uso import CasosDeUsoConfig
+from app.application.config.casos_de_uso import MENSAGEM_ESTOQUE_DO_ERP, CasosDeUsoConfig
 from app.application.config.modelos import ErroCampo, ErrosDeValidacao, LojaNaoEncontrada
 from app.application.importacao.portas import LINHA, LeitorPlanilha
 
@@ -95,7 +95,7 @@ class ImportarPlanilha:
             case "taxas":
                 erros, resumo, gravar = await self._taxas(loja_id, conteudo)
             case "estoque":
-                erros, resumo, gravar = self._estoque(loja_id, conteudo)
+                erros, resumo, gravar = await self._estoque(loja_id, conteudo)
         if erros:
             return RelatorioImportacao(False, erros, resumo)
         if modo == "aplicar":
@@ -133,9 +133,12 @@ class ImportarPlanilha:
 
         return erros, resumo, gravar
 
-    def _estoque(
+    async def _estoque(
         self, loja_id: UUID, conteudo: bytes
     ) -> tuple[list[ErroCampo], dict[str, Any], Acao]:
+        if await self._casos.estoque_vem_do_erp(loja_id):
+            # spec 058: com conexao ERP salva o estoque vem do ERP; a planilha nao grava
+            return [ErroCampo("estoque", MENSAGEM_ESTOQUE_DO_ERP)], {}, _nada
         leitura = self._leitor.ler_estoque(conteudo)
         erros = list(leitura.erros)
         if not leitura.entradas and not erros:

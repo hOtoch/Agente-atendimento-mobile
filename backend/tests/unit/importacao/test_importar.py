@@ -220,3 +220,31 @@ async def test_taxas_com_opcao_desligada_ou_da_planilha_gravam_normalmente() -> 
     )
     assert r.ok and "avisos" not in r.resumo
     assert len((await casos.obter_taxas(loja)).taxas) == 2
+
+
+async def test_estoque_com_erp_recusa_a_planilha_e_nao_grava() -> None:
+    """Spec 058: com conexao ERP salva o estoque vem do ERP; a planilha traz o erro e nada grava."""
+    conexoes = MemoriaConexaoErp()
+    casos = criar_casos_em_memoria(conexoes_erp=conexoes)
+    loja = await casos.criar_loja("Loja")
+    await conexoes.salvar(ConexaoErp(loja_id=loja, system_unit_id=4))
+    imp = ImportarPlanilha(casos, LeitorXlsx())
+    planilha = estoque_xlsx(ESTOQUE_OK)
+    texto = "O estoque desta loja vem do ERP. Para mudar um aparelho, use a tela Estoque."
+
+    for modo in ("validar", "aplicar"):
+        r = await imp.executar(loja, "estoque", planilha, modo)  # type: ignore[arg-type]
+        assert not r.ok
+        assert [(e.caminho, e.mensagem) for e in r.erros] == [("estoque", texto)]
+    assert await casos.obter_estoque(loja) == []
+
+
+async def test_estoque_sem_erp_continua_gravando() -> None:
+    conexoes = MemoriaConexaoErp()
+    casos = criar_casos_em_memoria(conexoes_erp=conexoes)  # repositorio ligado, sem conexao salva
+    loja = await casos.criar_loja("Loja")
+    r = await ImportarPlanilha(casos, LeitorXlsx()).executar(
+        loja, "estoque", estoque_xlsx(ESTOQUE_OK), "aplicar"
+    )
+    assert r.ok
+    assert len(await casos.obter_estoque(loja)) == 2

@@ -6,7 +6,8 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.application.config.casos_de_uso import CasosDeUsoConfig
+from app.application.config import validacao
+from app.application.config.casos_de_uso import CasosDeUsoConfig, EstoqueVemDoErp
 from app.application.config.entradas import (
     EntradaLinhaEstoque,
     EntradaLinhaMapeamento,
@@ -14,7 +15,11 @@ from app.application.config.entradas import (
     EntradaPreco,
     EntradaTaxa,
 )
-from app.application.config.memoria import MemoriaIntegracaoEstoque, criar_casos_em_memoria
+from app.application.config.memoria import (
+    MemoriaConexaoErp,
+    MemoriaIntegracaoEstoque,
+    criar_casos_em_memoria,
+)
 from app.application.config.modelos import (
     ErrosDeValidacao,
     ItemChecklist,
@@ -22,6 +27,7 @@ from app.application.config.modelos import (
     PerfilLoja,
 )
 from app.domain.bandeira import Bandeira
+from app.domain.conexao_erp import ConexaoErp
 from app.domain.estoque import Condicao
 from app.domain.pagamento import DescontoPixPercentual, DescontoPixValor
 from app.domain.troca import SEM
@@ -539,12 +545,87 @@ async def test_checklist_vendedores_somam_100(casos: CasosDeUsoConfig) -> None:
     assert estado(await casos.checklist(loja))["vendedores"] is True
 
 
-async def test_checklist_estoque_ou_erp_configurado(casos: CasosDeUsoConfig) -> None:
+def _casos_com_erp() -> tuple[CasosDeUsoConfig, MemoriaConexaoErp]:
+    conexoes = MemoriaConexaoErp()
+    return criar_casos_em_memoria(conexoes_erp=conexoes), conexoes
+
+
+async def _conectar_erp(conexoes: MemoriaConexaoErp, loja: UUID, **campos: object) -> None:
+    await conexoes.salvar(ConexaoErp(loja_id=loja, system_unit_id=4, **campos))  # type: ignore[arg-type]
+
+
+async def test_checklist_estoque_com_erp_e_zero_itens_fica_pendente() -> None:
+    casos, conexoes = _casos_com_erp()
+    loja = await nova_loja(casos)
+    await _conectar_erp(conexoes, loja)  # conexao salva, ativa ou nao
+    item = next(i for i in await casos.checklist(loja) if i.chave == "estoque")
+    assert item.completo is False
+    assert item.detalhe == "confirme os aparelhos pendentes na tela Estoque"
+
+
+async def test_checklist_estoque_com_erp_e_itens_fica_completo() -> None:
+    casos, conexoes = _casos_com_erp()
+    loja = await nova_loja(casos)
+    await _conectar_erp(conexoes, loja, ativo=True)
+    await casos.estoque.substituir(  # a sincronizacao grava direto no repositorio
+        loja, validacao.montar_estoque([linha_estoque(), linha_estoque(sku="X2")])
+    )
+    item = next(i for i in await casos.checklist(loja) if i.chave == "estoque")
+    assert item.completo is True
+    assert item.detalhe == "2 aparelho(s) vindos do ERP."
+
+
+async def test_checklist_estoque_sem_erp_continua_como_antes(casos: CasosDeUsoConfig) -> None:
+    loja = await nova_loja(casos)
+    vazio = next(i for i in await casos.checklist(loja) if i.chave == "estoque")
+    assert vazio.completo is False
+    await casos.atualizar_estoque(loja, [linha_estoque()])
+    cheio = next(i for i in await casos.checklist(loja) if i.chave == "estoque")
+    assert cheio.completo is True
+    assert cheio.detalhe == "1 item(ns) no estoque."
+
+
+async def test_checklist_nao_le_mais_a_integracao_para_o_estoque(casos: CasosDeUsoConfig) -> None:
+    """Spec 058: a regra e a conexao salva; `erp_configurado` da porta nao decide mais."""
     loja = await nova_loja(casos)
     integracao = casos.integracao
     assert isinstance(integracao, MemoriaIntegracaoEstoque)
     integracao.erp_ativo = True
-    assert estado(await casos.checklist(loja))["estoque"] is True
+    assert estado(await casos.checklist(loja))["estoque"] is False
+
+
+async def test_estoque_vem_do_erp_segue_a_conexao_salva() -> None:
+    casos, conexoes = _casos_com_erp()
+    loja = await nova_loja(casos)
+    assert await casos.estoque_vem_do_erp(loja) is False
+    await _conectar_erp(conexoes, loja, ativo=False)
+    assert await casos.estoque_vem_do_erp(loja) is True
+    assert await criar_casos_em_memoria().estoque_vem_do_erp(uuid4()) is False  # sem repositorio
+
+
+async def test_atualizar_estoque_com_erp_recusa_antes_de_validar_e_nao_grava() -> None:
+    casos, conexoes = _casos_com_erp()
+    loja = await nova_loja(casos)
+    await casos.atualizar_estoque(loja, [linha_estoque()])
+    await _conectar_erp(conexoes, loja)
+    with pytest.raises(EstoqueVemDoErp) as exc:
+        # linha invalida: a recusa vem antes da validacao (nao e ErrosDeValidacao)
+        await casos.atualizar_estoque(loja, [linha_estoque(condicao="usado")])
+    assert str(exc.value) == (
+        "O estoque desta loja vem do ERP. Para mudar um aparelho, use a tela Estoque."
+    )
+    assert [x.sku for x in await casos.obter_estoque(loja)] == ["IP16-128-PT"]
+
+
+async def test_obter_estoque_da_loja_traz_a_origem() -> None:
+    casos, conexoes = _casos_com_erp()
+    loja = await nova_loja(casos)
+    await casos.atualizar_estoque(loja, [linha_estoque()])
+    da_loja = await casos.obter_estoque_da_loja(loja)
+    assert da_loja.origem == "loja"
+    assert [x.sku for x in da_loja.linhas] == ["IP16-128-PT"]
+    await _conectar_erp(conexoes, loja)
+    assert (await casos.obter_estoque_da_loja(loja)).origem == "erp"
 
 
 async def test_checklist_mapeamento_avisa_sku_externo_pendente(casos: CasosDeUsoConfig) -> None:

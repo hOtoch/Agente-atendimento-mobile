@@ -215,7 +215,7 @@ _POR_CHECKLIST: Mapping[Aba, tuple[str, ...]] = {
     Aba.PAGAMENTO: ("pagamento",),
     Aba.TAXAS: ("taxas",),
     Aba.TROCA: ("tabela_troca",),
-    Aba.ESTOQUE: ("estoque", "mapeamento_sku"),
+    Aba.ESTOQUE: ("estoque",),
 }
 
 _PENDENCIA_PADRAO: Mapping[str, str] = {

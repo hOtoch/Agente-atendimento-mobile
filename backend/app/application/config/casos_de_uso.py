@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, NamedTuple
 from uuid import UUID
 
 from app.application.config import validacao
@@ -62,6 +62,28 @@ class TaxasVemDoErp(Exception):
 
     def __init__(self) -> None:
         super().__init__(MENSAGEM_TAXAS_DO_ERP)
+
+
+MENSAGEM_ESTOQUE_DO_ERP = (
+    "O estoque desta loja vem do ERP. Para mudar um aparelho, use a tela Estoque."
+)
+
+
+class EstoqueVemDoErp(Exception):
+    """A loja tem conexao com o ERP salva (spec 058): a sincronizacao regrava o estoque.
+
+    A grade e a planilha ficam recusadas; os aparelhos se ajustam pela tela Estoque.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(MENSAGEM_ESTOQUE_DO_ERP)
+
+
+class EstoqueDaLoja(NamedTuple):
+    """As linhas do estoque local e de onde elas vem."""
+
+    linhas: list[LinhaEstoqueLocal]
+    origem: Literal["erp", "loja"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -259,10 +281,25 @@ class CasosDeUsoConfig:
         await self._loja(loja_id)
         return await self.estoque.listar(loja_id)
 
+    async def estoque_vem_do_erp(self, loja_id: UUID) -> bool:
+        """Ha conexao com o ERP salva (ativa ou nao): a sincronizacao regrava o estoque."""
+        if self.conexoes_erp is None:
+            return False
+        return await self.conexoes_erp.obter(loja_id) is not None
+
+    async def obter_estoque_da_loja(self, loja_id: UUID) -> EstoqueDaLoja:
+        """As linhas e a origem (`erp` com conexao salva, senao `loja`), para a tela."""
+        linhas = await self.obter_estoque(loja_id)
+        origem: Literal["erp", "loja"] = "erp" if await self.estoque_vem_do_erp(loja_id) else "loja"
+        return EstoqueDaLoja(linhas, origem)
+
     async def atualizar_estoque(
         self, loja_id: UUID, entradas: Sequence[EntradaLinhaEstoque]
     ) -> list[LinhaEstoqueLocal]:
+        """`EstoqueVemDoErp` com conexao ERP salva (nada e validado nem gravado)."""
         await self._loja(loja_id)
+        if await self.estoque_vem_do_erp(loja_id):
+            raise EstoqueVemDoErp
         linhas = validacao.montar_estoque(entradas)
         await self.estoque.substituir(loja_id, linhas)
         return linhas
@@ -315,7 +352,7 @@ class CasosDeUsoConfig:
         troca = await self.config.obter_tabela_troca(loja_id)
         estoque = await self.estoque.listar(loja_id)
         pesos = await self.vendedores.pesos_ativos(loja_id)
-        erp = await self.integracao.erp_configurado(loja_id)
+        erp = await self.estoque_vem_do_erp(loja_id)
         pendentes = await self.integracao.skus_externos_sem_mapeamento(loja_id)
         return [
             _item_perfil(perfil),
@@ -426,7 +463,11 @@ def _item_troca(troca: TabelaTroca) -> ItemChecklist:
 def _item_estoque(itens: int, erp: bool) -> ItemChecklist:
     rotulo = "Estoque"
     if erp:
-        return ItemChecklist("estoque", rotulo, True, "Estoque vem do ERP configurado.")
+        if itens == 0:
+            return ItemChecklist(
+                "estoque", rotulo, False, "confirme os aparelhos pendentes na tela Estoque"
+            )
+        return ItemChecklist("estoque", rotulo, True, f"{itens} aparelho(s) vindos do ERP.")
     if itens == 0:
         return ItemChecklist(
             "estoque", rotulo, False, "Nenhum item no estoque e nenhum ERP configurado."

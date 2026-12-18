@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
@@ -170,8 +170,11 @@ def _troca_out(t: TabelaTroca) -> s.TrocaSchema:
     )
 
 
-def _estoque_out(linhas: list[LinhaEstoqueLocal]) -> s.EstoqueSchema:
+def _estoque_out(
+    linhas: list[LinhaEstoqueLocal], origem: Literal["erp", "loja"] = "loja"
+) -> s.EstoqueSchema:
     return s.EstoqueSchema(
+        origem=origem,
         estoque=[
             s.LinhaEstoqueSchema(
                 sku=x.sku,
@@ -185,7 +188,7 @@ def _estoque_out(linhas: list[LinhaEstoqueLocal]) -> s.EstoqueSchema:
                 bateria_pct=x.bateria_pct,
             )
             for x in linhas
-        ]
+        ],
     )
 
 
@@ -327,7 +330,8 @@ async def atualizar_troca(
 
 @router.get("/lojas/{loja_id}/config/estoque", response_model=s.EstoqueSchema)
 async def obter_estoque(loja_id: UUID, casos: Casos) -> s.EstoqueSchema:
-    return _estoque_out(await casos.obter_estoque(loja_id))
+    da_loja = await casos.obter_estoque_da_loja(loja_id)
+    return _estoque_out(da_loja.linhas, da_loja.origem)
 
 
 @router.put("/lojas/{loja_id}/config/estoque", response_model=s.EstoqueSchema)
