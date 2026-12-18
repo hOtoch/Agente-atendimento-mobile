@@ -121,7 +121,7 @@ A página é sempre escura, qualquer que seja o tema do painel. **Quem já entro
 
 ## Tela: Hoje (`/hoje`)
 
-**Para que serve:** é a **primeira tela** de quem entra: em poucos segundos mostra como está o dia e quem precisa de você agora. Depois do login, da troca de senha e da entrada `/inicio`, o lojista que já enviou o onboarding cai aqui; quem ainda não enviou abre em **Minha loja**, e o admin abre em **Lojas** (e cai no Hoje ao abrir uma loja). A tela se atualiza em tempo real, como o Quadro.
+**Para que serve:** é a **primeira tela** de quem entra: em poucos segundos mostra como está o dia e quem precisa de você agora. Depois do login, da troca de senha e da entrada `/inicio`, o lojista que já enviou o onboarding cai aqui; quem ainda não enviou abre em **Minha loja**, e o admin abre em **Lojas** (e cai no Hoje ao abrir uma loja). A tela se atualiza em tempo real, como o Quadro. **As conversas do Simulador (teste) não entram em nenhum número daqui**, nem no "Precisa de você" (spec 057).
 
 | Bloco | O que mostra |
 |---|---|
@@ -154,6 +154,8 @@ No topo há dois botões, **Quadro** e **Lista**, e o botão **Testar a IA** (ab
 | Lista | Ler, assumir e responder (a caixa de entrada descrita abaixo) | Botão **Lista**, `?visao=lista` ou clicar no nome de um cartão (o endereço com `?lead=` abre sempre a Lista) |
 
 A visão escolhida fica no endereço da página, então dá para guardar ou compartilhar o link.
+
+**As conversas do Simulador não aparecem aqui** (spec 057): nem no Quadro, nem na Lista, nem na tela Hoje. Só clientes que chegaram pelo WhatsApp (ou outro canal real) viram cartão. Isso vale também para as conversas de teste que já existiam: elas somem no deploy, sem apagar nada do banco (o filtro é na leitura).
 
 ### Como a tela é organizada (visão Lista)
 
@@ -403,7 +405,7 @@ Dono (gerente) e admin geral fazem do mesmo jeito. A tela é a mesma em dois lug
 
 ## Tela: Simulador (`/simulador`)
 
-**Para que serve:** **testar o atendimento sem WhatsApp**. Você conversa como se fosse um cliente e a IA responde com as regras reais da loja. **Funciona mesmo antes da liberação da loja**: o Simulador é o único lugar onde a IA responde enquanto a equipe ainda não liberou o agente. **Cada conversa nova vira um cliente no Quadro** (e aparece em Conversas), então dá para testar também o assumir/devolver.
+**Para que serve:** **testar o atendimento sem WhatsApp**. Você conversa como se fosse um cliente e a IA responde com as regras reais da loja. **Funciona mesmo antes da liberação da loja**: o Simulador é o único lugar onde a IA responde enquanto a equipe ainda não liberou o agente. **A conversa de teste não aparece no Quadro, em Conversas nem em Hoje, não entra nos números do Desempenho e, se a IA chamar um vendedor, ninguém é avisado no WhatsApp** (spec 057): quem testa não suja o painel da loja nem incomoda a equipe. Por isso, **não dá para testar o assumir/devolver pelo Simulador**; isso se vê com um cliente real do WhatsApp.
 
 **O que tem** (duas colunas; no celular a barra de depuração abre numa gaveta pelo botão **Depuração**):
 
@@ -441,7 +443,7 @@ Use **Nova conversa** no chat; e, se quiser limpar o cliente antigo, **Resetar c
 
 **Para que serve:** responder "**como a IA está atendendo?**", sempre comparando com o período anterior de mesmo tamanho.
 
-**Como usar:** escolha o período **7 dias**, **30 dias** (padrão) ou **90 dias**; o intervalo exato aparece ao lado. Ao trocar, os números atuais ficam esmaecidos até os novos chegarem. Sem conversas no período, aparece "Ainda não há dados neste período".
+**Como usar:** escolha o período **7 dias**, **30 dias** (padrão) ou **90 dias**; o intervalo exato aparece ao lado. Ao trocar, os números atuais ficam esmaecidos até os novos chegarem. Sem conversas no período, aparece "Ainda não há dados neste período". **Conversas do Simulador não contam em nenhum número** desta tela (leads novos, funil, mensagens, custo, horários, acordos, handoffs; spec 057).
 
 **Menos texto (spec 021).** Cada gráfico tem só o **título**, um botão **"?"** ao lado dele (a explicação abre ali, fechada por padrão) e, quando faz sentido, o **número do período em destaque** logo abaixo do título: "12 conversas novas no período", "US$ 3,40 no período", "1,8 s em média no período". O que é de custo, uso e erro técnico ficou fora do caminho do dono da loja: vai para o bloco fechado **Detalhes técnicos**, no fim da tela.
 

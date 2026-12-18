@@ -4,7 +4,7 @@
 
 ## Visão geral (para quem não é técnico)
 
-O **Simulador** é a tela do painel onde o dono da loja conversa com a IA **como se fosse um cliente**, sem usar o WhatsApp. Cada conversa nova vira um lead de verdade no Kanban e em Conversas. Antes do M17 existia também um **link público** (`/chat/<loja>`) para um avaliador testar sem login; ele **foi removido**: hoje só quem está logado na loja conversa com a IA pelo navegador.
+O **Simulador** é a tela do painel onde o dono da loja conversa com a IA **como se fosse um cliente**, sem usar o WhatsApp. A conversa gravada é um lead de canal `webchat`, mas desde a spec 057 ela é **conversa de teste**: não aparece no Kanban, em Conversas nem em Hoje, não entra no Desempenho e não aciona vendedor (ver "Conversa de teste fora do painel" abaixo). Antes do M17 existia também um **link público** (`/chat/<loja>`) para um avaliador testar sem login; ele **foi removido**: hoje só quem está logado na loja conversa com a IA pelo navegador.
 
 O que mudou no M17 é a **barra de depuração**, ao lado do chat. Ela mostra, em tempo real, o que a IA fez em cada resposta:
 
@@ -32,6 +32,7 @@ Em telas largas (a partir do breakpoint `lg`) o chat ocupa ~60% e a barra ~40%, 
 | Arquivo | Papel |
 |---|---|
 | `backend/app/application/simulador/depuracao.py` | `ResumoRastro`, `resumir_rastro` (função pura), porta `LocalizadorLeadSimulador` + fake em memória, porta `PainelDepuracao`, `Depuracao`, erro `SessaoSimuladorNaoEncontrada`, caso de uso `ConsultarDepuracao` |
+| `backend/app/application/simulador/conversa_de_teste.py` | Spec 057: `CANAIS_DE_TESTE` (`{Canal.WEBCHAT}`) e `e_conversa_de_teste(canal)`, a regra única do que é conversa de teste |
 | `backend/app/adapters/outbound/db/simulador.py` | `LocalizadorLeadSimuladorSql`: acha o lead da sessão por `(loja_id, canal='webchat', telefone=sessao)`; `CANAL_SIMULADOR = "webchat"` |
 | `backend/app/adapters/inbound/http/simulador.py` | Router `/lojas/{loja_id}/simulador`: `POST /sessoes` e `GET /sessoes/{sessao}/depuracao` |
 | `backend/app/adapters/inbound/http/schemas_simulador.py` | `DepuracaoSchema` e `ResumoRastroSchema` (reusam `DetalheLeadSchema` e `TurnoRastroSchema`); `custo_usd` trafega como string |
@@ -138,6 +139,30 @@ Por que duas buscas: o rastro é gravado pelo observador do **fim da rodada**, q
 
 Estados da barra (`StatusDepuracao`): `vazio` ("Aguardando a primeira resposta"; sem sessão, ou `lead_id` nulo), `carregando`, `erro` ("Não foi possível carregar" + Tentar de novo; inclui o 404 de sessão expirada) e `pronto`. Lead sem `detalhe` mostra "Ficha indisponível" na aba Ficha.
 
+## Conversa de teste fora do painel (spec 057)
+
+**Para quem não é técnico:** o Simulador é um ensaio. A conversa dele fica guardada (a barra de depuração e o "Apontar erro" precisam dela), mas **não é um cliente da loja**: some do quadro, da lista, da tela Hoje e dos números do Desempenho, e nunca vira aviso para vendedor. Analogia: o ensaio geral de uma peça não entra na bilheteria.
+
+**Técnico:** a regra é uma função só, `e_conversa_de_teste(canal)` em `backend/app/application/simulador/conversa_de_teste.py` (`webchat` = Simulador, porque o chat público saiu no M17). Ela é aplicada em quatro pontos de **leitura**, sem migration e sem tocar o banco (por isso as conversas antigas de produção somem no deploy):
+
+| Onde | O que muda | Arquivo |
+|---|---|---|
+| Kanban, `GET /leads` e `GET /leads/pendencias` (e a tela Hoje, que usa o mesmo `useKanban`) | `CasosPainel._visiveis` descarta o lead de teste antes do recorte por papel | `application/painel/casos_de_uso.py` |
+| Tempo real (SSE) | `FiltroEventosPainel` vale para **todos os papéis** e não entrega `MensagemNova`/`EtapaMudou` de lead de teste ([painel-api.md](painel-api.md)) | `application/painel/filtro_eventos.py`, `http/painel.py` |
+| Handoff | `NotificarVendedorNoHandoff.handoff_solicitado` sai cedo: não sorteia vendedor, não publica `DonoMudou` e não manda WhatsApp (o `chamar_vendedor` ainda põe a conversa em "aguardando vendedor", sem id) | `application/notificar_vendedor.py` |
+| Desempenho | todas as consultas de `LeitorMetricasSql` excluem o canal `CANAL_SIMULADOR` | `adapters/outbound/db/metricas.py` |
+
+`CasosPainel.detalhe` e `RepositorioPainel.obter_lead` **não filtram**: a barra de depuração, o "Apontar erro" e um link direto `?lead=<id>` continuam abrindo a conversa de teste.
+
+```mermaid
+graph LR
+  R["e_conversa_de_teste(canal)"] --> K["CasosPainel._visiveis<br/>(Kanban, leads, pendências, Hoje)"]
+  R --> S["FiltroEventosPainel<br/>(SSE, todo papel)"]
+  R --> H["NotificarVendedorNoHandoff<br/>(sai cedo)"]
+  M["CANAL_SIMULADOR = webchat"] --> D["LeitorMetricasSql<br/>(Desempenho)"]
+  X["detalhe / obter_lead / barra de depuração"] -. "sem filtro" .-> L["lead de teste"]
+```
+
 ## Integração com outros módulos
 
 ```mermaid
@@ -177,11 +202,16 @@ Nenhuma variável nova. `RASTRO_DIAS` (padrão 30) define até quando o rastro e
 - **Sessão do Redis perdida (`FLUSHDB`, expiração) gera 404** no chat e na barra; o painel mostra erro na barra e o chat segue mostrando o histórico local, mas a IA fica calada até "Nova conversa" (mesma pegadinha de [onboarding.md](onboarding.md)).
 - **O lead é achado por `telefone = sessão` no canal `webchat`.** Depende de `uuid4().hex` ter 32 caracteres (limite de `leads.telefone`). "Recomeçar do zero" apaga o lead e a barra volta a "vazio"; se o lead some no meio de uma consulta (entre `obter_lead` e `detalhe`/`rastro.listar`), o `LeadNaoEncontrado` é tratado como `Depuracao` vazia, sem 404.
 - **`SeloEquaitor` ficou sem uso em tela** (só na vitrine do design system) depois do fim do chat público.
-- **Leads antigos do chat público** continuam no banco (canal `webchat`) e aparecem em Kanban e Conversas; não são apagados.
+- **Leads antigos do chat público** continuam no banco (canal `webchat`); desde a spec 057 não aparecem em Kanban, Conversas, Hoje nem Desempenho (o filtro é de leitura, nada é apagado).
 - **O "Apontar erro" do simulador depende da depuração (spec 033).** O SSE do chat não traz o `mensagem_id`; o botão só aparece nas respostas que `casarMensagensDaIa` liga às mensagens gravadas que a depuração devolveu (n-ésima resposta do chat = n-ésima mensagem que não é do cliente, conferindo tipo e texto). Barra fechada ou com falha, ou a 1ª resposta ainda não gravada: sem botão. O apontamento do simulador nasce com `origem = simulador` (canal `webchat` ou telefone `demo:`).
+- **Duas regras de "é do Simulador" (spec 057).** O painel e o Desempenho usam só o canal `webchat` (`e_conversa_de_teste`, `CANAL_SIMULADOR`); o `origem = simulador` dos apontamentos usa `webchat` **ou** telefone `demo:`. Os leads `demo:` do `popular_metricas_demo.py` que nasceram em `whatsapp` (80%) continuam aparecendo no painel e no Desempenho; os 20% gerados em `webchat` somem das duas telas (a tech-spec 057 dizia que os `demo:` continuavam no Desempenho; só vale para os de WhatsApp).
+- **Handoff do simulador continua sem vendedor, mas o resto roda.** Só a distribuição e o aviso saíram. A exportação ao ERP (`ExportarHandoffParaErp`), o follow-up, o retorno automático e a varredura de mensagens sem resposta não foram alterados para o canal de teste (fora do escopo da spec 057).
+- **Sem teste de assumir/devolver pelo Simulador.** O dono não vê a conversa de teste em Conversas, então não tem como assumi-la pela tela; quem precisar do fluxo usa um cliente real (ou abre o `?lead=<id>` direto).
+- **Canal novo de teste entra em `CANAIS_DE_TESTE`.** Se um dia o Simulador usar outro canal, a regra, o SQL do Desempenho (`CANAL_SIMULADOR` é uma constante só do `webchat`) e o gancho precisam acompanhar: hoje o SQL não lê `CANAIS_DE_TESTE`.
 
 ## Specs relacionadas
 
 - [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — Simulador com barra de depuração e fim do chat público (milestone M17, issues #159 a #163) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).
 - [033-erros-apontados](../specs/033-erros-apontados/prd.md) — `ChatWeb` recebe `mensagensDaConversa` e liga o "Apontar erro" nas respostas da IA ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).
 - [034-horario-da-ia](../specs/034-horario-da-ia/prd.md) — a sessão do simulador **ignora o horário da IA**: a `GuardaLiberacao.situacao_ia` devolve `atende` mesmo fora do horário ([horario-ia.md](horario-ia.md)).
+- [057-simulador-fora-do-painel](../specs/057-simulador-fora-do-painel/prd.md) — conversas do Simulador fora do Kanban, de Conversas, de Hoje, do SSE, do aviso ao vendedor e do Desempenho (`conversa_de_teste.py`) (EQ-437, EQ-438, EQ-439) ([tech-spec](../specs/057-simulador-fora-do-painel/tech-spec.md)).

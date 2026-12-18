@@ -467,7 +467,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `id` | uuid | não | app | PK. |
 | `loja_id` | uuid | não | | FK para `lojas`. |
 | `nome` | varchar(200) | sim | | Nome do cliente (preenchido por `definir_nome_se_vazio`, truncado em 200). |
-| `telefone` | varchar(32) | não | | Identificador do contato **no canal**: telefone no WhatsApp; id de sessão no webchat (chat do Simulador; a barra de depuração acha o lead por `canal='webchat'` + `telefone=<sessão>`); id do usuário no Instagram. O nome da coluna é histórico. |
+| `telefone` | varchar(32) | não | | Identificador do contato **no canal**: telefone no WhatsApp; id de sessão no webchat (chat do Simulador; a barra de depuração acha o lead por `canal='webchat'` + `telefone=<sessão>`); desde a spec 057 todo lead `webchat` é **conversa de teste** e é filtrado na leitura (Kanban, lista, Hoje, SSE e Desempenho; nada é gravado no banco para marcar isso); id do usuário no Instagram. O nome da coluna é histórico. |
 | `canal` | varchar(32) | não | | `whatsapp`, `webchat`, `instagram` (valor de `Canal`). Sem CHECK no banco. |
 | `etapa` | varchar(32) | não | `'novo_contato'` | Etapa do kanban, **texto livre no banco** (veja seção 8). Valores do domínio: `novo_contato`, `interesse_identificado`, `interesse_qualificado`, `com_o_vendedor`, `venda_fechada` (`app/domain/kanban.py:13`). |
 | `dono` | varchar(16) | não | `'ia'` | Quem atende: `ia` ou `vendedor`. |

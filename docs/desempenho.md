@@ -33,7 +33,7 @@ só existe nos handoffs de acordo fechado). Nada fica no futuro.
 
 Sem mudar o schema:
 
-- todo lead criado tem o telefone `demo:NNNNNN` (prefixo que nunca é um telefone real);
+- todo lead criado tem o telefone `demo:NNNNNN` (prefixo que nunca é um telefone real); cerca de 80% nascem em `whatsapp` e 20% em `webchat`, e **os de `webchat` não aparecem no Desempenho nem no Kanban** desde a spec 057 (conversa do Simulador é excluída por canal; o script não foi alterado);
 - todo evento criado tem `payload.demo = true`;
 - conversas e mensagens nascem presas a esses leads (o `CASCADE` do banco as leva junto).
 
