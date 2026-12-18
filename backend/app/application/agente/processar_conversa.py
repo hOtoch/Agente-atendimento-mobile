@@ -764,7 +764,8 @@ class _Turno:
                         notas=notas,
                         agora=hora.agora,
                         situacao=hora.situacao,
-                        saudacao=hora.saudacao,
+                        # a abertura enviada neste turno ja cumprimentou (spec 056, EQ-442)
+                        saudacao=None if self._abertura_enviada else hora.saudacao,
                     )
                 )
             ],

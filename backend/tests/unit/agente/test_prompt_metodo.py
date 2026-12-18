@@ -174,11 +174,9 @@ def test_rapport_escuta_ativa_e_pergunta_no_fim() -> None:
     assert "`registrar_cliente(" in prefixo
 
 
-def test_apresentacao_pessoal_e_honestidade_sobre_ser_assistente_virtual() -> None:
+def test_honestidade_sobre_ser_assistente_virtual() -> None:
     prefixo = carregar_prefixo()
-    assert "nome e o papel de especialista" in prefixo
     assert "assistente virtual" in prefixo
-    assert "da equipe da loja" in prefixo
 
 
 def test_tom_da_loja_e_o_limite_e_o_registro_do_cliente_tem_prioridade() -> None:
@@ -230,13 +228,20 @@ def test_fechamento_agenda_e_cliente_que_nao_agenda_vira_retorno_ou_indicacao() 
 # --- estilo: exemplos por registro, emoji, negrito, cartao --------------------------------
 
 
-def test_exemplos_por_registro_de_abertura_com_apresentacao() -> None:
+def test_prompt_nao_manda_a_ia_se_apresentar_nem_traz_exemplos_de_abertura() -> None:
+    """Spec 056 (EQ-442): a abertura e do codigo (`turno/abertura`). Caso real de 2026-12-17: a IA,
+    no 2o turno, ainda se reapresentava ("Sou a Bia, consultora de vendas...") porque o prompt
+    mandava "na primeira resposta se apresente"."""
     prefixo = carregar_prefixo()
-    for registro in ("formal", "neutro", "informal", "gíria"):
-        linha = next(x for x in prefixo.splitlines() if x.startswith(f'- {registro}: "'))
-        assert "<atendente>" in linha and "<loja>" in linha and "<nome>" in linha
-        assert linha.rstrip().endswith('?"')  # a abertura termina com pergunta
-        assert len(linha) < 230  # 2 a 3 linhas de WhatsApp
+    minusculo = prefixo.lower()
+    assert "exemplos de abertura" not in minusculo
+    assert "na primeira resposta" not in minusculo
+    assert "se apresente (" not in minusculo
+    assert "diga quem você é" not in minusculo
+    assert "<atendente>" not in prefixo
+    assert "nome e o papel de especialista" not in prefixo
+    assert "você nunca se apresenta" in prefixo
+    assert "A abertura já saiu pelo sistema" in prefixo
 
 
 def test_emoji_espelha_o_cliente_e_nao_ha_regra_por_genero() -> None:
@@ -296,7 +301,7 @@ def test_persona_com_nome_e_papel() -> None:
         perfil_demo(), nome_atendente="Lucas", papel_atendente="especialista em iPhone"
     )
     assert _linha_atendente(perfil) == (
-        "Atendente (como você se apresenta): Lucas, especialista em iPhone da Loja Demo Celulares"
+        "Atendente (quem você é): Lucas, especialista em iPhone da Loja Demo Celulares"
     )
 
 
@@ -380,8 +385,8 @@ def test_estilo_fica_com_a_ia() -> None:
     assert "só se for a que o cliente pediu" in estilo
     assert "nunca em mensagem com notícia ruim" in estilo
     assert "mesma fórmula de abertura" in estilo
-    # apresentacao na primeira resposta
-    assert "primeira resposta" in estilo and "se apresente" in estilo
+    # apresentacao: e do sistema (abertura fixa, spec 056)
+    assert "você nunca se apresenta" in estilo
     # explicacao -> lista (rotulo, uma por linha, "• ") -> pergunta
     assert "primeiro a explicação" in estilo
     assert "`rotulo`" in estilo and '"• "' in estilo
