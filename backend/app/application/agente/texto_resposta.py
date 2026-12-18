@@ -197,6 +197,9 @@ class ContextoSaida:
     """Chaves Pix da loja ja conhecidas pela rodada ou pelo acordo."""
     fechamento: str | None = None
     """A mensagem pronta do `fechar_acordo` desta rodada: so nela a chave Pix pode sair."""
+    mensagens_prontas: tuple[str, ...] = ()
+    """Mensagens prontas das ferramentas da rodada (ficha, fechamento): a lacuna nao as toca, porque
+    trazem dados da loja e do estoque que podem ter colchetes (revisao do PR #501)."""
     sem_emoji: bool = False
     """O perfil da loja diz "emojis: nenhum": o codigo tira todo emoji, ate da mensagem pronta."""
 
@@ -330,6 +333,16 @@ def sem_ponto_e_virgula(texto: str) -> str:
     return _PONTO_E_VIRGULA.sub(trocar, texto)
 
 
+def _lacuna_fora_das_prontas(prontas: tuple[str, ...]) -> Callable[[str], bool]:
+    """A frase tem lacuna e nao e parte de uma mensagem pronta do codigo."""
+
+    def tem(frase: str) -> bool:
+        trecho = frase.strip()
+        return _LACUNA.search(frase) is not None and not any(trecho in p for p in prontas)
+
+    return tem
+
+
 def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaValidada:
     """Barra o que nao pode chegar ao cliente e devolve o texto corrigido e o que foi feito.
 
@@ -340,7 +353,8 @@ def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaVal
     1. termos proibidos (campo vazio, erro interno, JSON, nome de ferramenta): a frase inteira
        e apagada;
     1b. lacuna entre colchetes ("[preco a vista]", copiada das conversas modelo do prompt): a
-       frase e apagada (correcao `lacuna`);
+       frase e apagada (correcao `lacuna`), menos a que e parte de uma mensagem pronta do codigo
+       (`contexto.mensagens_prontas` e `contexto.fechamento`);
     2. chave Pix: so sai na mensagem pronta do `fechar_acordo`; em qualquer outra saida a frase
        (ou a linha "Chave:"/"Favorecido:") e apagada.
     Em cada passo, se o texto ficar vazio, entra a frase fixa do passo (`FRASE_FALHA`,
@@ -365,7 +379,10 @@ def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaVal
     if mudou:
         correcoes.append(TERMO_PROIBIDO)
 
-    texto, mudou = _apagar_frases(texto, lambda f: _LACUNA.search(f) is not None, FRASE_NEUTRA)
+    prontas = tuple(
+        m.strip() for m in (*contexto.mensagens_prontas, contexto.fechamento or "") if m.strip()
+    )
+    texto, mudou = _apagar_frases(texto, _lacuna_fora_das_prontas(prontas), FRASE_NEUTRA)
     if mudou:
         correcoes.append(LACUNA)
 

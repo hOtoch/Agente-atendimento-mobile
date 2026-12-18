@@ -47,14 +47,23 @@ def _chave_de(pix: Any) -> str | None:
 def _contexto(
     estado: EstadoAtendimento, resultados: Sequence[dict[str, Any]], *, sem_emoji: bool = False
 ) -> ContextoSaida:
-    """O que a rodada devolveu: as chaves Pix e o fechamento.
+    """O que a rodada devolveu: as chaves Pix, o fechamento e as mensagens prontas (a lacuna nao
+    as toca).
 
     So o `fechar_acordo` (sem erro) traz a chave Pix e a mensagem pronta de fechamento.
     """
     chaves: list[str] = []
     fechamento: str | None = None
+    prontas: list[str] = []
     for r in resultados:
         saida = r.get("saida")
+        pronta = (
+            _txt(saida.get("mensagem_ao_cliente"))
+            if not r.get("erro") and isinstance(saida, dict)
+            else None
+        )
+        if pronta:
+            prontas.append(pronta)
         if r.get("nome") != "fechar_acordo" or r.get("erro") or not isinstance(saida, dict):
             continue
         if chave := _chave_de(saida.get("pix")):
@@ -67,6 +76,7 @@ def _contexto(
     return ContextoSaida(
         chaves_pix=tuple(dict.fromkeys(chaves)),
         fechamento=fechamento,
+        mensagens_prontas=tuple(dict.fromkeys(prontas)),
         sem_emoji=sem_emoji,
     )
 
