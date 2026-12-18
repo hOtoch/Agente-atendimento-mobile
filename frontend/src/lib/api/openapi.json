@@ -2712,11 +2712,11 @@
         "title": "EstadoPerfilSchema",
         "type": "object"
       },
-      "EstoqueSchema-Input": {
+      "EstoqueSaidaSchema": {
         "properties": {
           "estoque": {
             "items": {
-              "$ref": "#/components/schemas/LinhaEstoqueSchema-Input"
+              "$ref": "#/components/schemas/LinhaEstoqueSchema-Output"
             },
             "title": "Estoque",
             "type": "array"
@@ -2734,26 +2734,17 @@
         "required": [
           "estoque"
         ],
-        "title": "EstoqueSchema",
+        "title": "EstoqueSaidaSchema",
         "type": "object"
       },
-      "EstoqueSchema-Output": {
+      "EstoqueSchema": {
         "properties": {
           "estoque": {
             "items": {
-              "$ref": "#/components/schemas/LinhaEstoqueSchema-Output"
+              "$ref": "#/components/schemas/LinhaEstoqueSchema-Input"
             },
             "title": "Estoque",
             "type": "array"
-          },
-          "origem": {
-            "default": "loja",
-            "enum": [
-              "erp",
-              "loja"
-            ],
-            "title": "Origem",
-            "type": "string"
           }
         },
         "required": [
@@ -13104,7 +13095,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EstoqueSchema-Output"
+                  "$ref": "#/components/schemas/EstoqueSaidaSchema"
                 }
               }
             },
@@ -13165,7 +13156,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EstoqueSchema-Input"
+                "$ref": "#/components/schemas/EstoqueSchema"
               }
             }
           },
@@ -13176,7 +13167,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EstoqueSchema-Output"
+                  "$ref": "#/components/schemas/EstoqueSaidaSchema"
                 }
               }
             },

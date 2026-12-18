@@ -2668,19 +2668,8 @@ export interface components {
             texto_aceite: string;
             vigente: components["schemas"]["VersaoPerfilSchema"] | null;
         };
-        /** EstoqueSchema */
-        "EstoqueSchema-Input": {
-            /** Estoque */
-            estoque: components["schemas"]["LinhaEstoqueSchema-Input"][];
-            /**
-             * Origem
-             * @default loja
-             * @enum {string}
-             */
-            origem: "erp" | "loja";
-        };
-        /** EstoqueSchema */
-        "EstoqueSchema-Output": {
+        /** EstoqueSaidaSchema */
+        EstoqueSaidaSchema: {
             /** Estoque */
             estoque: components["schemas"]["LinhaEstoqueSchema-Output"][];
             /**
@@ -2689,6 +2678,11 @@ export interface components {
              * @enum {string}
              */
             origem: "erp" | "loja";
+        };
+        /** EstoqueSchema */
+        EstoqueSchema: {
+            /** Estoque */
+            estoque: components["schemas"]["LinhaEstoqueSchema-Input"][];
         };
         /**
          * Etapa
@@ -7209,7 +7203,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EstoqueSchema-Output"];
+                    "application/json": components["schemas"]["EstoqueSaidaSchema"];
                 };
             };
             /** @description Validation Error */
@@ -7236,7 +7230,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["EstoqueSchema-Input"];
+                "application/json": components["schemas"]["EstoqueSchema"];
             };
         };
         responses: {
@@ -7246,7 +7240,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EstoqueSchema-Output"];
+                    "application/json": components["schemas"]["EstoqueSaidaSchema"];
                 };
             };
             /** @description Validation Error */

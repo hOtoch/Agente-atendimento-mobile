@@ -163,8 +163,11 @@ class LinhaEstoqueSchema(BaseModel):
 
 class EstoqueSchema(BaseModel):
     estoque: list[LinhaEstoqueSchema]
+
+
+class EstoqueSaidaSchema(EstoqueSchema):
     origem: Literal["erp", "loja"] = "loja"
-    """So na saida (spec 058): `erp` com conexao salva. O PUT ignora o campo."""
+    """Spec 058: `erp` com conexao salva. Fora do corpo do PUT (o cliente TS o exigiria)."""
 
 
 class LinhaMapeamentoSchema(BaseModel):
