@@ -247,3 +247,36 @@ async def test_consulta_sem_pedido_nao_inventa_contagem() -> None:
     saida = await _chamar(amb, IP16, replace(_estado("iPhone 16"), pedidos_sem_valor=0))
     assert saida.conteudo["status"] == "bloqueado"
     assert saida.estado.pedidos_sem_valor == 0
+
+
+# --- depois do valor sem a data (revisao do PR #497, rodada 1) --------------------------------
+
+
+async def test_valor_ja_mostrado_sem_data_continua_liberado_nas_consultas_seguintes() -> None:
+    """Revisao do PR #497 (2026-12-18): no 2o pedido o valor exato saiu sem a data e a contagem
+    zerou; o "quanto fica em 10x?" seguinte voltou a `bloqueado` pela data, com o cliente ja
+    tendo visto o valor. O aparelho mostrado continua liberado ate a data chegar."""
+    amb = await _amb()
+    estado = _estado(
+        "iPhone 15", capacidade=128, pedidos_sem_valor=2, pedido_valor_modelo="iPhone 15"
+    )
+    s1 = await _chamar(amb, IP15, estado)
+    assert s1.conteudo["status"] == "preco"
+    assert s1.conteudo["data_pendente"] is True
+    est2 = replace(s1.estado, pedidos_sem_valor=s1.estado.pedidos_sem_valor + 1)
+    s2 = await _chamar(amb, {**IP15, "parcelas": 10}, est2)
+    assert s2.conteudo["status"] == "preco"
+    assert s2.conteudo["data_pendente"] is True
+    assert s2.passo.passo is Passo.DATA
+
+
+async def test_outro_aparelho_depois_do_valor_mostrado_volta_a_esperar_a_data() -> None:
+    amb = await _amb()
+    estado = _estado(
+        "iPhone 15", capacidade=128, pedidos_sem_valor=2, pedido_valor_modelo="iPhone 15"
+    )
+    s1 = await _chamar(amb, IP15, estado)
+    est2 = replace(s1.estado, ficha=_estado("iPhone 16", capacidade=128).ficha, pedidos_sem_valor=1)
+    s2 = await _chamar(amb, IP16_128, est2)
+    assert s2.conteudo["status"] == "bloqueado"
+    assert s2.conteudo["faltam"] == ["data"]
