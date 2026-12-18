@@ -3,7 +3,6 @@ import type { criarCliente } from "@/lib/api"
 
 import {
   COLUNAS_ESTOQUE,
-  COLUNAS_MAPEAMENTO,
   COLUNAS_TAXAS,
   COLUNAS_TROCA,
   COLUNAS_VENDEDORES,
@@ -11,11 +10,9 @@ import {
 import {
   estoqueParaLinhas,
   linhasParaEstoque,
-  linhasParaMapeamento,
   linhasParaTaxas,
   linhasParaTroca,
   linhasParaVendedores,
-  mapeamentoParaLinhas,
   somaPercentuais,
   taxasParaLinhas,
   trocaParaLinhas,
@@ -311,40 +308,5 @@ export const GRADE_ESTOQUE: DefinicaoGrade = {
         body: linhasParaEstoque(linhas),
       }),
       "estoque",
-    ),
-}
-
-export const GRADE_MAPEAMENTO: DefinicaoGrade = {
-  id: "mapeamento-sku",
-  titulo: "Mapeamento de SKU",
-  descricao: "Liga o SKU do ERP ao modelo, capacidade, cor e condição.",
-  rotuloGrade: "Mapeamento de SKU",
-  colunas: COLUNAS_MAPEAMENTO,
-  rotuloAdicionar: "Adicionar SKU",
-  linhaVazia: () => ({
-    sku_externo: "",
-    marca: "Apple",
-    modelo: "",
-    capacidade_gb: null,
-    cor: "",
-    condicao: "novo",
-  }),
-  carregar: async (c, lojaId) =>
-    ({ linhas: mapeamentoParaLinhas(
-      (
-        await carregarOuFalhar(
-          c.GET("/lojas/{loja_id}/config/mapeamento-sku", {
-            params: { path: { loja_id: lojaId } },
-          }),
-        )
-      ).mapeamento_sku,
-    ) }),
-  salvar: async (c, lojaId, linhas) =>
-    resultado(
-      await c.PUT("/lojas/{loja_id}/config/mapeamento-sku", {
-        params: { path: { loja_id: lojaId } },
-        body: linhasParaMapeamento(linhas),
-      }),
-      "mapeamento_sku",
     ),
 }

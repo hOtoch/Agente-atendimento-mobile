@@ -56,6 +56,13 @@ describe("RevisaoEnvio", () => {
     expect(within(pendentes).getAllByRole("listitem")).toHaveLength(2)
   })
 
+  it("a etapa de estoque aparece como 'Estoque e fotos' na Revisão", () => {
+    montar(estadoFalso({ abas: { ...TUDO_OK, estoque: { completa: false } } }))
+    const pendentes = screen.getByRole("region", { name: /pendentes/i })
+    expect(within(pendentes).getByRole("button", { name: /Estoque e fotos/ })).toBeInTheDocument()
+    expect(screen.queryByText("Estoque e SKU")).not.toBeInTheDocument()
+  })
+
   it("clicar numa pendente leva para a aba", async () => {
     const { aoIrParaAba } = montar(estadoFalso({ abas: { ...TUDO_OK, whatsapp: { completa: false } } }))
     const pendentes = screen.getByRole("region", { name: /pendentes/i })

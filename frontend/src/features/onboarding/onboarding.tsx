@@ -1,9 +1,10 @@
 "use client"
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useCallback, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useState, type ReactNode } from "react"
 
 import { AjudaBotao, AjudaCampo, AjudaTexto, useAjuda } from "@/components/ui/ajuda-campo"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TrilhaEtapas } from "@/components/ui/trilha-etapas"
@@ -14,7 +15,6 @@ import { AbaNegocio } from "./aba-negocio"
 import { AdiarReuniao } from "./adiar-reuniao"
 import {
   GRADE_ESTOQUE,
-  GRADE_MAPEAMENTO,
   GRADE_TAXAS,
   GRADE_TROCA,
   GRADE_VENDEDORES,
@@ -28,6 +28,7 @@ import { PassoPagamento } from "./passo-pagamento"
 import { PassoPerfil } from "./passo-perfil"
 import { PassoPreco } from "./passo-preco"
 import { PassoWhatsapp } from "./passo-whatsapp"
+import { QuadroEstoqueErp } from "./quadro-estoque-erp"
 import { itensDaTrilha, proximaQueFalta, vizinhas } from "./capitulos"
 import {
   estadoDaAba,
@@ -100,6 +101,95 @@ function Adiavel({
       planilha={planilha}
       preencher={preencher}
       rotuloPreencher={rotuloPreencher}
+    />
+  )
+}
+
+type EstoqueDaEtapa = { origem: "erp" | "loja"; quantidade: number }
+
+/**
+ * Estoque e fotos: a loja com ERP tem o estoque regravado pela sincronização, então a grade e a planilha
+ * dão lugar ao quadro do ERP. A origem vem de `GET /config/estoque`.
+ */
+function EtapaEstoque({
+  passo,
+  c,
+  grade,
+}: {
+  passo: Passo
+  c: Contexto
+  grade: (definicao: Parameters<typeof PassoGrade>[0]["definicao"]) => ReactNode
+}) {
+  const { cliente, lojaId } = c
+  const [estoque, setEstoque] = useState<EstoqueDaEtapa | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  const [tentativa, setTentativa] = useState(0)
+
+  useEffect(() => {
+    let ativo = true
+    async function buscar() {
+      try {
+        const { data, response } = await cliente.GET("/lojas/{loja_id}/config/estoque", {
+          params: { path: { loja_id: lojaId } },
+        })
+        if (!ativo) return
+        if (response.ok && data) setEstoque({ origem: data.origem, quantidade: data.estoque.length })
+        else setFalhou(true)
+      } catch {
+        if (ativo) setFalhou(true)
+      }
+    }
+    void buscar()
+    return () => {
+      ativo = false
+    }
+  }, [cliente, lojaId, tentativa])
+
+  if (falhou) {
+    return (
+      <div role="alert" className="flex flex-col items-start gap-2">
+        <p className="text-sm text-danger">Não foi possível carregar o estoque</p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setFalhou(false)
+            setTentativa((n) => n + 1)
+          }}
+        >
+          Tentar de novo
+        </Button>
+      </div>
+    )
+  }
+  if (!estoque) return <Skeleton className="h-40 w-full" />
+
+  if (estoque.origem === "erp") {
+    return (
+      <Adiavel
+        passo={passo}
+        c={c}
+        rotuloPreencher="Ver o estoque do ERP"
+        preencher={
+          <div className="flex flex-col gap-6">
+            <QuadroEstoqueErp cliente={cliente} lojaId={lojaId} quantidade={estoque.quantidade} />
+            <FotosEstoque cliente={cliente} lojaId={lojaId} />
+          </div>
+        }
+      />
+    )
+  }
+  return (
+    <Adiavel
+      passo={passo}
+      c={c}
+      planilha={<PlanilhaDaAba titulo="Planilha de estoque" tipo="estoque" c={c} />}
+      preencher={
+        <div className="flex flex-col gap-6">
+          {grade(GRADE_ESTOQUE)}
+          <FotosEstoque cliente={cliente} lojaId={lojaId} />
+        </div>
+      }
     />
   )
 }
@@ -187,20 +277,7 @@ function ConteudoDaAba({
         />
       )
     case "estoque":
-      return (
-        <Adiavel
-          passo={passo}
-          c={c}
-          planilha={<PlanilhaDaAba titulo="Planilha de estoque" tipo="estoque" c={c} />}
-          preencher={
-            <div className="flex flex-col gap-6">
-              {grade(GRADE_ESTOQUE)}
-              <FotosEstoque cliente={cliente} lojaId={lojaId} />
-              {grade(GRADE_MAPEAMENTO)}
-            </div>
-          }
-        />
-      )
+      return <EtapaEstoque passo={passo} c={c} grade={grade} />
     case "whatsapp":
       return (
         <Adiavel

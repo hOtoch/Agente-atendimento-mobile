@@ -12,7 +12,6 @@ import { ESTADO, LOJA, apiFalsa, estadoFalso, type Rotas } from "./api-falsa";
 import { FotosEstoque } from "./fotos-estoque";
 import {
   GRADE_ESTOQUE,
-  GRADE_MAPEAMENTO,
   GRADE_TAXAS,
   GRADE_TROCA,
   GRADE_VENDEDORES,
@@ -67,10 +66,7 @@ const ROTAS: Rotas = {
   [`GET /lojas/${LOJA}/config/vendedores`]: { corpo: { vendedores: [] } },
   [`GET /lojas/${LOJA}/config/taxas`]: { corpo: { taxas: [] } },
   [`GET /lojas/${LOJA}/config/troca`]: { corpo: { tabela_troca: [] } },
-  [`GET /lojas/${LOJA}/config/estoque`]: { corpo: { estoque: [] } },
-  [`GET /lojas/${LOJA}/config/mapeamento-sku`]: {
-    corpo: { mapeamento_sku: [] },
-  },
+  [`GET /lojas/${LOJA}/config/estoque`]: { corpo: { estoque: [], origem: "loja" } },
   [`GET /lojas/${LOJA}/estoque/fotos`]: { corpo: { fotos: [] } },
   [`GET /lojas/${LOJA}/whatsapp/status`]: { corpo: { status: "conectado" } },
   [`POST /lojas/${LOJA}/vendedores/importar-erp`]: {
@@ -184,10 +180,6 @@ const ETAPAS: Etapa[] = [
   { nome: "Taxas (grade)", montar: noGrade(GRADE_TAXAS, "Taxas") },
   { nome: "Troca (grade)", montar: noGrade(GRADE_TROCA, "Tabela de troca") },
   { nome: "Estoque (grade)", montar: noGrade(GRADE_ESTOQUE, "Estoque") },
-  {
-    nome: "Estoque (mapeamento de SKU)",
-    montar: noGrade(GRADE_MAPEAMENTO, "Mapeamento de SKU"),
-  },
   {
     nome: "Estoque (fotos)",
     montar: async () => {
