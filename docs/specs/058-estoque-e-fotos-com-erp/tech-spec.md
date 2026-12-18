@@ -32,7 +32,8 @@ class CasosDeUsoConfig:
     async def estoque_vem_do_erp(self, loja_id: UUID) -> bool:
         """Ha conexao com o ERP salva (conexoes_erp.obter(loja) is not None), ativa ou nao."""
 
-    async def obter_estoque(self, loja_id: UUID) -> EstoqueDaLoja  # NamedTuple(linhas, origem: Literal["erp", "loja"])
+    async def obter_estoque(self, loja_id: UUID) -> list[LinhaEstoqueLocal]  # sem mudanca (o agente le a cada turno)
+    async def obter_estoque_da_loja(self, loja_id: UUID) -> EstoqueDaLoja  # NamedTuple(linhas, origem: Literal["erp", "loja"]), usado pela rota
     async def atualizar_estoque(...)  # levanta EstoqueVemDoErp antes de validar/gravar
 ```
 - `GET /lojas/{loja_id}/config/estoque` → `EstoqueSchema` ganha `origem: Literal["erp", "loja"]` (só na saída; o
@@ -80,13 +81,13 @@ Nenhuma. A regra lê `conexao_erp`; `mapeamento_sku` fica como está.
 |---|---|---|
 | Loja com ERP vê o quadro (54 aparelhos, sincronização, pendentes, botão) e as fotos, sem grade, planilha nem mapeamento | `frontend/src/features/onboarding/onboarding.test.tsx` (modo ERP) e `quadro-estoque-erp.test.tsx` | componente |
 | "Abrir o Estoque" leva a `/estoque-erp` | `quadro-estoque-erp.test.tsx` | componente |
-| ERP com 0 aparelhos → pendente com o texto; 1+ → pronta | `backend/tests/unit/application/config/test_checklist.py` (ou o arquivo de checklist existente) e `tests/unit/domain/test_onboarding.py` | unit |
-| PUT do estoque e planilha recusados com ERP, estoque intacto | `tests/unit/application/config/test_casos_estoque.py`, `tests/unit/application/importacao/test_importar_estoque.py`, `tests/unit/adapters/http/test_config_estoque.py` (409 `estoque_do_erp`) | unit |
+| ERP com 0 aparelhos → pendente com o texto; 1+ → pronta | `backend/tests/unit/config/test_casos_de_uso.py` e `tests/unit/domain/test_onboarding.py` | unit |
+| PUT do estoque e planilha recusados com ERP, estoque intacto | `tests/unit/config/test_casos_de_uso.py`, `tests/unit/importacao/test_importar.py`, `tests/unit/adapters/test_config_estoque_api.py` (409 `estoque_do_erp`) | unit |
 | Loja sem ERP: grade, planilha e fotos, sem mapeamento; salvar e importar como hoje | `onboarding.test.tsx` (modo loja) e os testes atuais de estoque | componente / unit |
 | Mapeamento não deixa a etapa pendente | `tests/unit/domain/test_onboarding.py` | unit |
 | "Estoque e fotos" na trilha, título e Revisão | `passos.test.ts` / `onboarding.test.tsx` | componente |
 | Última sincronização com falha mostra a falha e o link da conexão | `quadro-estoque-erp.test.tsx` | componente |
-| `GET /config/estoque` devolve `origem` | `tests/unit/adapters/http/test_config_estoque.py` e `test_openapi.py` | unit |
+| `GET /config/estoque` devolve `origem` | `tests/unit/adapters/test_config_estoque_api.py` e `test_openapi.py` | unit |
 
 (Os nomes exatos seguem os arquivos de teste que já existem para cada área; o operário ajusta e a spec é corrigida no PR.)
 
@@ -121,3 +122,4 @@ cliente TS: T1.
 |---|---|
 | 2026-12-17 | Rascunho inicial |
 | 2026-12-17 | Aprovada pelo dono |
+| 2026-12-17 | EQ-447: `obter_estoque` fica como estava (o agente lê a cada turno) e a origem vem de `obter_estoque_da_loja`; nomes reais dos arquivos de teste |
