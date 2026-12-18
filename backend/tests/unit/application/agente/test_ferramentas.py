@@ -15,6 +15,7 @@ from app.application.config.modelos import LinhaEstoqueLocal
 from app.domain.desconto import EstadoDesconto
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.ficha import TipoPagamento, UsadoInformado
+from app.domain.proximo_passo import Passo
 from app.domain.valores import Bandeira, Capacidade, Dinheiro, ModeloAparelho
 
 from .apoio_ferramentas import (
@@ -176,7 +177,9 @@ async def test_consultar_estoque_encontra_outra_marca() -> None:
     assert r.estado.ficha.interesse.sku_estoque_confirmado is None
 
 
-async def test_modelo_ambiguo_pede_para_escolher_entre_os_do_estoque() -> None:
+async def test_so_a_marca_nao_lista_os_modelos_do_estoque() -> None:
+    """Spec 060 (EQ-464): "galaxy" e so a marca; antes listava os modelos (ate 40), agora o
+    passo e o orcamento e nenhum modelo sai."""
     amb = await _ambiente_multimarca()
     r = await amb.rodar(
         "registrar_interesse", {"modelo": "galaxy", "capacidade": None, "cor": None}, VAZIO
@@ -184,7 +187,8 @@ async def test_modelo_ambiguo_pede_para_escolher_entre_os_do_estoque() -> None:
     assert r.erro
     assert r.estado == VAZIO
     texto = json.dumps(r.conteudo, ensure_ascii=False)
-    assert "Galaxy A07 4G" in texto and "Galaxy S23" in texto
+    assert "Galaxy A07 4G" not in texto and "Galaxy S23" not in texto
+    assert r.passo is not None and r.passo.passo is Passo.ORCAMENTO
     assert "trabalha com iPhone" not in texto
 
 

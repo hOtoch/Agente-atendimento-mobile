@@ -18,11 +18,13 @@ from app.domain.estoque import (
     Condicao,
     ModeloAmbiguo,
     ModeloResolvido,
+    mais_novos,
     resolver_modelo,
+    so_marca,
 )
 from app.domain.ficha import Ficha, Pendencia, TipoPagamento, pendencias
-from app.domain.proximo_passo import Candidato
-from app.domain.valores import Capacidade, ModeloAparelho
+from app.domain.proximo_passo import Candidato, Passo
+from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 _P = Pendencia
 _TEXTOS_PENDENCIA: dict[Pendencia, tuple[str, str]] = {
@@ -157,9 +159,6 @@ def _capacidade_opcional(entrada: dict[str, Any], campo: str = "capacidade") -> 
         ) from None
 
 
-_MAX_MODELOS_LISTADOS = 40
-
-
 def _nome_exibicao(modelo: ModeloAparelho) -> str:
     """'iPhone 15' para Apple; 'Samsung Galaxy S23' para as demais marcas."""
     if modelo.marca == "Apple" or modelo.nome.lower().startswith(modelo.marca.lower()):
@@ -168,39 +167,56 @@ def _nome_exibicao(modelo: ModeloAparelho) -> str:
 
 
 async def _modelos_em_estoque(ctx: ContextoFerramentas) -> list[ModeloAparelho]:
+    return list((await _estoque_dos_modelos(ctx)).keys())
+
+
+async def _estoque_dos_modelos(ctx: ContextoFerramentas) -> dict[ModeloAparelho, Dinheiro]:
+    """Os modelos com unidade no estoque e o maior preco a vista de cada um."""
     try:
         linhas = await ctx.config.obter_estoque(ctx.loja_id)
     except LojaNaoEncontrada:
-        return []
-    return list(dict.fromkeys(linha.modelo for linha in linhas if linha.quantidade > 0))
+        return {}
+    precos: dict[ModeloAparelho, Dinheiro] = {}
+    for linha in linhas:
+        if linha.quantidade > 0:
+            atual = precos.get(linha.modelo)
+            precos[linha.modelo] = linha.preco_pix if atual is None else max(atual, linha.preco_pix)
+    return precos
 
 
-def _lista(modelos: list[ModeloAparelho]) -> list[str]:
-    return [_nome_exibicao(m) for m in modelos[:_MAX_MODELOS_LISTADOS]]
+_SO_A_MARCA = (
+    "O cliente disse só a marca ({marca}), não um modelo. Não liste o estoque. Chame "
+    "recomendar_aparelho (com o orçamento, se o cliente já disse): ela decide se falta saber o "
+    "valor, recomenda ou mostra as opções de entrada."
+)
 
 
 async def _modelo_da_loja(texto: str, ctx: ContextoFerramentas) -> ModeloAparelho:
-    """iPhone conhecido ou modelo que a loja tem no estoque; senao, erro com as opcoes."""
-    em_estoque = await _modelos_em_estoque(ctx)
-    resolucao = resolver_modelo(texto, em_estoque)
+    """iPhone conhecido ou modelo que a loja tem no estoque; senao, erro sem lista do estoque.
+
+    Spec 060 (caso real de 2026-12-18: 35 iPhones numa mensagem): so a marca vira o pedido de
+    orcamento (nenhum modelo listado); um nome que bate com varios leva so os 3 mais novos."""
+    precos = await _estoque_dos_modelos(ctx)
+    resolucao = resolver_modelo(texto, list(precos))
     if isinstance(resolucao, ModeloResolvido):
         return resolucao.modelo
     if isinstance(resolucao, ModeloAmbiguo):
-        candidatos = _lista(list(resolucao.candidatos))
+        marca = so_marca(texto)
+        if marca is not None:
+            raise ErroFerramenta(
+                _SO_A_MARCA.format(marca=marca),
+                passo=Candidato(Passo.ORCAMENTO, "so_marca"),
+                marca=marca,
+            )
+        candidatos = [_nome_exibicao(m) for m in mais_novos(resolucao.candidatos, precos)]
         raise ErroFerramenta(
             f"'{texto}' corresponde a mais de um modelo da loja: {', '.join(candidatos)}. "
             "Pergunte ao cliente qual deles.",
             modelos_no_estoque=candidatos,
         )
-    nomes = _lista(em_estoque)
-    extra = (
-        " Modelos no estoque agora: " + ", ".join(nomes) + "."
-        if nomes
-        else " Consulte o estoque com consultar_estoque para ver as opções."
-    )
     raise ErroFerramenta(
-        f"Não encontrei '{texto}' entre os aparelhos da loja.{extra}",
-        modelos_no_estoque=nomes,
+        f"Não encontrei '{texto}' entre os aparelhos da loja. Chame consultar_estoque com o "
+        "modelo que o cliente disse: ela diz que a loja não tem e oferece os equivalentes."
     )
 
 

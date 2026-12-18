@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Final
 
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
@@ -165,7 +166,8 @@ def resolver_modelo(texto: str, modelos_do_estoque: Iterable[ModeloAparelho]) ->
 
     iPhone conhecido vale sempre (mesmo sem estoque). Fora isso, casa com os modelos do estoque,
     com ou sem a marca na frente: nome exato antes de comeco do nome. Mais de um candidato e
-    ambiguo; nenhum e `ModeloForaDoEstoque`.
+    ambiguo; nenhum e `ModeloForaDoEstoque`. Texto que e so a marca ("iPhone", "um iphone",
+    "celular Samsung": `so_marca`) casa com todos os modelos dela (spec 060).
     """
     try:
         pedido = ModeloAparelho.de(texto)
@@ -177,6 +179,12 @@ def resolver_modelo(texto: str, modelos_do_estoque: Iterable[ModeloAparelho]) ->
     if not alvo:
         return ModeloForaDoEstoque()
     modelos = list(dict.fromkeys(modelos_do_estoque))
+    marca = so_marca(texto)
+    if marca is not None:
+        da_marca = tuple(m for m in modelos if m.marca.casefold() == marca.casefold())
+        if len(da_marca) == 1:
+            return ModeloResolvido(da_marca[0])
+        return ModeloAmbiguo(da_marca) if da_marca else ModeloForaDoEstoque()
     for exato in (True, False):
         candidatos = tuple(m for m in modelos if any(_casa(k, alvo, exato) for k in _chaves(m)))
         if len(candidatos) == 1:
@@ -184,3 +192,57 @@ def resolver_modelo(texto: str, modelos_do_estoque: Iterable[ModeloAparelho]) ->
         if candidatos:
             return ModeloAmbiguo(candidatos)
     return ModeloForaDoEstoque()
+
+
+MAX_MODELOS_OFERECIDOS: Final = 3
+"""Nenhuma lista de modelos que a IA recebe passa disso (spec 060)."""
+
+# o artigo "a" fica de fora: "Galaxy A" e uma linha, nao so a marca
+_ARTIGOS_E_GENERICAS: Final = frozenset(
+    {
+        "um", "uma", "uns", "umas", "o", "os", "as", "de", "do", "da", "dos", "das",
+        "celular", "celulares", "aparelho", "aparelhos", "modelo", "modelos", "smartphone",
+        "smartphones",
+    }
+)  # fmt: skip
+
+
+def so_marca(texto: str) -> str | None:
+    """A marca, quando o texto e so ela (spec 060, caso real de 2026-12-18).
+
+    "iPhone", "um iphone", "Samsung", "galaxy" e "celular Samsung" sao so a marca; "iPhone 15",
+    "Galaxy S" e "A15" citam um modelo (ou uma linha) e devolvem None, como o texto sem marca. Usa
+    `catalogo.inferir_marca` e ignora artigos e "celular", "aparelho", "modelo" e "smartphone".
+    """
+    # `catalogo` importa este modulo: o import fica aqui para nao fechar o ciclo
+    from app.domain.catalogo import inferir_marca
+
+    sem_acento = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
+    palavras = [p for p in re.findall(r"[a-z0-9]+", sem_acento) if p not in _ARTIGOS_E_GENERICAS]
+    marca = inferir_marca(" ".join(palavras))
+    if marca is None or any(inferir_marca(p) != marca for p in palavras):
+        return None
+    return marca
+
+
+def mais_novos(
+    modelos: Sequence[ModeloAparelho],
+    precos: Mapping[ModeloAparelho, Dinheiro],
+    n: int = MAX_MODELOS_OFERECIDOS,
+) -> list[ModeloAparelho]:
+    """Os `n` modelos mais novos, sem repetir (spec 060).
+
+    Maior ano de lancamento primeiro (`catalogo.ano_lancamento`; sem ano, no fim); no empate, o
+    maior preco no estoque (`precos`, o maior `preco_pix` disponivel do modelo; sem preco, por
+    ultimo) e, depois, o nome. O numero do modelo nao serve: nao se compara entre linhas (A21 e
+    S24).
+    """
+    from app.domain.catalogo import ano_lancamento
+
+    unicos = list(dict.fromkeys(modelos))
+
+    # tres passes estaveis, do criterio menos importante ao mais: nome, preco e ano
+    unicos.sort(key=lambda m: m.nome)
+    unicos.sort(key=lambda m: precos.get(m, Dinheiro.zero()), reverse=True)
+    unicos.sort(key=lambda m: (ano_lancamento(m) is None, -(ano_lancamento(m) or 0)))
+    return unicos[:n]
