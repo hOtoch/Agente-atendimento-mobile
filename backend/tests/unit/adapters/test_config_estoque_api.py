@@ -110,3 +110,11 @@ async def test_put_com_erp_devolve_409_e_nao_muda_o_estoque(amb: Ambiente) -> No
     lido = (await amb.client.get(amb.url())).json()
     assert [x["sku"] for x in lido["estoque"]] == ["IP16-128-PT"]
     assert amb.sessao.commits == 1  # so o PUT de antes
+
+
+def test_corpo_do_put_nao_tem_origem() -> None:
+    """O cliente TS exige campo com padrao: `origem` so na saida (CI de 2026-12-17)."""
+    esquema = app.openapi()
+    corpo = esquema["paths"]["/lojas/{loja_id}/config/estoque"]["put"]["requestBody"]
+    ref = corpo["content"]["application/json"]["schema"]["$ref"].split("/")[-1]
+    assert "origem" not in esquema["components"]["schemas"][ref]["properties"]

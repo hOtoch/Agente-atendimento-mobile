@@ -172,8 +172,8 @@ def _troca_out(t: TabelaTroca) -> s.TrocaSchema:
 
 def _estoque_out(
     linhas: list[LinhaEstoqueLocal], origem: Literal["erp", "loja"] = "loja"
-) -> s.EstoqueSchema:
-    return s.EstoqueSchema(
+) -> s.EstoqueSaidaSchema:
+    return s.EstoqueSaidaSchema(
         origem=origem,
         estoque=[
             s.LinhaEstoqueSchema(
@@ -328,16 +328,16 @@ async def atualizar_troca(
     return _troca_out(tabela)
 
 
-@router.get("/lojas/{loja_id}/config/estoque", response_model=s.EstoqueSchema)
-async def obter_estoque(loja_id: UUID, casos: Casos) -> s.EstoqueSchema:
+@router.get("/lojas/{loja_id}/config/estoque", response_model=s.EstoqueSaidaSchema)
+async def obter_estoque(loja_id: UUID, casos: Casos) -> s.EstoqueSaidaSchema:
     da_loja = await casos.obter_estoque_da_loja(loja_id)
     return _estoque_out(da_loja.linhas, da_loja.origem)
 
 
-@router.put("/lojas/{loja_id}/config/estoque", response_model=s.EstoqueSchema)
+@router.put("/lojas/{loja_id}/config/estoque", response_model=s.EstoqueSaidaSchema)
 async def atualizar_estoque(
     loja_id: UUID, corpo: s.EstoqueSchema, casos: Casos, sessao: Sessao
-) -> s.EstoqueSchema:
+) -> s.EstoqueSaidaSchema:
     linhas = await casos.atualizar_estoque(
         loja_id, [EntradaLinhaEstoque(**x.model_dump()) for x in corpo.estoque]
     )
