@@ -68,6 +68,8 @@ O `_fechar_objetivo` já marca `uso_perguntado` quando o objetivo final é `USO`
 | `_etapa_cores` com a bateria pedida | lista com a bateria por cor (como hoje) | igual |
 | `preco._pedir_cor` com cor inexistente | `Não temos Rosa nessa versão, mas temos nas cores Preto e Branco.` + a frase do valor | lista de hoje |
 | `preco._pedir_cor` sem cor inexistente | `Tem nas cores Preto e Branco.` + a frase do valor | lista de hoje |
+| `preco._pedir_cor` no 2º pedido do valor | a frase de hoje ("Entendo que você quer o valor, ...") + `Tem nas cores Preto e Branco.` | a frase de hoje + "São essas:" + lista |
+| `_etapa_cores` com a bateria pedida e nenhuma cor com o dado | lista + "A bateria dos seminovos é confirmada pelo vendedor na loja." | igual |
 
 **Prompt (T1).** No `sistema_base.md`:
 - fim do arquivo: o bloco de [exemplos.md](exemplos.md), como está;
@@ -124,3 +126,4 @@ Nenhuma. Nenhuma coluna, evento ou chave de estado novo. O tipo `lacuna` do even
 | Data | Mudança |
 |---|---|
 | 2026-12-18 | Rascunho inicial |
+| 2026-12-18 | T2 (EQ-489): duas linhas na tabela das cores, decididas na implementação (2º pedido do valor em frase; bateria pedida sem dado segue em lista, como a regra da bateria) |
