@@ -6,7 +6,7 @@
 
 O painel é a "mesa" do vendedor da loja. Ele mostra:
 
-- **Kanban**: cinco colunas (Novo contato, Interesse identificado, Interesse qualificado, Com o vendedor, Venda fechada) com um cartão por cliente/lead.
+- **Kanban**: cinco colunas (Novo contato, Interesse identificado, Interesse qualificado, Com o vendedor, Venda fechada) com um cartão por cliente/lead. **Conversa do Simulador não é cliente** e fica de fora do Kanban, da lista, das pendências, do tempo real e do Desempenho (spec 057).
 - **Inbox**: a conversa de cada cliente (mensagens do cliente, da IA e do vendedor), a ficha de qualificação, a proposta, o resumo que a IA escreveu quando passou o cliente a um vendedor.
 - **Papéis (spec 046)**: o login da loja é **gerente** (vê todas as conversas) ou **vendedor** (só as dele, as da IA sem vendedor e as aguardando sem vendedor). Quem assume vem do login, não de um campo "Atendendo como".
 - **Quem precisa de quem (spec 047)**: cada cartão da Lista diz se a conversa está **esperando por quem está logado** (Nova, mensagens que ele ainda não viu, aguardando vendedor) e a hora da última mensagem. O servidor guarda **por login** a última vez que cada pessoa abriu cada conversa (o "visto"), e uma rota devolve só o número e a lista das que pedem atenção, para o menu e a aba do navegador.
@@ -30,7 +30,7 @@ Conceitos importantes:
 
 - **Calcular a pendência humana por login** (spec 047): `CasosPainel` monta a `Pendencia` de cada card (função pura `pendencia_de` do domínio), grava o visto (`marcar_visto`; assumir e responder contam como ter visto) e resume as conversas que pedem atenção (`pendencias`).
 - Expor leitura (kanban, detalhe do lead) e as ações do vendedor (mover etapa, assumir, devolver, enviar mensagem, resetar).
-- **Recortar por papel** (spec 046): `CasosPainel` recebe o `Solicitante` e aplica `pode_ver_lead` (404 para conversa alheia), assume em nome do login e filtra o SSE do vendedor.
+- **Recortar por papel** (spec 046): `CasosPainel` recebe o `Solicitante` e aplica `pode_ver_lead` (404 para conversa alheia), assume em nome do login e filtra o SSE (o vendedor só recebe o conteúdo do que vê; ninguém recebe o da conversa do Simulador, spec 057).
 - Aplicar a regra de movimento do kanban **delegando ao domínio** (`mover_manual_com_evento`, `backend/app/domain/kanban.py:97-127`).
 - Publicar eventos de tempo real por loja, sem nunca derrubar o atendimento se o tempo real falhar.
 - Entregar o stream SSE (`/lojas/{id}/eventos`) com heartbeat.
@@ -46,7 +46,8 @@ Conceitos importantes:
 |---|---|
 | `backend/app/application/painel/portas.py` | `RepositorioPainel` (Protocol), registros (`LeadRegistro`, `MensagemRegistro`, `EventoRegistro`), constantes `DONO_IA`/`DONO_VENDEDOR`/`AUTOR_*` |
 | `backend/app/application/painel/casos_de_uso.py` | `CasosPainel` (kanban, detalhe, mover_etapa, assumir, devolver, enviar_mensagem, resetar, `exigir_visivel`; todos aceitam `solicitante: Solicitante | None`: sem ele é chamada interna, sem recorte); `_visivel_para`, `_vendedor_de` (quem assume); `CardLead`, `ColunaKanban`, `DetalheLead`, `EnvioMensagem`; `card_de`, `dono_exibicao`, `valor_estimado`; erro `MovimentoEtapaInvalido` |
-| `backend/app/application/painel/filtro_eventos.py` | Filtro do SSE do vendedor: `decidir_entrega` (pura), `FiltroEventosVendedor` (consulta o lead por evento, cache de 30 s por `lead_id`, invalidado em `DonoMudou`) e `filtrar_eventos` (envolve o iterador do barramento e o fecha ao terminar) |
+| `backend/app/application/painel/filtro_eventos.py` | Filtro do SSE de **todo papel** (specs 046 e 057): `decidir_entrega` (pura), `FiltroEventosPainel(papel, vendedor_id, consulta)` (antes `FiltroEventosVendedor`; consulta o lead por evento, cache de 30 s por `lead_id`, invalidado em `DonoMudou`; conversa de teste = ninguém vê, vendedor = `pode_ver_lead`, gerente e admin = as demais) e `filtrar_eventos` (envolve o iterador do barramento e o fecha ao terminar); `LeadDoEvento = (dono, vendedor_id, canal)` |
+| `backend/app/application/simulador/conversa_de_teste.py` | Spec 057: `e_conversa_de_teste(canal)`, a regra que `CasosPainel._visiveis`, o filtro do SSE e o gancho do handoff aplicam (detalhe em [simulador.md](simulador.md)) |
 | `backend/app/application/painel/eventos.py` | Os 4 eventos SSE (dataclasses) e `para_dict()` (contrato do payload); união `EventoPainel` |
 | `backend/app/application/painel/publicador.py` | Porta `PublicadorPainel`, `PublicadorPainelNulo`, `publicar_sem_falhar` |
 | `backend/app/application/painel/pausar_ia.py` | `PausarIAProvisorio`: pausa a IA quando o vendedor fala pelo celular da loja (`fromMe`) |
@@ -115,7 +116,7 @@ As rotas do painel estão num router com `dependencies=[Depends(loja_autorizada_
 | POST | `/lojas/{loja_id}/leads/{lead_id}/devolver` | `devolver` | `devolver` (-> `CasosHandoff.devolver`) | Devolve para a IA: acrescenta à memória da IA o que aconteceu durante o atendimento humano, limpa as flags de handoff, dono = `ia`. Publica `DonoMudou` | 200 `CardLeadSchema`; 404; 409 já está com a IA |
 | POST | `/lojas/{loja_id}/leads/{lead_id}/mensagens` | `enviar_mensagem` | `enviar_mensagem` | Mensagem do vendedor: exige ter assumido; entrega pelo canal do lead (se houver adaptador), registra e publica `MensagemNova` | **201** `EnvioMensagemSchema` (`enviada=false` se o canal não tem adaptador); 404; 409 sem ter assumido / lead sem conversa; 422 texto vazio ou > 4000 |
 | DELETE | `/lojas/{loja_id}/leads/{lead_id}` | `resetar` | `resetar` | **Só gerente** (403 ao vendedor). Apaga lead, conversas, mensagens, ficha e memória da IA (FKs em CASCADE); eventos de métricas ficam com `lead_id` nulo (`SET NULL`). Publica `LeadRemovido`. **Sem volta** | 204; 404 |
-| GET | `/lojas/{loja_id}/eventos` | `eventos` | (barramento) | Stream SSE da loja (ver seção abaixo); para o vendedor, filtrado por `filtro_eventos.py` | 200 `text/event-stream`; 404 loja |
+| GET | `/lojas/{loja_id}/eventos` | `eventos` | (barramento) | Stream SSE da loja (ver seção abaixo); filtrado por `filtro_eventos.py` para todo papel | 200 `text/event-stream`; 404 loja |
 | GET | `/lojas/{loja_id}/metricas?de=&ate=` | `obter_metricas` (`metricas.py`) | `MetricasAgente.executar` | Desempenho da IA no período (padrão: últimos 30 dias, até hoje) com comparação ao período anterior | 200 `MetricasSchema`; 404 loja; 422 período inválido |
 
 Notas das rotas:
@@ -173,7 +174,7 @@ Canal: tópico Redis `painel:<loja_id>`, um por loja. Cada bloco enviado é `dat
 | `DonoMudou` | `lead_id`, `dono` (`ia`/`vendedor`/`vendedor:<id>`), `vendedor_id` (nulo ao devolver ou ao chamar vendedor), `em` | `CasosHandoff` (assumir/devolver/chamar_vendedor, `handoff.py:502`); `NotificarVendedor` (distribuição, `notificar_vendedor.py:218`); `PausarIAProvisorio` (`pausar_ia.py:52`) | Kanban e inbox (badge de quem atende) |
 | `LeadRemovido` | `lead_id`, `em` | `CasosPainel.resetar` (`casos_de_uso.py:231`) | Kanban e inbox (retira o cartão; `onLeadRemovido`) |
 
-**Filtro para o vendedor (spec 046).** O gerente e o admin recebem o stream inteiro, como sempre. Para o vendedor, `eventos` envolve o iterador do barramento em `filtrar_eventos`: `MensagemNova` e `EtapaMudou` (têm conteúdo) só passam se `pode_ver_lead` permite aquele lead (uma consulta `RepositorioPainelSql.dono_do_lead` por evento, com cache de 30 s por `lead_id`, descartado em `DonoMudou`); `DonoMudou` e `LeadRemovido` **passam sempre** (sem conteúdo; a tela os usa para tirar ou trazer a conversa); evento de tipo desconhecido **não passa** (um tipo novo com conteúdo não vaza sem alguém decidir). Cada consulta abre uma sessão curta por `get_abrir_sessao`, para o stream não segurar conexão do banco.
+**Filtro por papel (specs 046 e 057).** Desde a spec 057 **todo papel** passa pelo filtro (antes só o vendedor): `eventos` sempre envolve o iterador do barramento em `filtrar_eventos`, com `FiltroEventosPainel(papel=..., vendedor_id=..., consulta=...)` (`papel=None` para o admin geral ou acesso sem login). `MensagemNova` e `EtapaMudou` (têm conteúdo) **nunca** passam se o lead é de canal de teste (`e_conversa_de_teste`, o Simulador): sem isso cada mensagem do simulador faria os painéis abertos recarregarem a lista. Das conversas reais, o gerente e o admin recebem tudo e o vendedor só passa se `pode_ver_lead` permite aquele lead (uma consulta `RepositorioPainelSql.dono_do_lead`, que devolve `(dono, vendedor_id, canal)`, por evento, com cache de 30 s por `lead_id`, descartado em `DonoMudou`; o canal de um lead nunca muda, então o cache não erra nisso); `DonoMudou` e `LeadRemovido` **passam sempre** (sem conteúdo; a tela os usa para tirar ou trazer a conversa); evento de tipo desconhecido **não passa** (um tipo novo com conteúdo não vaza sem alguém decidir). Cada consulta abre uma sessão curta por `get_abrir_sessao`, para o stream não segurar conexão do banco.
 
 Contrato: `para_dict()` em `eventos.py` (backend) e `EventoPainelSchema` (documentação no OpenAPI). O TypeScript tem a mesma união em `frontend/src/lib/api/eventos.ts`, tipada a partir do `schema.d.ts` gerado, e **ignora** eventos de nome desconhecido (`EVENTOS_CONHECIDOS`) e linhas que não são JSON (heartbeat).
 
@@ -196,8 +197,8 @@ sequenceDiagram
     X->>P: publicar_sem_falhar(loja_id, evento)
     P->>R: PUBLISH painel:LOJA {evento: ...}
     R-->>S: mensagem
-    opt sessao de vendedor
-        S->>S: FiltroEventosVendedor (pode_ver_lead; DonoMudou e LeadRemovido passam sempre)
+    opt evento com conteudo (MensagemNova, EtapaMudou)
+        S->>S: FiltroEventosPainel (conversa de teste nunca passa; vendedor: pode_ver_lead; DonoMudou e LeadRemovido passam sempre)
     end
     S-->>F: data: {...}\n\n
     loop a cada 15 s sem mensagem
@@ -265,7 +266,7 @@ Os canais montados para o painel (`montar_casos_painel`, `backend/app/infra/comp
 
 ### Métricas de desempenho (definições)
 
-Fluxo: rota -> `MetricasAgente.executar(loja_id, de, ate)` -> valida loja e período -> `LeitorMetricasSql.totais` (período atual **e** anterior) e `dias` (série diária) -> monta KPIs, funil, handoffs, tokens, custo, erros, ferramentas, modelos procurados, mapa de horário e séries.
+Conversas do Simulador (canal `webchat`) ficam de fora de todas as consultas (spec 057). Fluxo: rota -> `MetricasAgente.executar(loja_id, de, ate)` -> valida loja e período -> `LeitorMetricasSql.totais` (período atual **e** anterior) e `dias` (série diária) -> monta KPIs, funil, handoffs, tokens, custo, erros, ferramentas, modelos procurados, mapa de horário e séries.
 
 **Período** (`backend/app/domain/metricas.py`): dias inteiros no fuso America/Sao_Paulo (UTC-3 fixo, sem horário de verão), inclusivo nos dois extremos. Padrão: `ate` = hoje, `de` = `ate` − 29 dias (30 dias). Máximo **366 dias** (`LIMITE_DIAS`); `de` > `ate` ou mais de 366 dias -> 422 no caminho `de`. O **período anterior** tem o mesmo tamanho e termina na véspera de `de`. O recorte no SQL é `criado_em >= início e < fim_exclusivo`, e a agrupação por dia usa `AT TIME ZONE 'America/Sao_Paulo'`.
 
@@ -481,6 +482,11 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 - **A grade de hoje lê o passado (spec 053).** O ganho fora do horário aplica o `perfil_loja.horarios` atual aos até 366 dias do período e do anterior; mudar o expediente muda o resultado de períodos antigos. O bloco é `null` quando a grade não é canônica inteira (`GradeLoja.de_mapa` devolve `None`, a mesma regra de "cadastrado" da tela de Ajustes): um mapa misto (alguns dias no formato canônico, outros em texto livre) não vira grade parcial, mostra o convite (revisão do PR #491).
 - **`atividade_ia` traz uma linha por resposta da IA do período (spec 053).** Com o período máximo (366 dias, duas vezes) o volume pode ser grande; a conta roda em memória no `fora_do_horario`. O índice `ix_mensagens_conversa_id_criado_em` sustenta o `LATERAL`, mas não há medição de produção registrada.
 - **Aberta só pelo relógio, sem feriado (spec 053).** `fora_do_horario` não olha a observação nem feriados; "fechado por feriado" não entra na contagem.
+- **O SQL do Desempenho exclui o Simulador por subconsulta (spec 057).** `_LEADS_REAIS`, `_MENSAGENS_REAIS` e `_EVENTOS_REAIS` (`LeitorMetricasSql`) acrescentam `canal <> :canal_teste` ou um `NOT IN` sobre `conversas`/`leads` da loja do canal `webchat` (`CANAL_SIMULADOR`, de `db/simulador.py`; a consulta de respostas da IA usa `c.canal <> :canal_teste` no join que já existia). Evento sem `lead_id` (ou de lead apagado) continua contando, como antes. Os leads `demo:` de `popular_metricas_demo.py` em `webchat` (~20%) também somem do Desempenho, ao contrário do que a tech-spec 057 supunha.
+- **`detalhe` e `obter_lead` não filtram a conversa de teste (spec 057).** Só `kanban`, `leads` e `pendencias` passam por `_visiveis`; a barra de depuração e o `?lead=<id>` continuam abrindo o lead do Simulador. Método novo que liste leads precisa chamar `_visiveis`, senão a conversa de teste volta a aparecer.
+- **`DonoMudou` e `LeadRemovido` do Simulador ainda chegam ao painel (spec 057).** Passam sempre (sem conteúdo): o painel aberto recarrega a lista, que já vem sem a conversa de teste. É um recarregamento à toa a cada handoff do simulador, aceito na spec.
+- **O filtro do SSE agora consulta o lead também para gerente e admin (spec 057).** Cada evento de conteúdo de um `lead_id` novo (ou com cache vencido) abre uma sessão curta; o cache de 30 s absorve. O admin geral tem `papel=None` no filtro e vê toda conversa real.
+- **`RepositorioPainelEmMemoria.adicionar_lead` tem `canal=Canal.WEBCHAT` por padrão (`application/painel/memoria.py:86`).** Com a spec 057 isso virou armadilha: um teste novo que cria lead sem passar o canal cria uma conversa de teste, invisível em Kanban, lista e pendências. Os testes existentes passaram a informar `canal=Canal.WHATSAPP`; quem escreve teste novo deve fazer o mesmo.
 
 ## Specs relacionadas
 
@@ -494,3 +500,4 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 - [047-conversas-atendente](../specs/047-conversas-atendente/prd.md) — `GET /leads/pendencias`, `POST /leads/{id}/visto` (`router_visto`, `loja_autorizada_equipe_admin_altera`), `CardLead.ultima_mensagem_em` e `pendencia`, porta `VistosLead`/`VistosLeadSql`, `leads_vistos` e `vendedor_atribuido_em` (migration 0032) ([tech-spec](../specs/047-conversas-atendente/tech-spec.md)).
 - [049-telas-cadastro-erp](../specs/049-telas-cadastro-erp/prd.md) — cinco handlers novos em `erros.py` para o cadastro do ERP, todos com `codigo` estável para a tela ([tech-spec](../specs/049-telas-cadastro-erp/tech-spec.md)).
 - [053-ganho-fora-do-horario](../specs/053-ganho-fora-do-horario/prd.md) — bloco `fora_do_horario` em `GET /metricas` (`MetricasAgente`, `LeitorMetricasSql.atividade_ia`, `LeitorHorarioLojaSql`, `ForaDoHorarioSchema`) ([tech-spec](../specs/053-ganho-fora-do-horario/tech-spec.md)).
+- [057-simulador-fora-do-painel](../specs/057-simulador-fora-do-painel/prd.md) — `e_conversa_de_teste` aplicada em `CasosPainel._visiveis`, no filtro do SSE de todo papel (`FiltroEventosPainel`, `dono_do_lead` devolvendo o canal) e em `LeitorMetricasSql` (EQ-437, EQ-438, EQ-439) ([tech-spec](../specs/057-simulador-fora-do-painel/tech-spec.md)).

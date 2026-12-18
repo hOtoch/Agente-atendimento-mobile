@@ -13,3 +13,4 @@
 - [Código não reescreve (spec 054)](project_codigo_nao_reescreve.md) — onde propagar verificadores, rede mínima e conferencia_nao_cumprida; checagem da qualidade é outra
 - [Correções do cadastro do ERP (spec 055)](project_correcoes_cadastro_erp.md) — modelo_com_imei, CADASTRO_ERP_MODELO vazio, renome do menu para "Estoque" e a âncora do painel.md
 - [Abertura fixa e voz de vendedora (spec 056)](project_abertura_voz_vendedora.md) — onde propagar abertura/valores_ditos; eval 53 casos; restos a grepar
+- [Simulador fora do painel (spec 057)](project_simulador_fora_painel.md) — onde propagar `e_conversa_de_teste`, SSE de todo papel e o `demo:` em webchat

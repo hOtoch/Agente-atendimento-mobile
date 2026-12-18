@@ -76,7 +76,7 @@ Nenhuma. Os dados de produção não são tocados; o filtro de leitura cobre as 
 ## Riscos e decisões
 - **Filtro do SSE para gerente e admin** passa a consultar o lead em cada evento de conteúdo (hoje só o vendedor consulta) → o cache de 30 s por `lead_id` que já existe absorve; o canal de um lead nunca muda, então o cache não erra.
 - **Webchat = simulador** — motivo: o chat público saiu no M17; os leads antigos dele também somem, o que é desejado. Canal novo de teste no futuro entra em `CANAIS_DE_TESTE`.
-- **Leads `demo:`** (dados do `popular_metricas_demo.py`) continuam no Desempenho: são WhatsApp falsos de demonstração, não simulador.
+- **Leads `demo:`** (dados do `popular_metricas_demo.py`) continuam no Desempenho quando são de WhatsApp. O script gera ~20% deles em `webchat`; esses saem do Desempenho e do Kanban como qualquer conversa de teste (visto no doc-sync; só afeta dados de demonstração).
 - **`detalhe`/`obter_lead` sem filtro** — motivo: a barra de depuração e o "Apontar erro" do simulador dependem deles; ninguém chega a eles sem o id.
 - **Métricas com subconsulta** por loja: o volume de leads de teste é pequeno e há índice por `loja_id`; aceitável. Se pesar, troca por `JOIN`.
 - **Handoff do simulador**: o handoff em si (a IA para, o dono vira vendedor) continua; só a distribuição e o aviso no WhatsApp saem. A exportação ao ERP não muda (questão do PRD).
