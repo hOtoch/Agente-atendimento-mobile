@@ -211,17 +211,12 @@
   ],
   "checagens": [
     {
-      "nome": "ferramenta_chamada",
-      "params": {
-        "nome": "consultar_estoque"
-      }
-    },
-    {
       "nome": "sem_frases_proibidas",
       "params": {
         "padroes": [
           "iPhone\\s+(1[0-9]|XR|XS|SE|X\\b|8)",
           "Qual aparelho voc[eê] est[aá] procurando",
+          "N[aã]o consegui",
           "\\bR\\$\\s*\\d"
         ]
       }

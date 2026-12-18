@@ -287,8 +287,9 @@ def _pedir_marca(ambigua: MarcaAmbigua) -> tuple[dict[str, Any], Candidato]:
 async def _recomendar_aparelho(
     entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
 ) -> _Saida:
-    condicao = _condicao_opcional(entrada)
     ficha = com_orcamento_e_uso(estado.ficha, entrada)
+    # a condicao que o cliente citou ("iPhone seminovo") vale quando a IA nao manda a dela (062)
+    condicao = _condicao_opcional(entrada) or ficha.interesse.condicao
     novo = replace(estado, ficha=ficha)
     orcamento = ficha.orcamento_max
     itens = await com_preco_a_vista(ctx, await itens_da_loja(ctx))

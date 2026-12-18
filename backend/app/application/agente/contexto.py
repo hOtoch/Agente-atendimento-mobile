@@ -11,7 +11,9 @@ from uuid import UUID
 from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.estoque import EstoquePort
 from app.application.fotos import RepositorioFotos
+from app.domain.estoque import Condicao
 from app.domain.perfil_atendimento import Ritmo
+from app.domain.proximo_passo import Candidato
 
 
 def _agora() -> datetime:
@@ -59,3 +61,17 @@ class RecusaDeNegocio(ErroFerramenta):
 
     def __init__(self, mensagem: str, **extras: Any) -> None:
         super().__init__(mensagem, recusa=True, **extras)
+
+
+class PedidoSemModelo(Exception):
+    """O cliente nao disse um modelo so (so a marca, ou um nome que casa com varios): caminho
+    normal do negocio, nao e erro. Vira resultado com `erro=False`, sem frase ao cliente, com o
+    passo (spec 062). Fora da hierarquia do `ErroFerramenta` de proposito."""
+
+    def __init__(
+        self, mensagem: str, passo: Candidato, condicao: Condicao | None = None, **extras: Any
+    ) -> None:
+        super().__init__(mensagem)
+        self.passo = passo
+        self.condicao = condicao
+        self.extras = extras

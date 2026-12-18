@@ -153,8 +153,15 @@ def _chave_modelo(texto: str) -> str:
     return re.sub(r"[^a-z0-9]", "", ascii_)
 
 
-def _chaves(modelo: ModeloAparelho) -> tuple[str, str]:
-    return _chave_modelo(modelo.nome), _chave_modelo(f"{modelo.marca} {modelo.nome}")
+def _chaves(modelo: ModeloAparelho) -> tuple[str, ...]:
+    """Chaves de busca do modelo: o nome, a marca + nome e o nome sem a marca que ele ja traz
+    ("Xiaomi Redmi Note 13" tambem casa com "Redmi", spec 062)."""
+    nome = _chave_modelo(modelo.nome)
+    marca = _chave_modelo(modelo.marca)
+    chaves = [nome, _chave_modelo(f"{modelo.marca} {modelo.nome}")]
+    if marca and nome.startswith(marca) and len(nome) > len(marca):
+        chaves.append(nome[len(marca) :])
+    return tuple(chaves)
 
 
 def _casa(chave: str, alvo: str, exato: bool) -> bool:
@@ -169,6 +176,14 @@ def resolver_modelo(texto: str, modelos_do_estoque: Iterable[ModeloAparelho]) ->
     ambiguo; nenhum e `ModeloForaDoEstoque`. Texto que e so a marca ("iPhone", "um iphone",
     "celular Samsung": `so_marca`) casa com todos os modelos dela (spec 060).
     """
+    modelos = list(dict.fromkeys(modelos_do_estoque))
+    # antes do iPhone conhecido: "iPhone seminovo" nao e o "iPhone SE" (a chave comeca por "se")
+    marca = so_marca(texto)
+    if marca is not None:
+        da_marca = tuple(m for m in modelos if m.marca.casefold() == marca.casefold())
+        if len(da_marca) == 1:
+            return ModeloResolvido(da_marca[0])
+        return ModeloAmbiguo(da_marca) if da_marca else ModeloForaDoEstoque()
     try:
         pedido = ModeloAparelho.de(texto)
     except ValueError:
@@ -178,13 +193,6 @@ def resolver_modelo(texto: str, modelos_do_estoque: Iterable[ModeloAparelho]) ->
     alvo = _chave_modelo(texto)
     if not alvo:
         return ModeloForaDoEstoque()
-    modelos = list(dict.fromkeys(modelos_do_estoque))
-    marca = so_marca(texto)
-    if marca is not None:
-        da_marca = tuple(m for m in modelos if m.marca.casefold() == marca.casefold())
-        if len(da_marca) == 1:
-            return ModeloResolvido(da_marca[0])
-        return ModeloAmbiguo(da_marca) if da_marca else ModeloForaDoEstoque()
     for exato in (True, False):
         candidatos = tuple(m for m in modelos if any(_casa(k, alvo, exato) for k in _chaves(m)))
         if len(candidatos) == 1:
@@ -207,20 +215,61 @@ _ARTIGOS_E_GENERICAS: Final = frozenset(
 )  # fmt: skip
 
 
+# palavras de condicao que o cliente cola na marca ("iPhone seminovo"); "semi" sozinho tambem
+_NOVO: Final = frozenset(
+    {"novo", "nova", "novos", "novas", "lacrado", "lacrada", "lacrados", "lacradas"}
+)
+_SEMINOVO: Final = frozenset(
+    {
+        "seminovo", "seminova", "seminovos", "seminovas",
+        "usado", "usada", "usados", "usadas",
+    }
+)  # fmt: skip
+_LINHAS_DE_MARCA: Final = frozenset({"redmi", "poco"})
+"""Linhas que o catalogo trata como Xiaomi, mas que sao uma linha: "Redmi" nao e so a marca."""
+
+
+def _palavras(texto: str) -> list[str]:
+    sem_acento = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
+    return re.findall(r"[a-z0-9]+", re.sub(r"\bsemi\s+novo", "seminovo", sem_acento))
+
+
+def condicao_citada(texto: str) -> Condicao | None:
+    """A condicao que o cliente disse junto do aparelho (spec 062).
+
+    novo e lacrado dao NOVO; seminovo, "semi novo" e usado dao SEMINOVO. Sem nenhuma, ou com as
+    duas no texto ("novo ou seminovo"), devolve None.
+    """
+    palavras = set(_palavras(texto))
+    novo, seminovo = bool(palavras & _NOVO), bool(palavras & _SEMINOVO)
+    if novo == seminovo:
+        return None
+    return Condicao.NOVO if novo else Condicao.SEMINOVO
+
+
 def so_marca(texto: str) -> str | None:
     """A marca, quando o texto e so ela (spec 060, caso real de 2026-12-18).
 
     "iPhone", "um iphone", "Samsung", "galaxy" e "celular Samsung" sao so a marca; "iPhone 15",
     "Galaxy S" e "A15" citam um modelo (ou uma linha) e devolvem None, como o texto sem marca. Usa
     `catalogo.inferir_marca` e ignora artigos e "celular", "aparelho", "modelo" e "smartphone".
+    Spec 062: ignora tambem a condicao ("iPhone seminovo", "iPhone novo", "iphone usado") e o
+    plural da marca ("iphones"); "Redmi" e "Poco" sao linhas, nao so a marca: devolvem None.
     """
     # `catalogo` importa este modulo: o import fica aqui para nao fechar o ciclo
     from app.domain.catalogo import inferir_marca
 
-    sem_acento = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
-    palavras = [p for p in re.findall(r"[a-z0-9]+", sem_acento) if p not in _ARTIGOS_E_GENERICAS]
+    palavras: list[str] = []
+    for p in _palavras(texto):
+        if p in _ARTIGOS_E_GENERICAS or p in _NOVO or p in _SEMINOVO or p == "semi":
+            continue
+        if p.endswith("s") and inferir_marca(p[:-1]) is not None:
+            p = p[:-1]
+        palavras.append(p)
     marca = inferir_marca(" ".join(palavras))
     if marca is None or any(inferir_marca(p) != marca for p in palavras):
+        return None
+    if _LINHAS_DE_MARCA & set(palavras):
         return None
     return marca
 

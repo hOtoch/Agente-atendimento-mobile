@@ -69,6 +69,16 @@ def _todos_os_iphones() -> list[ItemEstoque]:
     ]
 
 
+def _sem_erro(r: ResultadoFerramenta) -> None:
+    """Spec 062: so a marca e modelo ambiguo sao caminho normal, nao erro (sem frase ao cliente)."""
+    assert not r.erro, r.conteudo
+    assert "mensagem_ao_cliente" not in r.conteudo
+    assert "erro" not in r.conteudo
+    assert "Nunca fale de erro" not in json.dumps(r.conteudo, ensure_ascii=False)
+    assert r.passo is not None
+    assert not any(e.get("erro") for e in r.eventos)
+
+
 def _objetivo_do_turno(r: ResultadoFerramenta) -> str:
     """O texto do objetivo que a IA le depois da ferramenta (o `decidir` escolhe o passo)."""
     assert r.passo is not None
@@ -90,7 +100,8 @@ async def test_caso_real_2026_12_18_so_a_marca_pede_orcamento() -> None:
     amb = await _ambiente(_todos_os_iphones())
     assert len(_todos_os_iphones()) == 35
     r = await amb.rodar("consultar_estoque", {"modelo": "iPhone", **_ENTRADA}, VAZIO)
-    assert r.erro
+    _sem_erro(r)
+    assert r.conteudo["status"] == "so_a_marca"
     assert r.passo == Candidato(Passo.ORCAMENTO, "so_marca")
     texto = json.dumps(r.conteudo, ensure_ascii=False)
     assert "modelos_no_estoque" not in r.conteudo
@@ -110,7 +121,8 @@ async def test_preco_e_interesse_so_com_a_marca() -> None:
         ("registrar_interesse", {"modelo": "um iPhone", **_ENTRADA}),
     ):
         r = await amb.rodar(nome, entrada, VAZIO)
-        assert r.erro, nome
+        _sem_erro(r)
+        assert r.conteudo["status"] == "so_a_marca", nome
         assert r.passo == Candidato(Passo.ORCAMENTO, "so_marca"), nome
         assert "modelos_no_estoque" not in r.conteudo, nome
         assert r.estado == VAZIO, nome
@@ -125,7 +137,8 @@ async def test_so_a_marca_de_outra_marca_tambem_pede_orcamento() -> None:
     ]
     amb = await _ambiente(itens)
     r = await amb.rodar("consultar_estoque", {"modelo": "Samsung", **_ENTRADA}, VAZIO)
-    assert r.erro and r.passo == Candidato(Passo.ORCAMENTO, "so_marca")
+    _sem_erro(r)
+    assert r.passo == Candidato(Passo.ORCAMENTO, "so_marca")
     assert r.conteudo["marca"] == "Samsung"
 
 
@@ -155,7 +168,9 @@ def _galaxies() -> list[ItemEstoque]:
 async def test_ambiguo_com_quatro_leva_os_tres_mais_novos() -> None:
     amb = await _ambiente(_galaxies())
     r = await amb.rodar("consultar_estoque", {"modelo": "Galaxy S", **_ENTRADA}, VAZIO)
-    assert r.erro
+    _sem_erro(r)
+    assert r.conteudo["status"] == "modelo_ambiguo"
+    assert "mais de um modelo" in r.conteudo["instrucao"]
     assert r.conteudo["modelos_no_estoque"] == [
         "Samsung Galaxy S25",
         "Samsung Galaxy S24",
@@ -176,7 +191,7 @@ async def test_ambiguo_com_dois_leva_os_dois() -> None:
     ]
     amb = await _ambiente(itens)
     r = await amb.rodar("registrar_interesse", {"modelo": "Galaxy A", **_ENTRADA}, VAZIO)
-    assert r.erro
+    _sem_erro(r)
     assert r.conteudo["modelos_no_estoque"] == ["Samsung Galaxy A25", "Samsung Galaxy A15"]
     assert r.passo is not None and r.passo.detalhe["opcoes"] == (
         "Samsung Galaxy A25, Samsung Galaxy A15"
@@ -207,7 +222,8 @@ async def test_opcoes_do_objetivo_no_maximo_tres() -> None:
     # modelo ambiguo (35 iPhones com 'iPhone 1': varios candidatos)
     amb = await _ambiente(_todos_os_iphones())
     r = await amb.rodar("consultar_estoque", {"modelo": "iPhone 1", **_ENTRADA}, VAZIO)
-    assert r.erro and r.passo is not None
+    _sem_erro(r)
+    assert r.passo is not None
     assert r.passo.passo is Passo.MODELO
     assert len(r.passo.detalhe["opcoes"].split(", ")) <= 3
     assert len(r.conteudo["modelos_no_estoque"]) <= 3
@@ -262,6 +278,94 @@ async def test_mais_novos_usa_o_maior_preco_do_modelo_no_estoque() -> None:
     ]
     amb = await _ambiente(itens)
     r = await amb.rodar("consultar_estoque", {"modelo": "Galaxy S2", **_ENTRADA}, VAZIO)
-    assert r.erro
+    _sem_erro(r)
     assert r.conteudo["modelos_no_estoque"][0] == "Samsung Galaxy S24 Plus"
     assert len(r.conteudo["modelos_no_estoque"]) == 3
+
+
+# --- spec 062 (EQ-469): condicao citada, Redmi e Poco ----------------------------------------
+
+
+async def test_so_a_marca_com_condicao_grava_na_ficha_e_cita_na_instrucao() -> None:
+    amb = await _ambiente(_todos_os_iphones())
+    r = await amb.rodar("consultar_estoque", {"modelo": "iPhone seminovo", **_ENTRADA}, VAZIO)
+    _sem_erro(r)
+    assert r.conteudo["status"] == "so_a_marca"
+    assert r.conteudo["condicao"] == "seminovo"
+    assert "condicao=seminovo" in r.conteudo["instrucao"]
+    assert r.estado.ficha.interesse.condicao is Condicao.SEMINOVO
+    assert r.estado.ficha.interesse.modelo is None
+    assert r.passo == Candidato(Passo.ORCAMENTO, "so_marca")
+
+
+async def test_so_a_marca_sem_condicao_nao_grava_nada() -> None:
+    amb = await _ambiente(_todos_os_iphones())
+    r = await amb.rodar("consultar_estoque", {"modelo": "iphones", **_ENTRADA}, VAZIO)
+    _sem_erro(r)
+    assert r.conteudo["condicao"] is None
+    assert "condicao=" not in r.conteudo["instrucao"]
+    assert r.estado == VAZIO
+
+
+async def test_so_a_marca_nao_sobrescreve_a_condicao_da_ficha() -> None:
+    amb = await _ambiente(_todos_os_iphones())
+    ficha = Ficha()
+    estado = replace(
+        VAZIO,
+        ficha=replace(ficha, interesse=replace(ficha.interesse, condicao=Condicao.NOVO)),
+    )
+    r = await amb.rodar("consultar_estoque", {"modelo": "iPhone seminovo", **_ENTRADA}, estado)
+    _sem_erro(r)
+    assert r.estado.ficha.interesse.condicao is Condicao.NOVO
+
+
+async def test_registrar_interesse_so_com_a_marca_e_condicao_grava_so_a_condicao() -> None:
+    amb = await _ambiente(_todos_os_iphones())
+    r = await amb.rodar("registrar_interesse", {"modelo": "iPhone novo", **_ENTRADA}, VAZIO)
+    _sem_erro(r)
+    assert r.conteudo["status"] == "so_a_marca"
+    assert r.estado.ficha.interesse.condicao is Condicao.NOVO
+    assert r.estado.ficha.interesse.modelo is None
+
+
+def _redmis() -> list[ItemEstoque]:
+    return [
+        _redmi(f"RD-{n}", f"Redmi Note {n}", 128, 900 + 50 * n) for n in (10, 11, 12, 13, 14)
+    ] + [item("IP15", "iPhone 15", 128, "Preto", 4000)]
+
+
+def _redmi(sku: str, nome: str, gb: int, preco: int) -> ItemEstoque:
+    base = item(sku, nome, gb, "Preto", preco)
+    return replace(base, modelo=ModeloAparelho.de(nome, "Xiaomi"))
+
+
+async def test_redmi_leva_os_tres_mais_novos() -> None:
+    amb = await _ambiente(_redmis())
+    r = await amb.rodar("consultar_estoque", {"modelo": "Redmi", **_ENTRADA}, VAZIO)
+    _sem_erro(r)
+    assert r.conteudo["status"] == "modelo_ambiguo"
+    assert r.conteudo["modelos_no_estoque"] == [
+        "Xiaomi Redmi Note 14",
+        "Xiaomi Redmi Note 13",
+        "Xiaomi Redmi Note 12",
+    ]
+    assert r.passo is not None and r.passo.passo is Passo.MODELO
+
+
+async def test_redmi_com_a_marca_no_nome_do_estoque_tambem_casa() -> None:
+    itens = [
+        _redmi("RD-13", "Xiaomi Redmi Note 13", 128, 1500),
+        _redmi("RD-12", "Xiaomi Redmi Note 12", 128, 1300),
+        item("IP15", "iPhone 15", 128, "Preto", 4000),
+    ]
+    amb = await _ambiente(itens)
+    r = await amb.rodar("consultar_estoque", {"modelo": "Redmi", **_ENTRADA}, VAZIO)
+    _sem_erro(r)
+    assert len(r.conteudo["modelos_no_estoque"]) == 2
+
+
+async def test_poco_nao_cai_no_so_a_marca() -> None:
+    amb = await _ambiente(_redmis())
+    r = await amb.rodar("consultar_estoque", {"modelo": "Poco", **_ENTRADA}, VAZIO)
+    assert r.conteudo.get("status") != "so_a_marca"
+    assert r.passo != Candidato(Passo.ORCAMENTO, "so_marca")
