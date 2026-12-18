@@ -108,6 +108,15 @@ Nenhuma. Os campos novos do estado vivem no JSON `fichas.dados`, com padrão na 
 - Decisão: o "a partir de" é uma frase pronta do código (`texto_pronto`), como o preço exato. O valor nunca sai do modelo.
 - Decisão: a contagem do 2º pedido é por aparelho (modelo). O `pedidos_de_preco` antigo continua como métrica.
 
+## Desvios aceitos na implementação
+- **EQ-459, cor e "tanto faz":** com a cor em "tanto faz", ou depois da insistência da cor (`vezes_cor_pedida >= 2`), o 2º pedido segue o fluxo antigo (a mais cara), sem "a partir de". Vale o mesmo para capacidade ou condição em "tanto faz". Motivo: o cliente já disse que tanto faz, então a opção assumida é a exata.
+- **EQ-459, texto:** a opção entre parênteses leva a capacidade, mais " seminovo" quando é seminova e ", na cor X" quando falta a cor. O valor sai à vista, já com o desconto dado (`_a_vista`), como no preço exato. O `a_partir_de` traz também a `mensagem` (instrução ao LLM).
+- **EQ-459, contagem:** só mexe no estado de quem já pediu preço. Sem modelo gravado, a contagem feita passa a valer para o modelo consultado. Com outro modelo, a contagem vira `min(contagem, 1)`.
+- **EQ-460, condição:** a confirmação direta aceita a condição dita, o "tanto faz", ou a condição não dita com a opção nova. A única opção seminova, sem a condição dita, é oferecida. Motivo: o cliente quase nunca diz "novo"; pela regra literal, quase toda conversa ganharia um "serve pra você?" a mais. A ficha que já tem o sku confirmado não volta a oferecer.
+- **EQ-460, decisor:** o `detalhe` do passo leva também `pedido` (o modelo oferecido), e `ja_resolvido` compara com ele.
+- **EQ-461, pendência:** sem a colagem, o status `preco` com o valor não dito pela IA mantém o `preco_pendente`, para o turno seguinte cobrar. A pendência só cai quando a resposta traz o R$, com `calcular_proposta` ou com mensagem pronta.
+- **EQ-461, Qualidade:** `valor_liberado_nao_dito` não acusa turno sem resposta enviada nem turno com handoff.
+
 ## Fora do escopo técnico
 - Cor mais barata colada (`cor_mais_barata.processar`), validação da saída e o resto do decisor.
 - Encomenda sem estoque (EQ-147).
@@ -117,3 +126,4 @@ Nenhuma. Os campos novos do estado vivem no JSON `fichas.dados`, com padrão na 
 | Data | Mudança |
 |---|---|
 | 2026-12-18 | Rascunho inicial |
+| 2026-12-18 | Implementada (EQ-459, EQ-460, EQ-461); seção "Desvios aceitos na implementação" |
