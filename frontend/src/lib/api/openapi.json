@@ -2720,6 +2720,15 @@
             },
             "title": "Estoque",
             "type": "array"
+          },
+          "origem": {
+            "default": "loja",
+            "enum": [
+              "erp",
+              "loja"
+            ],
+            "title": "Origem",
+            "type": "string"
           }
         },
         "required": [
@@ -2736,6 +2745,15 @@
             },
             "title": "Estoque",
             "type": "array"
+          },
+          "origem": {
+            "default": "loja",
+            "enum": [
+              "erp",
+              "loja"
+            ],
+            "title": "Origem",
+            "type": "string"
           }
         },
         "required": [

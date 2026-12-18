@@ -75,12 +75,13 @@ def _fatos(
     situacao: SituacaoAgente = SituacaoAgente.AGUARDANDO_ONBOARDING,
     perfil_enviado: bool = False,
     garantia: bool = True,
+    detalhes: dict[str, str | None] | None = None,
 ) -> FatosOnboarding:
     completo = {c: True for c in CHAVES}
     completo.update(checklist or {})
     return FatosOnboarding(
         checklist=completo,
-        detalhes={c: None for c in CHAVES},
+        detalhes={**{c: None for c in CHAVES}, **(detalhes or {})},
         negocio=negocio if negocio is not None else _negocio_completo(),
         adiadas=adiadas,
         whatsapp_conectado=whatsapp,
@@ -163,11 +164,20 @@ def test_mapeamento_das_abas_com_o_checklist() -> None:
         assert estado.pendencias
 
 
-def test_estoque_exige_estoque_e_mapeamento() -> None:
+def test_estoque_exige_so_o_item_estoque() -> None:
+    """Spec 058: o mapeamento de SKU sai da aba (o item continua no checklist antigo)."""
     estado = _aba(avaliar_abas(_fatos(checklist={"mapeamento_sku": False})), Aba.ESTOQUE)
-    assert not estado.completa
+    assert estado.completa
+    assert estado.pendencias == ()
     estado = _aba(avaliar_abas(_fatos(checklist={"estoque": False})), Aba.ESTOQUE)
     assert not estado.completa
+
+
+def test_estoque_pendente_usa_o_detalhe_do_checklist() -> None:
+    texto = "confirme os aparelhos pendentes na tela Estoque"
+    fatos = _fatos(checklist={"estoque": False}, detalhes={"estoque": texto})
+    estado = _aba(avaliar_abas(fatos), Aba.ESTOQUE)
+    assert estado.pendencias == (texto,)
 
 
 def test_negocio_incompleto_ou_incoerente() -> None:
