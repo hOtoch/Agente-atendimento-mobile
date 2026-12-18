@@ -49,13 +49,15 @@ class Cenario:
         )
         # tres conversas: da Carla, da Bia e da IA sem vendedor; mais uma aguardando vendedor
         self.da_carla = self.repo.adicionar_lead(
-            self.loja, telefone="1", dono="vendedor", vendedor_id=self.carla
+            self.loja, telefone="1", canal=Canal.WHATSAPP, dono="vendedor", vendedor_id=self.carla
         )
         self.da_bia = self.repo.adicionar_lead(
-            self.loja, telefone="2", dono="vendedor", vendedor_id=self.bia
+            self.loja, telefone="2", canal=Canal.WHATSAPP, dono="vendedor", vendedor_id=self.bia
         )
-        self.da_ia = self.repo.adicionar_lead(self.loja, telefone="3")
-        self.aguardando = self.repo.adicionar_lead(self.loja, telefone="4", dono="vendedor")
+        self.da_ia = self.repo.adicionar_lead(self.loja, telefone="3", canal=Canal.WHATSAPP)
+        self.aguardando = self.repo.adicionar_lead(
+            self.loja, telefone="4", canal=Canal.WHATSAPP, dono="vendedor"
+        )
 
     def vendedor(self, vendedor_id: UUID | None) -> Solicitante:
         return Solicitante(
@@ -230,3 +232,32 @@ async def test_chamada_interna_sem_vendedor_exige_o_vendedor(c: Cenario) -> None
         await c.casos.assumir(c.loja, c.da_ia, None)
     card = await c.casos.assumir(c.loja, c.da_ia, c.bia)
     assert card.vendedor_id == c.bia
+
+
+# --- conversa do Simulador fora do painel (spec 057) -------------------------------------------
+
+
+def _lead_do_simulador(c: Cenario) -> UUID:
+    return c.repo.adicionar_lead(c.loja, telefone="sim-1", canal=Canal.WEBCHAT)
+
+
+async def test_kanban_ignora_conversa_do_simulador(c: Cenario) -> None:
+    simulador = _lead_do_simulador(c)
+    for quem in (c.gerente(), c.admin(), c.vendedor(c.carla), None):
+        colunas = await c.casos.kanban(c.loja, solicitante=quem)
+        assert simulador not in {card.id for col in colunas for card in col.leads}
+
+
+async def test_lista_ignora_conversa_do_simulador(c: Cenario) -> None:
+    simulador = _lead_do_simulador(c)
+    visiveis = await c.casos._visiveis(c.loja, c.gerente())
+    ids = {lead.id for lead in visiveis}
+    assert simulador not in ids
+    assert {c.da_carla, c.da_bia, c.da_ia, c.aguardando} <= ids
+
+
+async def test_detalhe_do_simulador_continua(c: Cenario) -> None:
+    simulador = _lead_do_simulador(c)
+    detalhe = await c.casos.detalhe(c.loja, simulador, solicitante=c.gerente())
+    assert detalhe.card.id == simulador
+    assert (await c.casos.detalhe(c.loja, simulador)).card.canal is Canal.WEBCHAT

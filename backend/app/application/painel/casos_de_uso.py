@@ -32,6 +32,7 @@ from app.application.painel.portas import (
     VistosLead,
 )
 from app.application.painel.publicador import PublicadorPainel, publicar_sem_falhar
+from app.application.simulador.conversa_de_teste import e_conversa_de_teste
 from app.domain.acesso import Papel
 from app.domain.equipe import pode_ver_lead
 from app.domain.ficha import pendencias
@@ -315,10 +316,11 @@ class CasosPainel:
         ]
 
     async def _visiveis(self, loja_id: UUID, solicitante: Solicitante | None) -> list[LeadRegistro]:
+        """Os leads que o login ve, sem as conversas do Simulador (spec 057)."""
         return [
             lead
             for lead in await self._repo.listar_leads(loja_id)
-            if _visivel_para(solicitante, lead)
+            if not e_conversa_de_teste(lead.canal) and _visivel_para(solicitante, lead)
         ]
 
     async def _pendencias(

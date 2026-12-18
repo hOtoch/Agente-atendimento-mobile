@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.adapters.outbound.barramento.memoria import BarramentoEmMemoria
 from app.adapters.outbound.canal.webchat import WebChatAdapter, topico_webchat
-from app.adapters.outbound.db.models import Mensagem
+from app.adapters.outbound.db.models import Lead, Mensagem
 from app.application.auth.memoria import MemoriaSessoes
 from app.application.canal import Canal, MensagemSaida, TipoMensagem
 from app.application.onboarding import SessoesSimuladorEmMemoria
@@ -262,17 +262,16 @@ async def test_sse_nao_segura_conexao_do_banco_enquanto_o_stream_esta_aberto(
     assert emprestadas == 0
 
 
-async def test_primeira_mensagem_cria_lead_em_novo_contato_no_kanban(amb: Ambiente) -> None:
+async def test_primeira_mensagem_cria_lead_mas_ele_fica_fora_do_kanban(amb: Ambiente) -> None:
+    """Spec 057: o lead do Simulador existe (a barra de depuracao o abre), mas nao e cliente."""
     loja = await _loja(amb.client)
     sessao = await _sessao_web(amb.client, loja)
-    antes = (await amb.client.get(f"/lojas/{loja}/leads")).json()["etapas"]
-    assert all(e["leads"] == [] for e in antes)
 
     r = await amb.client.post(f"/lojas/{loja}/simulador/sessoes/{sessao}/mensagens", json=_corpo())
     assert r.status_code == 202
 
     etapas = (await amb.client.get(f"/lojas/{loja}/leads")).json()["etapas"]
-    novo = next(e for e in etapas if e["etapa"] == "novo_contato")
-    assert len(novo["leads"]) == 1
-    assert novo["leads"][0]["canal"] == "webchat"
-    assert novo["leads"][0]["telefone"] == sessao
+    assert all(e["leads"] == [] for e in etapas)
+    async with amb.factory() as s:
+        lead = (await s.execute(select(Lead).where(Lead.loja_id == UUID(loja)))).scalar_one()
+    assert (lead.canal, lead.etapa, lead.telefone) == ("webchat", "novo_contato", sessao)

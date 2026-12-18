@@ -23,7 +23,7 @@ from app.application.config.modelos import LojaNaoEncontrada
 from app.application.config.portas import RepositorioLojas
 from app.application.painel.casos_de_uso import CasosPainel
 from app.application.painel.filtro_eventos import (
-    FiltroEventosVendedor,
+    FiltroEventosPainel,
     LeadDoEvento,
     filtrar_eventos,
 )
@@ -277,16 +277,21 @@ async def eventos(
 ) -> StreamingResponse:
     await _exigir_loja(lojas, loja_id)
     origem = barramento.assinar(topico_painel(loja_id))
-    if quem is not None and not quem.admin and quem.papel is Papel.VENDEDOR:
-        # o vendedor so recebe o conteudo das conversas que ve (cada consulta abre uma sessao
-        # curta: a conexao nao fica presa enquanto o stream esta aberto)
-        async def consulta(lead_id: UUID) -> LeadDoEvento | None:
-            async with abrir_sessao() as sessao:
-                return await RepositorioPainelSql(sessao).dono_do_lead(loja_id, lead_id)
 
-        origem = filtrar_eventos(
-            origem, FiltroEventosVendedor(vendedor_id=quem.vendedor_id, consulta=consulta)
-        )
+    # todo papel passa pelo filtro: ninguem recebe a conversa do Simulador, e o vendedor so o que ve
+    # (cada consulta abre uma sessao curta: a conexao nao fica presa enquanto o stream esta aberto)
+    async def consulta(lead_id: UUID) -> LeadDoEvento | None:
+        async with abrir_sessao() as sessao:
+            return await RepositorioPainelSql(sessao).dono_do_lead(loja_id, lead_id)
+
+    origem = filtrar_eventos(
+        origem,
+        FiltroEventosPainel(
+            papel=None if quem is None or quem.admin else quem.papel,
+            vendedor_id=None if quem is None else quem.vendedor_id,
+            consulta=consulta,
+        ),
+    )
     return StreamingResponse(
         eventos_sse(origem),
         media_type="text/event-stream",

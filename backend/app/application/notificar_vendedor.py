@@ -34,6 +34,7 @@ from app.application.handoff import AcordoFechado, ResumoHandoff
 from app.application.painel.eventos import EventoDonoMudou
 from app.application.painel.portas import DONO_VENDEDOR, RepositorioPainel
 from app.application.painel.publicador import PublicadorPainel, publicar_sem_falhar
+from app.application.simulador.conversa_de_teste import e_conversa_de_teste
 from app.application.whatsapp import RegistroEnviadas, WhatsAppGateway
 from app.domain.distribuicao import SemVendedorDisponivel
 
@@ -202,6 +203,9 @@ class NotificarVendedorNoHandoff:
             lead = await s.repo.obter_lead(loja_id, lead_id)
             if lead is None:
                 log.warning("handoff do lead %s: lead nao encontrado na loja %s", lead_id, loja_id)
+                return
+            if e_conversa_de_teste(lead.canal):
+                log.info("handoff do lead %s e do simulador: sem distribuir nem avisar", lead_id)
                 return
             com_ia = resumo.conversa_com_ia
             if not com_ia and lead.dono == DONO_VENDEDOR and lead.vendedor_id is not None:

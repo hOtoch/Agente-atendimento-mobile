@@ -51,20 +51,25 @@ class Ambiente:
             return v.id
 
     async def lead(
-        self, telefone: str, *, dono: str = "ia", vendedor_id: UUID | None = None
+        self,
+        telefone: str,
+        *,
+        dono: str = "ia",
+        vendedor_id: UUID | None = None,
+        canal: str = "whatsapp",
     ) -> UUID:
         async with self.factory() as s:
             lead = Lead(
                 loja_id=self.loja,
                 telefone=telefone,
-                canal="webchat",
+                canal=canal,
                 etapa="novo_contato",
                 dono=dono,
                 vendedor_id=vendedor_id,
             )
             s.add(lead)
             await s.flush()
-            s.add(Conversa(loja_id=self.loja, lead_id=lead.id, canal="webchat"))
+            s.add(Conversa(loja_id=self.loja, lead_id=lead.id, canal=canal))
             await s.commit()
             return lead.id
 
@@ -264,10 +269,11 @@ async def test_gerente_sem_nome_vira_vendedor_gerente(amb: Ambiente) -> None:
 
 
 async def test_gerente_responde_na_conversa_que_assumiu(amb: Ambiente) -> None:
-    x = await _cenario(amb)
+    # canal sem adaptador (instagram): a mensagem e gravada sem sair para a rede
+    lead = await amb.lead("ig-1", canal="instagram")
     gerente, _ = await amb.login_gerente()
     async with gerente:
-        base = f"/lojas/{amb.loja}/leads/{x['da_ia']}"
+        base = f"/lojas/{amb.loja}/leads/{lead}"
         await gerente.post(f"{base}/assumir", json={})
         r = await gerente.post(f"{base}/mensagens", json={"texto": "Oi, tudo bem?"})
         assert r.status_code == 201
@@ -330,3 +336,31 @@ async def test_gerente_recebe_tudo_pelo_sse(amb: Ambiente) -> None:
         linhas = await asyncio.wait_for(tarefa, 5)
 
     assert len([ln for ln in linhas if ln.startswith("data:")]) == 1
+
+
+async def test_gerente_nao_recebe_pelo_sse_o_conteudo_do_simulador(amb: Ambiente) -> None:
+    """Spec 057: conversa de webchat (Simulador) nao chega ao painel, nem ao gerente."""
+    await _cenario(amb)
+    async with amb.factory() as s:
+        lead = Lead(loja_id=amb.loja, telefone="sessao-sim", canal="webchat", dono="ia")
+        s.add(lead)
+        await s.commit()
+        simulador = lead.id
+    gerente, _ = await amb.login_gerente()
+    topico = topico_painel(amb.loja)
+
+    async def ler() -> list[str]:
+        async with gerente.stream("GET", f"/lojas/{amb.loja}/eventos") as r:
+            return [linha async for linha in r.aiter_lines()]
+
+    async with gerente:
+        tarefa = asyncio.create_task(ler())
+        await asyncio.sleep(0.3)
+        await amb.barramento.publicar(
+            topico, {"evento": "MensagemNova", "lead_id": str(simulador), "texto": "oi"}
+        )
+        await asyncio.sleep(0.2)
+        amb.barramento.fechar(topico)
+        linhas = await asyncio.wait_for(tarefa, 5)
+
+    assert [ln for ln in linhas if ln.startswith("data:")] == []
