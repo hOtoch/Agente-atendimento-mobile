@@ -240,7 +240,7 @@ A plataforma é multi-loja: loja nova é **dados**, não código nem deploy de b
 | 4 | Formas de pagamento | O que a loja aceita e a chave Pix que a IA passa no fechamento | 5 min |
 | 5 | Taxas da maquininha | Importar `modelo-taxas.xlsx` (taxa por parcela e bandeira) ou editar na grade | 10 min |
 | 6 | Tabela de troca | Importar `modelo-troca.xlsx` (valor por modelo + capacidade e descontos por defeito). É o passo mais trabalhoso: a loja precisa decidir seus valores | 30 a 90 min |
-| 7 | Estoque e SKU | Importar `modelo-estoque.xlsx`, ou conectar o Mercado Phone (Ajustes, `/configuracoes` > Conexão com o ERP > Testar > Sincronizar) | 15 a 45 min |
+| 7 | Estoque e fotos | Importar `modelo-estoque.xlsx`, ou conectar o Mercado Phone (Ajustes, `/configuracoes` > Conexão com o ERP > Testar > Sincronizar) | 15 a 45 min |
 | 8 | Conectar WhatsApp | Escanear o QR code do número da loja (a instância é criada pela API) | 5 min |
 | 9 | Conversa de teste | Conversar no simulador como cliente, conferir preço, troca, fechamento e handoff | 15 a 30 min |
 

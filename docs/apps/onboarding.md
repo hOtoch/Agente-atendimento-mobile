@@ -85,7 +85,7 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 | `pagamento` | Item `pagamento` | Não |
 | `taxas` | Item `taxas` | Sim |
 | `troca` | Item `tabela_troca` | Sim |
-| `estoque` | Itens `estoque` **e** `mapeamento_sku` | Sim |
+| `estoque` | Só o item `estoque` (spec 058: o `mapeamento_sku` saiu da aba). Com conexão ERP salva, completa com 1+ aparelho; com 0, pendência "confirme os aparelhos pendentes na tela Estoque" | Sim |
 | `whatsapp` | WhatsApp conectado (consulta à Evolution); `None` = não deu para consultar, conta como pendente | Sim |
 | `atendimento` (**opcional**) | A loja já mandou alguma versão do perfil de atendimento (`FatosOnboarding.perfil_atendimento_enviado`, via `ConsultaPerfilAtendimento.tem_versao`, de qualquer situação). Nunca vira pendência de envio, não é adiável e **não entra na contagem** `concluidas`/`total` (o total continua 10) | Não (opcional) |
 | `revisao` | `situacao != aguardando_onboarding` (ou seja, o onboarding foi enviado) | Não |
@@ -352,3 +352,4 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 - [045-perfil-sem-teste](../specs/045-perfil-sem-teste/prd.md) — `GET /admin/lojas` com `perfil_em_uso`, `GET /admin/lojas/{id}/perfil` (versão em uso) e `POST .../perfil/recusar` (derrubar) no lugar de aprovar/recusar em análise; botão "Derrubar perfil" na tela Lojas; a aba `atendimento` do onboarding envia com aceite e a versão vale na hora ([tech-spec](../specs/045-perfil-sem-teste/tech-spec.md)).
 - [051-qr-whatsapp](../specs/051-qr-whatsapp/prd.md) — o passo WhatsApp do onboarding passa a usar a tela `features/whatsapp` (QR que se renova, número e Desvincular) e o admin geral deixa de ser só leitura na conexão (EQ-377) ([tech-spec](../specs/051-qr-whatsapp/tech-spec.md)).
 - [053-ganho-fora-do-horario](../specs/053-ganho-fora-do-horario/prd.md) — o passo "Dados da loja" (aba `loja`) troca a tabela de horários em texto pela grade de 7 dias e a observação (rota `PUT /config/horario-loja`, chamada só se a loja mexeu na grade); o `PUT /config/perfil` do passo não grava mais o horário. A regra de completude do checklist e as pendências da aba não mudaram ([config-loja.md](config-loja.md#horário-da-loja-em-grade-spec-053)) ([tech-spec](../specs/053-ganho-fora-do-horario/tech-spec.md)).
+- [058-estoque-e-fotos-com-erp](../specs/058-estoque-e-fotos-com-erp/prd.md) — a aba `estoque` exige só o item `estoque` (`_POR_CHECKLIST[Aba.ESTOQUE]` sem `mapeamento_sku`) e, na loja com ERP, a pendência manda para a tela Estoque; no painel a etapa vira "Estoque e fotos" ([tech-spec](../specs/058-estoque-e-fotos-com-erp/tech-spec.md)).
