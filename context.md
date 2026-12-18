@@ -294,6 +294,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | EQ-437 | Conversas do simulador fora do painel (Kanban, Conversas, Hoje, Desempenho e handoff) | `task/057-simulador-fora-do-painel` | 2026-12-17 | ✅ implementado, PR em revisão (spec `docs/specs/057-simulador-fora-do-painel/`; onda 1: EQ-438 regra, painel, SSE e handoff e EQ-439 Desempenho) |
 | EQ-446 | Etapa "Estoque e fotos" de Minha loja para lojas com ERP | `task/058-estoque-e-fotos-com-erp` | 2026-12-17 | ✅ implementado (spec `docs/specs/058-estoque-e-fotos-com-erp/`, subtarefas EQ-447 e EQ-448; PR em revisão, merge depois da avaliação local) |
 | EQ-449 | Momento do preço sem colagem e oferta da opção única | `task/059-momento-do-preco-e-opcao-unica` | 2026-12-18 | ✅ implementado (spec `docs/specs/059-momento-do-preco-e-opcao-unica/`, subtarefas EQ-459 a EQ-461; PR em revisão, merge depois da avaliação local) |
+| EQ-465 | Taxas do ERP com botão de puxar e o fim do "Vou ver na reunião" | `task/061-taxas-do-erp-e-sem-reuniao` | 2026-12-19 | 🟡 planejado (spec `docs/specs/061-taxas-do-erp-e-sem-reuniao/`, subtarefas EQ-466 a EQ-468) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -367,6 +368,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | EQ-437 | EQ-438 regra, painel, SSE e handoff ✅, EQ-439 Desempenho ✅ | | | |
 | EQ-446 | EQ-447 backend (checklist, trava, `origem`) | EQ-448 painel ("Estoque e fotos" com o quadro do ERP) | | |
 | EQ-449 | EQ-459 preço no 2º pedido e "a partir de", EQ-460 opção única oferecida, EQ-461 sem colagem do valor e a falta na Qualidade | | | |
+| EQ-465 | EQ-466 backend (puxar taxas do ERP, fim das abas adiadas, OpenAPI) | EQ-467 origem das taxas e botão, EQ-468 sem "Vou ver isso na reunião" | | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
