@@ -27,7 +27,7 @@ from app.application.agente.ferramentas._comum import _Saida
 from app.application.config.entradas import EntradaPagamento
 from app.application.config.modelos import LinhaEstoqueLocal
 from app.domain.proximo_passo import Candidato, MotivoSemPergunta, Passo
-from app.domain.valores import Dinheiro
+from app.domain.valores import Dinheiro, ModeloAparelho
 from tests.unit.application.agente.apoio_ferramentas import (
     COMPRA_HOJE_12X,
     INTERESSE_16,
@@ -661,10 +661,11 @@ async def test_erro_generico_nao_e_pergunta() -> None:
 
 
 async def test_modelo_ambiguo_vira_o_passo_modelo_com_as_opcoes() -> None:
-    estoque = [
-        item("SS-A07", "Galaxy A07 4G", 128, "Preto", 900),
-        item("SS-S23", "Galaxy S23", 256, "Preto", 3000),
-    ]
+    def galaxy(sku: str, nome: str, preco: int) -> Any:
+        base = item(sku, nome, 128, "Preto", preco)
+        return replace(base, modelo=ModeloAparelho.de(nome, "Samsung"))
+
+    estoque = [galaxy("SS-S22", "Galaxy S22", 2500), galaxy("SS-S23", "Galaxy S23", 3000)]
     amb = await criar_ambiente(estoque)
     linhas = [
         LinhaEstoqueLocal(
@@ -674,11 +675,11 @@ async def test_modelo_ambiguo_vira_o_passo_modelo_com_as_opcoes() -> None:
     ]
     await amb.casos.estoque.substituir(amb.loja_id, linhas)
     r = await amb.rodar(
-        "registrar_interesse", {"modelo": "galaxy", "capacidade": None, "cor": None}, VAZIO
+        "registrar_interesse", {"modelo": "galaxy s", "capacidade": None, "cor": None}, VAZIO
     )
     assert r.erro
     c = _passo(r)
     assert c.passo is Passo.MODELO
-    assert "Galaxy A07 4G" in c.detalhe["opcoes"] and "Galaxy S23" in c.detalhe["opcoes"]
+    assert "Galaxy S22" in c.detalhe["opcoes"] and "Galaxy S23" in c.detalhe["opcoes"]
     assert "modelos_no_estoque" in r.conteudo and "passo" not in r.conteudo
     assert _ORDEM.search(json.dumps(r.conteudo, ensure_ascii=False)) is None

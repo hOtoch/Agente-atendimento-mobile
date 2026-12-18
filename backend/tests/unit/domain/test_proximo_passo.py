@@ -9,6 +9,7 @@ o gancho do nome mandou perguntar o nome. A IA juntou as duas ordens numa frase 
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
@@ -33,7 +34,7 @@ from app.domain.proximo_passo import (
     texto_do_objetivo,
 )
 from app.domain.registro import Registro
-from app.domain.valores import Capacidade, ModeloAparelho
+from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 EQUIVALENTE = Candidato(Passo.OFERECER_EQUIVALENTE, "estoque", {"modelo": "iPhone 17 Pro"})
 # o mesmo, com o modelo que o cliente pediu e a loja nao tem (a regra do `ja_resolvido` usa)
@@ -787,3 +788,17 @@ def test_aceita_opcao_unica_adiada_cai_quando_ele_aceita() -> None:
     o = decidir(_situacao(adiado=_OPCAO_UNICA, ficha=ficha))
     assert o.passo is Passo.DATA
     assert o.adiado is None
+
+
+def test_orcamento_resolvido_com_orcamento_max() -> None:
+    """EQ-464: quem ja disse o valor nao ouve a pergunta do orcamento de novo."""
+    candidato = Candidato(Passo.ORCAMENTO, "so_marca")
+    assert ja_resolvido(candidato, Ficha().com(orcamento_max=Dinheiro(Decimal("3000")))) is True
+    assert ja_resolvido(candidato, Ficha()) is False
+
+
+def test_orcamento_dito_derruba_o_candidato_do_orcamento_no_decisor() -> None:
+    candidato = Candidato(Passo.ORCAMENTO, "so_marca")
+    ficha = Ficha().com(orcamento_max=Dinheiro(Decimal("3000")))
+    assert decidir(_situacao(ficha=ficha, candidatos=(candidato,))).passo is not Passo.ORCAMENTO
+    assert decidir(_situacao(candidatos=(candidato,))).passo is Passo.ORCAMENTO

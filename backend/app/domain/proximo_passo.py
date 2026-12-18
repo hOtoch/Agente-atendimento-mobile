@@ -372,6 +372,8 @@ def ja_resolvido(c: Candidato, ficha: Ficha) -> bool:
         return i.sku_estoque_confirmado is not None or mudou
     if passo is Passo.USO:
         return bool((ficha.uso or "").strip())
+    if passo is Passo.ORCAMENTO:
+        return ficha.orcamento_max is not None  # spec 060: quem ja disse o valor nao ouve de novo
     pendencia = _DA_PENDENCIA_DO_PASSO.get(passo)
     return pendencia is not None and pendencia not in pendencias(ficha)
 
