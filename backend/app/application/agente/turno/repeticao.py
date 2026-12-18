@@ -31,6 +31,7 @@ vezes: o cliente nao respondeu e a IA perguntou de novo. O codigo decide e garan
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import replace
 from decimal import Decimal, InvalidOperation
@@ -147,9 +148,26 @@ async def antes(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoEntra
     return ResultadoEntrada(estado=estado, notas=notas)
 
 
+_PEDE_CONDICAO = re.compile(
+    r"\b(?:simul\w*|debito|credito|cartao|pix|parcel\w*|a vista|avista|entrada|\d{1,2} ?x)\b"
+)
+"""O cliente pergunta por uma condicao de pagamento ("simula em 10x", "e no debito?"): a conta
+nova pode repetir valores ja ditos (o preco, a troca descontada). Revisao do PR #494: e a fala do
+cliente que libera, nao o resultado da ferramenta (que sempre traz totais que a IA nao disse)."""
+
+
+def _sem_acento(texto: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(c) != "Mn"
+    )
+
+
 def _cliente_pediu_valor(ctx: ContextoTurno) -> bool:
-    """O cliente pediu preco ou o valor do usado nesta mensagem: o valor pode se repetir."""
+    """O cliente pediu preco, o valor do usado ou uma condicao de pagamento nesta mensagem: o
+    valor pode se repetir."""
     if any(pede_preco(t) for t in ctx.textos):
+        return True
+    if any(_PEDE_CONDICAO.search(_sem_acento(t)) for t in ctx.textos):
         return True
     tipos = {p.tipo for p in extrair_perguntas("\n".join(ctx.textos))}
     return bool(tipos & {TipoPergunta.PRECO, TipoPergunta.VALOR_TROCA})
@@ -167,10 +185,6 @@ def _estimativa_do_turno(resultados: Sequence[dict[str, Any]]) -> bool:
     return False
 
 
-_DECIMAL_EM_TEXTO = re.compile(r"^\d+\.\d{2}$")
-_FERRAMENTAS_DE_PRECO = frozenset({"consultar_preco", "calcular_proposta", "liberar_desconto"})
-
-
 def _decimais(textos: Sequence[str]) -> set[Decimal]:
     achados: set[Decimal] = set()
     for texto in textos:
@@ -186,38 +200,6 @@ def _valores_ditos(estado: EstadoAtendimento) -> set[Decimal]:
     return _decimais(estado.valores_ditos) | valores_em_reais(estado.ultima_resposta_ia or "")
 
 
-def _valores_do_resultado(saida: object) -> set[Decimal]:
-    """Os valores em R$ ("R$ 5.984,05", o formato do dinheiro) ou decimais em texto ("5984.05") que
-    o resultado de uma ferramenta traz, em qualquer nivel."""
-    if isinstance(saida, str):
-        achados = valores_em_reais(saida)
-        if _DECIMAL_EM_TEXTO.match(saida):
-            achados.add(Decimal(saida))
-        return achados
-    achados = set()
-    if isinstance(saida, dict):
-        for valor in saida.values():
-            achados |= _valores_do_resultado(valor)
-    elif isinstance(saida, list | tuple):
-        for valor in saida:
-            achados |= _valores_do_resultado(valor)
-    return achados
-
-
-def _consultou_preco_com_valor_novo(
-    resultados: Sequence[dict[str, Any]], ditos: set[Decimal]
-) -> bool:
-    """O turno consultou preco com sucesso e o resultado traz algum valor que ainda nao foi dito:
-    a resposta e a conta nova que o cliente pediu. Consulta que so devolve o que ja saiu (caso de
-    2026-12-17) nao dispensa a conferencia."""
-    for r in resultados:
-        if r.get("nome") not in _FERRAMENTAS_DE_PRECO or r.get("erro"):
-            continue
-        if _valores_do_resultado(r.get("saida")) - ditos:
-            return True
-    return False
-
-
 def _frases_repetidas_do_turno(
     ctx: ContextoTurno,
     estado: EstadoAtendimento,
@@ -230,7 +212,6 @@ def _frases_repetidas_do_turno(
         _cliente_pediu_valor(ctx)
         or e_mensagem_pronta(texto, resultados)
         or _estimativa_do_turno(resultados)
-        or _consultou_preco_com_valor_novo(resultados, ditos)
     ):
         return ()
     return frases_repetidas(texto, estado.ultima_resposta_ia, ditos)
