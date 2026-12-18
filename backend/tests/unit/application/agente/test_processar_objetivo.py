@@ -346,3 +346,36 @@ async def test_o_rastro_do_passo_vindo_da_ferramenta_cita_a_origem() -> None:
 
     (payload,) = [p for t, p in obs.resumos[0].eventos if t == "objetivo_do_turno"]
     assert payload["passo"] == "oferecer_equivalente" and payload["origem"] == "estoque"
+
+
+# --- o uso antes do orcamento (spec 063, EQ-490) ---
+
+
+async def test_so_a_marca_pergunta_o_uso_e_o_orcamento_volta_no_turno_seguinte() -> None:
+    """Apontamento do dono (2026-12-18): "um iPhone" (so a marca) ouvia o orcamento; agora o uso
+    vem antes, o orcamento fica adiado e volta quando o uso ja foi perguntado."""
+    so_marca = Candidato(Passo.ORCAMENTO, "so_marca")
+    c = await criar_cenario(
+        [
+            RespostaRoteirizada(chamadas=[chamada("t1", "consultar_estoque", {})]),
+            texto("Pra que você vai usar mais, fotos, jogos ou trabalho?"),
+            RespostaRoteirizada(chamadas=[chamada("t2", "consultar_estoque", {})]),
+            texto("Pra trabalho eu te ajudo. Qual valor você pretende investir?"),
+        ],
+        catalogo=_CatalogoComPasso(so_marca),
+        ganchos=_ganchos(),
+    )
+    await c.turno("quero um iphone")
+
+    (r1,) = resultados_json(c.llm.chamadas[1].mensagens[-1])
+    assert "saber para que o cliente vai usar" in r1["objetivo"]
+    depois = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert depois.uso_perguntado is True
+    assert depois.passo_adiado is not None and depois.passo_adiado["passo"] == "orcamento"
+
+    await c.turno("trabalho")
+
+    (r2,) = resultados_json(c.llm.chamadas[3].mensagens[-1])
+    assert "saber quanto o cliente pretende investir" in r2["objetivo"]
+    final = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert final.passo_adiado is None

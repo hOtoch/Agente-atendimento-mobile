@@ -204,6 +204,7 @@
     "preco_pendente": false,
     "elogiado": null,
     "nome_perguntado": true,
+    "uso_perguntado": true,
     "ficha_desatualizada": false
   },
   "entrada": [

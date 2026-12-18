@@ -801,4 +801,5 @@ def test_orcamento_dito_derruba_o_candidato_do_orcamento_no_decisor() -> None:
     candidato = Candidato(Passo.ORCAMENTO, "so_marca")
     ficha = Ficha().com(orcamento_max=Dinheiro(Decimal("3000")))
     assert decidir(_situacao(ficha=ficha, candidatos=(candidato,))).passo is not Passo.ORCAMENTO
-    assert decidir(_situacao(candidatos=(candidato,))).passo is Passo.ORCAMENTO
+    # sem orcamento e com o uso ja perguntado, a pergunta do orcamento vale (spec 063)
+    assert decidir(_situacao(candidatos=(candidato,), uso_perguntado=True)).passo is Passo.ORCAMENTO

@@ -388,12 +388,31 @@ def _quer_uso(s: SituacaoTurno) -> bool:
     )
 
 
+def _uso_antes(s: SituacaoTurno, candidato: Candidato) -> bool:
+    """Spec 063 (EQ-490): o cliente ainda nao sabe o aparelho, entao o uso vem antes do orcamento
+    ou da marca, em qualquer ritmo. Vale com candidato `ORCAMENTO` ou `MARCA` (menos o `ORCAMENTO`
+    de origem `estoque`: o cliente sabia o modelo, a loja e que nao tem), ficha sem modelo e uso
+    nem dito nem perguntado."""
+    return (
+        (
+            candidato.passo is Passo.MARCA
+            or (candidato.passo is Passo.ORCAMENTO and candidato.origem != "estoque")
+        )
+        and s.ficha.interesse.modelo is None
+        and not (s.ficha.uso or "").strip()
+        and not s.uso_perguntado
+    )
+
+
 def decidir(s: SituacaoTurno) -> Objetivo:
     """O passo do turno. A primeira regra que vale ganha:
 
     1. um candidato `NENHUM` (ameaca, handoff, acordo, despedida, contraproposta, documento);
     2. o valor do concorrente (o nome espera);
-    3. o ultimo candidato das ferramentas e ganchos deste turno;
+    3. o uso antes do orcamento ou da marca, quando o cliente ainda nao sabe o aparelho (spec 063:
+       o candidato `ORCAMENTO` ou `MARCA`, sem modelo na ficha, uso nem dito nem perguntado; o
+       candidato fica adiado e volta no turno seguinte);
+    4. o ultimo candidato das ferramentas e ganchos deste turno;
     5. o uso, no ritmo consultivo;
     6. o passo adiado de um turno anterior, ou a primeira pendencia da ficha (sem `pular` nem
        `NUNCA_PERGUNTADAS`);
@@ -426,6 +445,8 @@ def decidir(s: SituacaoTurno) -> Objetivo:
     pede_nome = not s.nome_conhecido and not s.nome_perguntado
     if s.candidatos:
         ultimo = s.candidatos[-1]
+        if _uso_antes(s, ultimo):
+            return _objetivo(s, Passo.USO, adiado=ultimo)
         return _objetivo(s, ultimo.passo, detalhe=ultimo.detalhe)
     pendencia = _primeira_pendencia(s.ficha, s.pular)
     uso = _quer_uso(s)
