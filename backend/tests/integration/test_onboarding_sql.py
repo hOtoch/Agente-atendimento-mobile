@@ -11,7 +11,6 @@ from app.adapters.outbound.db.config import RepositorioLojasSql
 from app.adapters.outbound.db.onboarding import RepositorioOnboardingSql, SituacaoLojasSql
 from app.application.onboarding.portas import SituacaoAtual
 from app.domain.onboarding import (
-    Aba,
     CanalAtendimento,
     Condicao,
     Erp,
@@ -43,8 +42,7 @@ COMPLETAS = RespostasNegocio(
 
 async def test_obter_sem_linha_devolve_vazios(session: AsyncSession) -> None:
     loja = await RepositorioLojasSql(session).criar("Loja X")
-    respostas, adiadas = await RepositorioOnboardingSql(session).obter(loja)
-    assert respostas == RespostasNegocio() and adiadas == frozenset()
+    assert await RepositorioOnboardingSql(session).obter(loja) == RespostasNegocio()
 
 
 async def test_salvar_negocio_ida_e_volta_com_enums_como_string(session: AsyncSession) -> None:
@@ -53,8 +51,7 @@ async def test_salvar_negocio_ida_e_volta_com_enums_como_string(session: AsyncSe
     await repo.salvar_negocio(loja, COMPLETAS)
     await session.commit()
     session.expire_all()
-    respostas, adiadas = await repo.obter(loja)
-    assert respostas == COMPLETAS and adiadas == frozenset()
+    assert await repo.obter(loja) == COMPLETAS
     bruto = (
         await session.execute(
             text("SELECT respostas_negocio FROM onboarding_lojas WHERE loja_id = :l"), {"l": loja}
@@ -71,20 +68,25 @@ async def test_salvar_negocio_parcial_e_regravar(session: AsyncSession) -> None:
     repo = RepositorioOnboardingSql(session)
     await repo.salvar_negocio(loja, RespostasNegocio(condicao=Condicao.NOVOS, aceita_troca=False))
     await repo.salvar_negocio(loja, RespostasNegocio(condicao=Condicao.SEMINOVOS))
-    respostas, _ = await repo.obter(loja)
-    assert respostas == RespostasNegocio(condicao=Condicao.SEMINOVOS)
+    assert await repo.obter(loja) == RespostasNegocio(condicao=Condicao.SEMINOVOS)
 
 
-async def test_adiadas_e_negocio_sao_independentes(session: AsyncSession) -> None:
+async def test_abas_adiadas_gravadas_sao_ignoradas(session: AsyncSession) -> None:
+    """Spec 061: a coluna `abas_adiadas` fica no banco, mas ninguem a le: a marca antiga some."""
     loja = await RepositorioLojasSql(session).criar("Loja X")
     repo = RepositorioOnboardingSql(session)
-    await repo.salvar_adiadas(loja, frozenset({Aba.TAXAS, Aba.ESTOQUE}))
     await repo.salvar_negocio(loja, COMPLETAS)
-    respostas, adiadas = await repo.obter(loja)
-    assert respostas == COMPLETAS and adiadas == frozenset({Aba.TAXAS, Aba.ESTOQUE})
-    await repo.salvar_adiadas(loja, frozenset())
-    respostas, adiadas = await repo.obter(loja)
-    assert respostas == COMPLETAS and adiadas == frozenset()
+    await session.execute(
+        text("UPDATE onboarding_lojas SET abas_adiadas = CAST(:m AS jsonb) WHERE loja_id = :l"),
+        {"l": loja, "m": '["taxas", "whatsapp"]'},
+    )
+    await session.commit()
+    session.expire_all()
+    assert await repo.obter(loja) == COMPLETAS
+    # regravar o negocio nao apaga nem le a coluna antiga
+    await repo.salvar_negocio(loja, RespostasNegocio(condicao=Condicao.NOVOS))
+    assert await repo.obter(loja) == RespostasNegocio(condicao=Condicao.NOVOS)
+    assert not hasattr(repo, "salvar_adiadas")
 
 
 async def test_lojas_nao_se_misturam(session: AsyncSession) -> None:
@@ -92,7 +94,7 @@ async def test_lojas_nao_se_misturam(session: AsyncSession) -> None:
     a, b = await lojas.criar("A"), await lojas.criar("B")
     repo = RepositorioOnboardingSql(session)
     await repo.salvar_negocio(a, COMPLETAS)
-    assert (await repo.obter(b))[0] == RespostasNegocio()
+    assert await repo.obter(b) == RespostasNegocio()
 
 
 async def test_situacao_obter_definir_e_preservar_data(session: AsyncSession) -> None:

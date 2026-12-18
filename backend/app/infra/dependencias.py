@@ -25,7 +25,11 @@ from app.adapters.outbound.canal.evolution_api import EvolutionGateway
 from app.adapters.outbound.cripto.fernet import CofreFernet
 from app.adapters.outbound.db.apontamentos import RepositorioApontamentosSql
 from app.adapters.outbound.db.conexao_erp import RepositorioConexaoErpSql
-from app.adapters.outbound.db.config import RepositorioLojasSql, RepositorioVendedoresSql
+from app.adapters.outbound.db.config import (
+    RepositorioConfigLojaSql,
+    RepositorioLojasSql,
+    RepositorioVendedoresSql,
+)
 from app.adapters.outbound.db.conversas import RepositorioConversasSql
 from app.adapters.outbound.db.credencial_erp import RepositorioCredencialErpSql
 from app.adapters.outbound.db.eval_curadoria import RepositorioEvalSql
@@ -101,7 +105,7 @@ from app.application.perfil_atendimento.casos_de_uso import CasosPerfilDono, Cas
 from app.application.qualidade.consultar import ConsultarQualidade, MarcarNaoEErro
 from app.application.regras_equipe import CasosRegrasEquipe
 from app.application.simulador.depuracao import ConsultarDepuracao
-from app.application.taxas_erp import FontesTaxasPorLoja
+from app.application.taxas_erp import FontesTaxasPorLoja, PuxarTaxasErp, SincronizarTaxasErp
 from app.application.whatsapp import (
     PausarIA,
     ProcessarMensagemWhatsApp,
@@ -112,6 +116,7 @@ from app.domain.acesso import Area, Escrita, decidir_acesso_loja
 from app.infra.cadastro_erp import montar_casos_cadastro_erp
 from app.infra.composicao import (
     PREFIXO_FILA,
+    agora_utc,
     criar_agendador,
     criar_canal_whatsapp,
     criar_ganchos_entrada,
@@ -498,6 +503,26 @@ def get_fontes_taxas_erp(
     provedor: Annotated[ProvedorCliente, Depends(get_provedor_cliente_erp)],
 ) -> FontesTaxasPorLoja:
     return FontesErpMercadoPhone(provedor)
+
+
+def get_puxar_taxas_erp(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    fontes_taxas: Annotated[FontesTaxasPorLoja, Depends(get_fontes_taxas_erp)],
+    cofre: Annotated[CofreSegredos, Depends(get_cofre_segredos)],
+) -> PuxarTaxasErp:
+    """O botao "Puxar taxas do ERP agora" (spec 061): so as taxas, nunca o estoque."""
+    conexoes = RepositorioConexaoErpSql(session)
+    sincronizar = SincronizarTaxasErp(
+        conexoes,
+        RepositorioConfigLojaSql(session),
+        fontes_taxas,
+        agora=agora_utc,
+        commit=session.commit,
+        rollback=session.rollback,
+    )
+    return PuxarTaxasErp(
+        conexoes, RepositorioCredencialErpSql(session, cofre), sincronizar, commit=session.commit
+    )
 
 
 def get_sincronizar_estoque_erp(

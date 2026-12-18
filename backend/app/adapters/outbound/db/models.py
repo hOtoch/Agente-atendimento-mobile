@@ -692,7 +692,11 @@ class FotoEstoqueRow(Base):
 
 
 class OnboardingLojaRow(Base):
-    """Respostas de "Sobre o seu negocio" e abas adiadas do onboarding (uma linha por loja)."""
+    """Respostas de "Sobre o seu negocio" do onboarding (uma linha por loja).
+
+    `abas_adiadas` ficou sem uso desde a spec 061 (nao ha mais "vou ver isso na reuniao"): ninguem
+    le nem grava; a coluna continua para o rollback do CD voltar a versao anterior.
+    """
 
     __tablename__ = "onboarding_lojas"
 

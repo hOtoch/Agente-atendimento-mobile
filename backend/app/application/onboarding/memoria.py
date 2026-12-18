@@ -8,24 +8,18 @@ from uuid import UUID
 
 from app.application.config.modelos import ItemChecklist, PerfilLoja
 from app.application.onboarding.portas import ResumoLoja, SituacaoAtual
-from app.domain.onboarding import Aba, RespostasNegocio, SituacaoAgente
+from app.domain.onboarding import RespostasNegocio, SituacaoAgente
 
 
 class RepositorioOnboardingEmMemoria:
     def __init__(self) -> None:
         self.negocios: dict[UUID, RespostasNegocio] = {}
-        self.adiadas: dict[UUID, frozenset[Aba]] = {}
 
-    async def obter(self, loja_id: UUID) -> tuple[RespostasNegocio, frozenset[Aba]]:
-        return self.negocios.get(loja_id, RespostasNegocio()), self.adiadas.get(
-            loja_id, frozenset()
-        )
+    async def obter(self, loja_id: UUID) -> RespostasNegocio:
+        return self.negocios.get(loja_id, RespostasNegocio())
 
     async def salvar_negocio(self, loja_id: UUID, r: RespostasNegocio) -> None:
         self.negocios[loja_id] = r
-
-    async def salvar_adiadas(self, loja_id: UUID, abas: frozenset[Aba]) -> None:
-        self.adiadas[loja_id] = abas
 
 
 class SituacaoLojasEmMemoria:

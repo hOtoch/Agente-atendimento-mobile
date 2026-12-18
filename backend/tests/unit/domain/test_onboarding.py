@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import replace
 
 import pytest
 
+from app.domain import onboarding as onboarding_dominio
 from app.domain.onboarding import (
-    ABAS_ADIAVEIS,
     ABAS_OBRIGATORIAS,
     ABAS_OPCIONAIS,
     Aba,
@@ -70,7 +71,6 @@ def _fatos(
     *,
     checklist: dict[str, bool] | None = None,
     negocio: RespostasNegocio | None = None,
-    adiadas: frozenset[Aba] = frozenset(),
     whatsapp: bool | None = True,
     situacao: SituacaoAgente = SituacaoAgente.AGUARDANDO_ONBOARDING,
     perfil_enviado: bool = False,
@@ -83,7 +83,6 @@ def _fatos(
         checklist=completo,
         detalhes={**{c: None for c in CHAVES}, **(detalhes or {})},
         negocio=negocio if negocio is not None else _negocio_completo(),
-        adiadas=adiadas,
         whatsapp_conectado=whatsapp,
         situacao=situacao,
         perfil_atendimento_enviado=perfil_enviado,
@@ -138,7 +137,6 @@ def test_onze_abas_em_ordem() -> None:
     assert list(Aba)[-2:] == [Aba.ATENDIMENTO, Aba.REVISAO]
     assert tuple(a for a in Aba if a not in (Aba.REVISAO, Aba.ATENDIMENTO)) == ABAS_OBRIGATORIAS
     assert frozenset({Aba.ATENDIMENTO}) == ABAS_OPCIONAIS
-    assert frozenset({Aba.TAXAS, Aba.TROCA, Aba.ESTOQUE, Aba.WHATSAPP}) == ABAS_ADIAVEIS
 
 
 def test_tudo_completo_sem_pendencias_de_envio() -> None:
@@ -189,48 +187,41 @@ def test_negocio_incompleto_ou_incoerente() -> None:
     assert "Diga qual sistema a loja usa" in estado.pendencias
 
 
-def test_adiada_completa_aba() -> None:
+def test_aba_vazia_e_pendente_sem_adiamento() -> None:
+    """Spec 061: nao ha mais "vou ver isso na reuniao"; etapa sem dados e pendente."""
     fatos = _fatos(
-        checklist={"taxas": False, "tabela_troca": False, "estoque": False},
-        whatsapp=False,
-        adiadas=ABAS_ADIAVEIS,
+        checklist={"taxas": False, "tabela_troca": False, "estoque": False}, whatsapp=False
     )
     abas = avaliar_abas(fatos)
-    for aba in ABAS_ADIAVEIS:
+    for aba in (Aba.TAXAS, Aba.TROCA, Aba.ESTOQUE, Aba.WHATSAPP):
         estado = _aba(abas, aba)
-        assert estado.completa and estado.adiada and estado.adiavel
-        assert estado.pendencias == ()
-    assert pendencias_envio(abas) == []
+        assert not estado.completa
+        assert estado.pendencias
+    assert len(pendencias_envio(abas)) == 4
 
 
-def test_aba_adiada_ja_preenchida_deixa_de_contar_como_adiada() -> None:
-    fatos = _fatos(checklist={"tabela_troca": True}, adiadas=frozenset({Aba.TROCA}))
-    estado = _aba(avaliar_abas(fatos), Aba.TROCA)
+def test_estado_da_aba_nao_tem_adiamento() -> None:
+    campos = {c.name for c in dataclasses.fields(EstadoAba)}
+    assert "adiada" not in campos and "adiavel" not in campos
+    assert "adiadas" not in {c.name for c in dataclasses.fields(FatosOnboarding)}
+    assert not hasattr(onboarding_dominio, "ABAS_ADIAVEIS")
+
+
+def test_aba_preenchida_pelos_dados_esta_completa() -> None:
+    estado = _aba(avaliar_abas(_fatos(checklist={"tabela_troca": True})), Aba.TROCA)
     assert estado.completa
-    assert not estado.adiada
-    assert estado.adiavel
     assert estado.pendencias == ()
-
-
-def test_adiar_aba_obrigatoria_nao_vale() -> None:
-    fatos = _fatos(checklist={"perfil": False}, adiadas=frozenset({Aba.LOJA, Aba.NEGOCIO}))
-    estado = _aba(avaliar_abas(fatos), Aba.LOJA)
-    assert not estado.completa
-    assert not estado.adiada
-    assert not estado.adiavel
 
 
 def test_whatsapp_pendencias() -> None:
     off = _aba(avaliar_abas(_fatos(whatsapp=False)), Aba.WHATSAPP)
     assert not off.completa
     assert pendencias_envio(avaliar_abas(_fatos(whatsapp=False))) == [
-        "WhatsApp: conecte ou marque 'vou ver isso na reunião'"
+        "WhatsApp: conecte o número da loja"
     ]
     sem_consulta = avaliar_abas(_fatos(whatsapp=None))
     assert not _aba(sem_consulta, Aba.WHATSAPP).completa
     assert "não foi possível conferir o WhatsApp agora" in pendencias_envio(sem_consulta)[0]
-    adiado = _fatos(whatsapp=None, adiadas=frozenset({Aba.WHATSAPP}))
-    assert _aba(avaliar_abas(adiado), Aba.WHATSAPP).completa
 
 
 def test_pendencias_envio() -> None:
@@ -312,7 +303,6 @@ def test_aba_atendimento_so_fica_completa_com_alguma_versao() -> None:
     sem = _aba(avaliar_abas(_fatos()), Aba.ATENDIMENTO)
     com = _aba(avaliar_abas(_fatos(perfil_enviado=True)), Aba.ATENDIMENTO)
     assert not sem.completa and com.completa
-    assert not sem.adiavel and not sem.adiada
 
 
 def test_aba_atendimento_nunca_e_pendencia() -> None:
@@ -323,12 +313,6 @@ def test_aba_atendimento_nunca_e_pendencia() -> None:
     assert enviar(SituacaoAgente.AGUARDANDO_ONBOARDING, pendencias_envio(abas)) is (
         SituacaoAgente.AGUARDANDO_LIBERACAO
     )
-
-
-def test_aba_atendimento_nao_e_adiavel() -> None:
-    assert Aba.ATENDIMENTO not in ABAS_ADIAVEIS
-    abas = avaliar_abas(_fatos(adiadas=frozenset({Aba.ATENDIMENTO})))
-    assert not _aba(abas, Aba.ATENDIMENTO).adiada
 
 
 def test_perfil_sem_garantia_pendente() -> None:

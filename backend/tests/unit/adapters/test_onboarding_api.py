@@ -151,22 +151,19 @@ async def test_negocio_409_liberado(amb: Ambiente) -> None:
     assert amb.sessao.commits == 0
 
 
-async def test_adiar_abas_guarda_o_conjunto_inteiro(amb: Ambiente) -> None:
-    amb.checklist.itens["taxas"] = False  # aba ja preenchida pelos dados nao conta como adiada
-    amb.checklist.itens["tabela_troca"] = False
-    r = await amb.client.put(amb.url("/adiadas"), json={"abas": ["taxas", "troca"]})
-    assert r.status_code == 200
-    adiadas = {a["aba"] for a in r.json()["abas"] if a["adiada"]}
-    assert adiadas == {"taxas", "troca"}
-    r = await amb.client.put(amb.url("/adiadas"), json={"abas": []})
-    assert not any(a["adiada"] for a in r.json()["abas"])
-    assert amb.sessao.commits == 2
+async def test_rota_adiadas_removida(amb: Ambiente) -> None:
+    r = await amb.client.put(amb.url("/adiadas"), json={"abas": ["taxas"]})
+    assert r.status_code in (404, 405)
+    assert amb.sessao.commits == 0
 
 
-async def test_adiar_negocio_422(amb: Ambiente) -> None:
-    r = await amb.client.put(amb.url("/adiadas"), json={"abas": ["negocio"]})
-    assert r.status_code == 422
-    assert r.json()["erros"][0]["caminho"] == "abas"
+async def test_estado_das_abas_sem_adiada_nem_adiavel(amb: Ambiente) -> None:
+    amb.checklist.itens["taxas"] = False
+    corpo = (await amb.client.get(amb.url(""))).json()
+    for aba in corpo["abas"]:
+        assert set(aba) == {"aba", "completa", "pendencias"}
+    taxas = next(a for a in corpo["abas"] if a["aba"] == "taxas")
+    assert taxas["completa"] is False and taxas["pendencias"]
 
 
 async def test_enviar_incompleto_409(amb: Ambiente) -> None:

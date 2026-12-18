@@ -233,22 +233,6 @@
         "title": "AcordoFechadoSchema",
         "type": "object"
       },
-      "AdiadasIn": {
-        "properties": {
-          "abas": {
-            "items": {
-              "$ref": "#/components/schemas/Aba"
-            },
-            "title": "Abas",
-            "type": "array"
-          }
-        },
-        "required": [
-          "abas"
-        ],
-        "title": "AdiadasIn",
-        "type": "object"
-      },
       "AlertaErp": {
         "enum": [
           "nada_importado",
@@ -2567,14 +2551,6 @@
           "aba": {
             "$ref": "#/components/schemas/Aba"
           },
-          "adiada": {
-            "title": "Adiada",
-            "type": "boolean"
-          },
-          "adiavel": {
-            "title": "Adiavel",
-            "type": "boolean"
-          },
           "completa": {
             "title": "Completa",
             "type": "boolean"
@@ -2590,8 +2566,6 @@
         "required": [
           "aba",
           "completa",
-          "adiada",
-          "adiavel",
           "pendencias"
         ],
         "title": "EstadoAbaSchema",
@@ -6902,6 +6876,36 @@
         "title": "ProntidaoSchema",
         "type": "object"
       },
+      "PuxarTaxasErpSaida": {
+        "properties": {
+          "avisos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Avisos",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "aplicado",
+              "sem_taxas",
+              "erro"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "taxas": {
+            "$ref": "#/components/schemas/TaxasSchema-Output"
+          }
+        },
+        "required": [
+          "status",
+          "avisos",
+          "taxas"
+        ],
+        "title": "PuxarTaxasErpSaida",
+        "type": "object"
+      },
       "RastroLeadSchema": {
         "properties": {
           "turnos": {
@@ -8289,6 +8293,11 @@
             "title": "Avisos",
             "type": "array"
           },
+          "erp_conectado": {
+            "default": false,
+            "title": "Erp Conectado",
+            "type": "boolean"
+          },
           "origem": {
             "default": "planilha",
             "enum": [
@@ -8332,6 +8341,11 @@
             },
             "title": "Avisos",
             "type": "array"
+          },
+          "erp_conectado": {
+            "default": false,
+            "title": "Erp Conectado",
+            "type": "boolean"
           },
           "origem": {
             "default": "planilha",
@@ -14374,6 +14388,71 @@
         ]
       }
     },
+    "/lojas/{loja_id}/config/taxas/puxar-erp": {
+      "post": {
+        "description": "Puxa as taxas do cartao do ERP agora (so as taxas, nunca o estoque; spec 061).\n\nSem conexao salva: 409 `conexao`; sem chave: 409 `sem_chave`. Se a opcao \"Usar as taxas do\ncartao do ERP\" estava desligada, o botao a liga. ERP fora ou chave recusada nao e erro HTTP:\n200 com `status=\"erro\"` e o motivo em `avisos` (a grade fica como estava). `sem_taxas`: o ERP\nnao tem taxa de cartao e a grade nao muda.",
+        "operationId": "puxar_taxas_erp_lojas__loja_id__config_taxas_puxar_erp_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PuxarTaxasErpSaida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Puxar Taxas Erp",
+        "tags": [
+          "config"
+        ]
+      }
+    },
     "/lojas/{loja_id}/config/troca": {
       "get": {
         "operationId": "obter_troca_lojas__loja_id__config_troca_get",
@@ -16209,86 +16288,6 @@
           }
         ],
         "summary": "Obter Estado",
-        "tags": [
-          "onboarding"
-        ]
-      }
-    },
-    "/lojas/{loja_id}/onboarding/adiadas": {
-      "put": {
-        "operationId": "salvar_adiadas_lojas__loja_id__onboarding_adiadas_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "loja_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Loja Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "sessao",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Sessao"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdiadasIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EstadoOnboardingSchema"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "404": {
-            "description": "Loja nao encontrada."
-          },
-          "409": {
-            "description": "Onboarding ja enviado, ou incompleto no envio."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "sessao": []
-          }
-        ],
-        "summary": "Define o conjunto inteiro de abas deixadas para a reuniao",
         "tags": [
           "onboarding"
         ]

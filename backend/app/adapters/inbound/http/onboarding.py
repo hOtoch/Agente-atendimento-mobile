@@ -1,4 +1,4 @@
-"""Rotas do onboarding guiado: estado, negocio, abas adiadas e envio para a liberacao."""
+"""Rotas do onboarding guiado: estado, negocio e envio para a liberacao."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.inbound.http.schemas_onboarding import (
-    AdiadasIn,
     EstadoOnboardingSchema,
     RespostasNegocioSchema,
 )
@@ -46,20 +45,6 @@ async def salvar_negocio(
     loja_id: UUID, corpo: RespostasNegocioSchema, casos: Casos, db: Sessao
 ) -> EstadoOnboardingSchema:
     estado = await casos.salvar_negocio(loja_id, corpo.para_dominio())
-    await db.commit()
-    return EstadoOnboardingSchema.de_dominio(estado)
-
-
-@router.put(
-    "/adiadas",
-    response_model=EstadoOnboardingSchema,
-    summary="Define o conjunto inteiro de abas deixadas para a reuniao",
-    responses=_RESPOSTAS,
-)
-async def salvar_adiadas(
-    loja_id: UUID, corpo: AdiadasIn, casos: Casos, db: Sessao
-) -> EstadoOnboardingSchema:
-    estado = await casos.salvar_adiadas(loja_id, frozenset(corpo.abas))
     await db.commit()
     return EstadoOnboardingSchema.de_dominio(estado)
 

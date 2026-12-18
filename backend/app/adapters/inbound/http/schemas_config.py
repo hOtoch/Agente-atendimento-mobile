@@ -122,6 +122,9 @@ class TaxasSchema(BaseModel):
     """Somente leitura. Quando as taxas do ERP foram lidas pela ultima vez."""
     avisos: list[str] = Field(default_factory=list)
     """Somente leitura. Avisos da ultima leitura (ex.: "O ERP não tem taxa de débito")."""
+    erp_conectado: bool = False
+    """Somente leitura. Conexao com o ERP salva e chave colada: o botao "Puxar taxas do ERP agora"
+    aparece. O PUT ignora o campo."""
 
 
 class LinhaTrocaSchema(BaseModel):
