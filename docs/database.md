@@ -105,7 +105,7 @@ erDiagram
     onboarding_lojas {
         uuid loja_id PK
         jsonb respostas_negocio
-        jsonb abas_adiadas
+        jsonb abas_adiadas "sem uso desde a spec 061"
         timestamptz atualizado_em
     }
     vendedores {
@@ -399,7 +399,7 @@ Agrupamento lógico:
 | Raiz (tenant) | `lojas` (inclui a situação do agente: liberado ou não) |
 | Atendimento (dados "vivos") | `leads`, `conversas`, `mensagens`, `fichas`, `eventos`, `leads_vistos` (quando cada login abriu cada conversa; **sem `loja_id`**) |
 | Equipe | `vendedores`, `usuarios` |
-| Onboarding guiado | `onboarding_lojas` (respostas de "Sobre o seu negócio" e abas deixadas para a reunião) |
+| Onboarding guiado | `onboarding_lojas` (respostas de "Sobre o seu negócio"; a coluna `abas_adiadas` ficou sem uso) |
 | Perfil de atendimento | `perfis_atendimento` (versões do perfil de voz da loja; o liga/desliga fica em `lojas`) |
 | Erros apontados e regras da equipe | `apontamentos` (o que a loja aponta na IA e a decisão da equipe), `regras_equipe` (regras por loja que entram no prompt) |
 | Curadoria do eval (só admin) | `eval_rodadas`, `eval_itens`, `eval_marcacoes`, `eval_decisoes_caso` (rodadas do eval de passo, o que o admin marcou no juiz e a decisão por caso; **sem `loja_id`**: é da plataforma) |
@@ -834,7 +834,7 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 | `ultima_sincronizacao_em` | timestamptz | sim | | Última rodada. |
 | `ultimo_status` | varchar(32) | sim | | Resultado da última rodada: `ok`, `erro` ou `chave_recusada` (o ERP recusou a chave da loja; estoque mantido). Varchar livre, sem CHECK; o valor novo não precisou de migration. |
 | `ultimo_relatorio` | jsonb | sim | | Relatório da última sincronização (objeto livre; `RelatorioSincronizacao` serializado). **Não** leva o resultado das taxas: ele só vai na resposta do "Sincronizar agora" (ver `usar_taxas_erp` abaixo e [apps/estoque-erp.md](apps/estoque-erp.md)). |
-| `usar_taxas_erp` | boolean | não | `true` (0027) | A loja aceita que as taxas do cartão venham do ERP (spec 038). Desligar libera a grade de taxas; as taxas já gravadas ficam. Linha antiga nasce `true`. |
+| `usar_taxas_erp` | boolean | não | `true` (0027) | A loja aceita que as taxas do cartão venham do ERP (spec 038). Desligar libera a grade de taxas; as taxas já gravadas ficam. Linha antiga nasce `true`. Desde a spec 061, o botão "Puxar taxas do ERP agora" da aba Taxas religa a opção (`PuxarTaxasErp`) antes de sincronizar. |
 | `taxas_do_erp` | boolean | não | `false` (0027) | A tabela `taxas` atual foi gravada pela leitura do ERP (grade só leitura, `PUT /config/taxas` dá 409). Só a sincronização liga; desligar `usar_taxas_erp` ou um ERP sem taxas desliga. |
 | `taxas_sincronizadas_em` | timestamptz | sim | | Data da última leitura **boa** das taxas (a falha não a move). |
 | `taxas_avisos` | jsonb | não | `'[]'::jsonb` (0027) | Lista de textos da última tentativa (o que faltou no ERP ou "Não foi possível ler as taxas do ERP: ..."). |
@@ -871,17 +871,17 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 
 ### 3.18 `onboarding_lojas`
 
-**Para que serve:** guarda o que o dono respondeu na aba "Sobre o seu negócio" do onboarding guiado e quais abas ele deixou "para a reunião" (migration 0011). É a "ficha de entrevista" que a equipe lê antes da reunião. Uma linha por loja, criada na primeira gravação (upsert). **Sem linha = nenhuma resposta e nenhuma aba adiada.**
+**Para que serve:** guarda o que o dono respondeu na aba "Sobre o seu negócio" do onboarding guiado (migration 0011; até a spec 061 também guardava as abas que ele deixava "para a reunião"). É a "ficha de entrevista" que a equipe lê antes da reunião. Uma linha por loja, criada na primeira gravação (upsert). **Sem linha = nenhuma resposta.**
 
 | Campo | Tipo | Nulo? | Padrão | Descrição |
 |---|---|---|---|---|
 | `loja_id` | uuid | não | | PK/FK (`lojas`, CASCADE). |
 | `respostas_negocio` | jsonb | não | `'{}'::jsonb` | Objeto com as 11 respostas (`atendimentos_mes`, `vendedores`, `condicao`, `marcas`, `aceita_troca`, `ticket_medio`, `erp`, `erp_outro`, `canais`, `objetivos`, `desafio`). Enums viram string e conjuntos viram lista ordenada (JSONB estável: `respostas_para_json`/`respostas_de_json` em `db/onboarding.py`). |
-| `abas_adiadas` | jsonb | não | `'[]'::jsonb` | Lista de abas adiáveis marcadas "vou ver isso na reunião" (`taxas`, `troca`, `estoque`, `whatsapp`). |
+| `abas_adiadas` | jsonb | não | `'[]'::jsonb` | **Sem uso desde a spec 061** (o "vou ver isso na reunião" acabou): nada lê nem grava; o modelo `OnboardingLojaRow` mantém o campo e a coluna continua no banco para o rollback do CD voltar à versão anterior sem quebrar. Linhas antigas podem ter lista preenchida, ignorada. Apagar a coluna fica para uma limpeza futura. |
 | `atualizado_em` | timestamptz | não | `now()` | Última gravação (o upsert reescreve com `func.now()`). |
 
 - **Chaves/índices:** `pk_onboarding_lojas`. **FK:** `fk_onboarding_lojas_loja_id_lojas` (`loja_id` -> `lojas.id` CASCADE).
-- **Escreve:** `RepositorioOnboardingSql.salvar_negocio` e `salvar_adiadas` (`INSERT ... ON CONFLICT DO UPDATE`; cada um mexe só na sua coluna). **Lê:** `RepositorioOnboardingSql.obter` (`populate_existing=True`, para não devolver objeto velho da sessão). Veja [apps/onboarding.md](apps/onboarding.md).
+- **Escreve:** `RepositorioOnboardingSql.salvar_negocio` (`INSERT ... ON CONFLICT DO UPDATE`, só na coluna `respostas_negocio`). **Lê:** `RepositorioOnboardingSql.obter` (`populate_existing=True`, para não devolver objeto velho da sessão). Veja [apps/onboarding.md](apps/onboarding.md).
 - **Sem validação no banco:** o conteúdo do JSON é validado pelo domínio (`validar_respostas`) antes de gravar; o banco aceita qualquer objeto. Valor desconhecido ao ler (enum removido do código) levanta `ValueError` em `respostas_de_json`.
 
 ### 3.19 `perfis_atendimento`

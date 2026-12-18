@@ -73,7 +73,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 | `conexao_erp.py` | `RepositorioConexaoErpSql` | Uma linha por loja em `conexao_erp`: `obter`, `salvar` (upsert), `registrar_sincronizacao`, `registrar_taxas` (spec 038), `listar_ativas`. |
 | `credencial_erp.py` | `RepositorioCredencialErpSql` | Uma linha por loja em `credencial_erp` (chave do Mercado Phone cifrada): `obter` (decifra), `estado` (sem decifrar), `salvar` (upsert), `remover`; só `flush`. Detalhes em [estoque-erp.md](estoque-erp.md). |
 | `vinculo_erp.py` | `VinculosErpLeadSql` | `leads.erp_cliente_id` / `erp_orcamento_id`: `obter` e `gravar`. |
-| `onboarding.py` | `RepositorioOnboardingSql`, `SituacaoLojasSql` | Respostas do onboarding e abas adiadas (upsert em `onboarding_lojas`), situação do agente e data de envio em `lojas`; listagem e busca por e-mail do dono para o comando `liberar_loja`. Ver [onboarding.md](onboarding.md). |
+| `onboarding.py` | `RepositorioOnboardingSql`, `SituacaoLojasSql` | Respostas do onboarding (upsert em `onboarding_lojas`), situação do agente e data de envio em `lojas`; listagem e busca por e-mail do dono para o comando `liberar_loja`. Ver [onboarding.md](onboarding.md). |
 | `metricas.py` | `LeitorMetricasSql`, `LeitorHorarioLojaSql` | SQL puro (`text`) agregando `eventos`/`leads`/`mensagens`; recorte por dia no fuso `America/Sao_Paulo`; p95 com `percentile_cont`. Desde a spec 053, `atividade_ia` traz as respostas da IA do período (com a última mensagem do cliente antes de cada uma) para o ganho fora do horário, e `LeitorHorarioLojaSql` lê só `perfil_loja.horarios`. |
 
 ### Migrations e scripts

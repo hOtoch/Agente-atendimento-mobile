@@ -141,8 +141,10 @@ O que o catálogo responde para as tarefas abertas:
 **Visão leiga:** a loja já cadastrou no Mercado Phone o que cada forma de cartão cobra ("Crédito Visa",
 "Débito"...). A cada sincronização do estoque, o sistema lê essas formas de pagamento com a **mesma
 chave** e monta sozinho a tabela de taxas da loja (a que a IA usa para calcular a parcela). No painel, a
-grade de taxas passa a mostrar **Do ERP**, só para leitura; o dono pode desligar a opção
+grade de taxas passa a mostrar **Taxas do ERP** (com a data da última atualização), só para leitura; o dono pode desligar a opção
 **Usar as taxas do cartão do ERP** (Ajustes > Conexão com o ERP) para voltar a digitar ou subir planilha.
+Desde a spec 061, a aba Taxas do onboarding também tem o botão **Puxar taxas do ERP agora**, que lê só as taxas na hora
+(sem mexer no estoque) e, se a opção estava desligada, liga de novo.
 Sem taxas no ERP, ou com o ERP fora do ar, a loja segue como antes.
 
 **O que o sistema lê:** só `list_payment_methods` (já na allowlist), paginado, com `system_unit_id`.
