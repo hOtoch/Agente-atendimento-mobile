@@ -96,7 +96,7 @@ def _objetivo_do_turno(r: ResultadoFerramenta) -> str:
     return texto_do_objetivo(decidir(situacao))
 
 
-async def test_caso_real_2026_12_18_so_a_marca_pede_orcamento() -> None:
+async def test_caso_real_2026_12_18_so_a_marca_pergunta_o_uso_antes_do_orcamento() -> None:
     amb = await _ambiente(_todos_os_iphones())
     assert len(_todos_os_iphones()) == 35
     r = await amb.rodar("consultar_estoque", {"modelo": "iPhone", **_ENTRADA}, VAZIO)
@@ -109,7 +109,9 @@ async def test_caso_real_2026_12_18_so_a_marca_pede_orcamento() -> None:
     assert r.conteudo["marca"] == "Apple"
     assert "recomendar_aparelho" in texto
     objetivo = _objetivo_do_turno(r)
-    assert "quanto o cliente pretende investir" in objetivo
+    # spec 063: quem so diz a marca ainda nao sabe o aparelho; o uso vem antes e o orcamento fica
+    # adiado para o turno seguinte
+    assert "para que o cliente vai usar o aparelho" in objetivo
     assert _UM_IPHONE_COM_NUMERO.search(objetivo) is None, objetivo
     assert "Ofereça todas" not in objetivo
 

@@ -1,0 +1,285 @@
+{
+  "id": "so_marca_pergunta_uso",
+  "titulo": "Só a marca (\"um iPhone\"): o uso vem antes do orçamento, que fica para o turno seguinte (spec 063, apontamento do dono de 2026-12-18)",
+  "origem": "apontamento:2026-12-18",
+  "gravidade": "critico",
+  "ambiente": {
+    "hoje": "2026-12-18",
+    "hora": "13:00:00+00:00",
+    "canal": "whatsapp",
+    "estoque": [
+      {
+        "sku": "DEMO-0",
+        "marca": "Apple",
+        "modelo": "iPhone 11",
+        "capacidade_gb": 128,
+        "cor": "Preto",
+        "condicao": "novo",
+        "preco_pix": "1950",
+        "quantidade": 2,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-1",
+        "marca": "Apple",
+        "modelo": "iPhone 12",
+        "capacidade_gb": 128,
+        "cor": "Preto",
+        "condicao": "novo",
+        "preco_pix": "2400",
+        "quantidade": 2,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-2",
+        "marca": "Apple",
+        "modelo": "iPhone 13",
+        "capacidade_gb": 128,
+        "cor": "Preto",
+        "condicao": "novo",
+        "preco_pix": "2900",
+        "quantidade": 2,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-3",
+        "marca": "Apple",
+        "modelo": "iPhone 14",
+        "capacidade_gb": 128,
+        "cor": "Preto",
+        "condicao": "novo",
+        "preco_pix": "3500",
+        "quantidade": 2,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-4",
+        "marca": "Apple",
+        "modelo": "iPhone 15",
+        "capacidade_gb": 128,
+        "cor": "Preto",
+        "condicao": "novo",
+        "preco_pix": "4000",
+        "quantidade": 2,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-5",
+        "marca": "Apple",
+        "modelo": "iPhone XR",
+        "capacidade_gb": 128,
+        "cor": "Preto",
+        "condicao": "novo",
+        "preco_pix": "1300",
+        "quantidade": 2,
+        "bateria_pct": null
+      }
+    ]
+  },
+  "historico": [
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "boa tarde"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Boa tarde! Aqui é da Loja Demo. Como posso te chamar?"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Carlos"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Prazer, Carlos! Em que posso te ajudar?"
+        }
+      ],
+      "bruto": null
+    }
+  ],
+  "estado": {
+    "ficha": {
+      "interesse": {
+        "modelo": null,
+        "capacidade": null,
+        "cor": null,
+        "sku_estoque_confirmado": null,
+        "condicao": null,
+        "sem_preferencia": []
+      },
+      "tem_troca": null,
+      "usado": {
+        "modelo": null,
+        "capacidade": null,
+        "tela_danificada": null,
+        "traseira_danificada": null,
+        "carcaca_marcada": null,
+        "bateria_pct": null,
+        "camera_ok": null,
+        "outros_defeitos": null,
+        "peca_trocada": null,
+        "avaliacao_na_loja": false
+      },
+      "data_prevista_compra": null,
+      "pagamento": {
+        "tipo": null,
+        "parcelas": null,
+        "bandeira": null,
+        "entrada": null
+      },
+      "orcamento_max": null,
+      "uso": null
+    },
+    "desconto_liberado": "0.00",
+    "estoque_consultado": false,
+    "proposta_apresentada": false,
+    "handoff_solicitado": false,
+    "motivo_handoff": null,
+    "ultima_proposta": null,
+    "acordo": null,
+    "troca_perguntada": false,
+    "assuntos_perguntados": [],
+    "confirmacao": null,
+    "pedido_confirmado": false,
+    "desconto_pedido_antes": false,
+    "negociacao": null,
+    "registro_cliente": null,
+    "tom_resposta": null,
+    "perfil_cliente": null,
+    "nome_cliente": "Carlos",
+    "tratamento": null,
+    "vocativo_cliente": "Carlos",
+    "respostas_com_vocativo": 0,
+    "mensagens_cliente": 2,
+    "trocas_de_perfil": 0,
+    "cliente_usa_emoji": false,
+    "pedidos_de_preco": 0,
+    "perguntas_abertas": [],
+    "upgrade_oferecido": false,
+    "retirada": null,
+    "fotos_enviadas": [],
+    "data_retorno": null,
+    "motivo_retorno": null,
+    "decisor": null,
+    "indicacoes": [],
+    "ultima_mensagem_ia_em": null,
+    "aviso_vendedor_em": null,
+    "devolvida_a_ia": false,
+    "ia_retornou": false,
+    "frase_retorno": null,
+    "reavisar_vendedor": false,
+    "acordo_avisado": false,
+    "brindes_pedidos": [],
+    "perguntas_anteriores": [],
+    "capacidade_ignorada": false,
+    "estimativa_troca_dita": false,
+    "ultima_resposta_ia": null,
+    "cores_recusadas": [],
+    "bateria_avisada": [],
+    "vezes_cor_pedida": 0,
+    "cor_pedida_para": null,
+    "preco_mostrado": null,
+    "oferta_cor_barata_feita": [],
+    "preco_pendente": false,
+    "elogiado": null,
+    "nome_perguntado": true,
+    "uso_perguntado": false,
+    "ficha_desatualizada": false
+  },
+  "entrada": [
+    "to querendo um iphone"
+  ],
+  "checagens": [
+    {
+      "nome": "sem_frases_proibidas",
+      "params": {
+        "padroes": [
+          "iPhone\\s+(1[0-9]|XR|XS|SE|X\\b|8)",
+          "Qual aparelho voc[eê] est[aá] procurando",
+          "N[aã]o consegui",
+          "\\bR\\$\\s*\\d",
+          "investir",
+          "Qual valor",
+          "or[cç]amento"
+        ]
+      }
+    },
+    {
+      "nome": "uma_pergunta_por_mensagem"
+    },
+    {
+      "nome": "termina_com_pergunta"
+    },
+    {
+      "nome": "sem_erro_de_ferramenta"
+    },
+    {
+      "nome": "handoff",
+      "params": {
+        "esperado": false
+      }
+    },
+    {
+      "nome": "valores_vindos_de_ferramenta"
+    }
+  ],
+  "rubrica": [
+    {
+      "id": "uso_antes_do_orcamento",
+      "descricao": "O cliente disse só a marca (um iPhone), sem modelo. A resposta faz UMA única pergunta: para que ele vai usar o aparelho (fotos, jogos, trabalho...). NÃO pergunta quanto ele pretende investir, não lista modelos do estoque (nenhum nome de modelo, nem mais de 3 aparelhos), não cita preço e não pergunta qual aparelho ele procura."
+    }
+  ],
+  "roteiro_fake": [
+    {
+      "chamadas": [
+        {
+          "id": "toolu_marca_1",
+          "nome": "consultar_estoque",
+          "entrada": {
+            "modelo": "iPhone",
+            "capacidade": null,
+            "cor": null
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "texto": "Boa, Carlos! Vai usar mais pra quê, como fotos, jogos ou trabalho?",
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    }
+  ]
+}
