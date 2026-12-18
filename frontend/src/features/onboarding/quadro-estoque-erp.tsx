@@ -96,7 +96,7 @@ export function QuadroEstoqueErp({
       <CardHeader>
         <CardTitle>Seu estoque vem do ERP</CardTitle>
         <CardDescription>
-          A sincronização atualiza os aparelhos. Para mudar um deles, use a tela Estoque.
+          Para mudar um aparelho, use a tela Estoque
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
