@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useState } from "react"
 
+import { AjudaCampo } from "@/components/ui/ajuda-campo"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { formatarData } from "@/features/configuracoes/erp"
@@ -26,7 +27,7 @@ function mensagemDaApi(corpo: unknown): string | null {
 /**
  * Origem das taxas no topo da grade (spec 061): "Taxas do ERP" com a data da última atualização ou
  * "Taxas digitadas pela loja", os avisos da última leitura e, com o ERP conectado, o botão que puxa as taxas na hora.
- * O retorno do botão fica aqui mesmo, na aba; `aoPuxar` recarrega a grade quando as taxas mudaram.
+ * O retorno do botão fica aqui mesmo, na aba; `aoPuxar` recarrega a grade quando a origem pode ter mudado.
  */
 export function OrigemDasTaxas({
   origem,
@@ -69,6 +70,8 @@ export function OrigemDasTaxas({
           texto: "O ERP não tem taxas de cartão cadastradas; vale a grade",
           motivos: [],
         })
+        // sem taxas no ERP a grade volta a ser editável (com os mesmos valores)
+        aoPuxar()
       } else {
         setRetorno({ tipo: "erro", texto: ERRO_PADRAO, motivos: r.data.avisos })
       }
@@ -93,9 +96,9 @@ export function OrigemDasTaxas({
       </div>
       {origem === "erp" ? (
         <>
-          <p className="text-sm text-muted-foreground">
+          <AjudaCampo rotulo="Taxas do ERP">
             Para editar, desligue “Usar as taxas do cartão do ERP” em Ajustes.
-          </p>
+          </AjudaCampo>
           <Link
             href="/configuracoes?ajuste=erp"
             className="text-sm font-medium text-primary underline-offset-4 hover:underline"

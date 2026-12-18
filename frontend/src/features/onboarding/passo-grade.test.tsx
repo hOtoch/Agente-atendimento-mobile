@@ -37,11 +37,13 @@ describe("PassoGrade: taxas do ERP (somente leitura)", () => {
   }
 
   it("mostra a origem, a data, os avisos e o caminho para editar", async () => {
+    const user = userEvent.setup()
     montar(rotas(DO_ERP))
     expect(await screen.findByRole("table", { name: "Taxas" })).toBeInTheDocument()
     expect(screen.getByText("Taxas do ERP")).toBeInTheDocument()
     expect(screen.getByText(/Atualizadas em 15\/12\/2026/)).toBeInTheDocument()
     expect(screen.getByText("O ERP não tem taxa de débito.")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Ajuda: Taxas do ERP" }))
     expect(
       screen.getByText(/Para editar, desligue “Usar as taxas do cartão do ERP” em Ajustes/),
     ).toBeInTheDocument()

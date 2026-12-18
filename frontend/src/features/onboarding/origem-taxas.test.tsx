@@ -114,7 +114,7 @@ describe("OrigemDasTaxas", () => {
     expect(await screen.findByRole("button", BOTAO)).toBeEnabled()
   })
 
-  it("sem_taxas mostra o aviso e não recarrega a grade", async () => {
+  it("sem_taxas mostra o aviso e recarrega a grade (ela volta a ser editável)", async () => {
     const user = userEvent.setup()
     const { aoPuxar } = montar(
       { origem: "erp" },
@@ -124,7 +124,7 @@ describe("OrigemDasTaxas", () => {
     expect(
       await screen.findByText("O ERP não tem taxas de cartão cadastradas; vale a grade"),
     ).toBeInTheDocument()
-    expect(aoPuxar).not.toHaveBeenCalled()
+    expect(aoPuxar).toHaveBeenCalledTimes(1)
   })
 
   it("erro mostra o motivo", async () => {
