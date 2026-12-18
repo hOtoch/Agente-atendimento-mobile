@@ -429,3 +429,53 @@ async def test_depois_da_abertura_sem_nome_a_mensagem_de_estado_nao_traz_a_sauda
     await c.turno(_PRIMEIRA_FALA)
     await c.turno("sou o hugo")
     assert "Se cumprimentar" not in _estado_do_turno(c.llm)
+
+
+# --- a abertura so na 1a resposta de verdade, nunca no meio da conversa (EQ-441) ---------------
+
+
+async def _responde_o_vendedor_antes(c: Cenario) -> None:
+    """O vendedor ja atendeu esta conversa pelo celular ou pelo painel (saida na tabela)."""
+    c.conversas.adicionar_saida_antiga(c.conversa_id)
+
+
+async def test_conversa_nova_recebe_a_abertura() -> None:
+    c = await _cenario()
+    await c.turno(_PRIMEIRA_FALA)
+    assert c.canal.textos == [_SEM_NOME]
+
+
+async def test_resposta_antiga_da_ia_sem_ultima_resposta_no_estado_nao_abre() -> None:
+    """Conversa cuja ultima resposta da IA e anterior a 2026-12-07 (o campo `ultima_resposta_ia`
+    nao existia): o estado nao a lembra, mas a tabela de mensagens tem a saida."""
+    c = await _cenario([texto("Temos o 17 Pro sim. Qual capacidade?")])
+    await _responde_o_vendedor_antes(c)
+    assert (await c.atendimento.obter(c.loja_id, c.lead_id)).ultima_resposta_ia is None
+    await c.turno("e o 17 pro?")
+    assert c.canal.textos == ["Temos o 17 Pro sim. Qual capacidade?"]
+    assert "abertura_enviada" not in _tipos(c)
+
+
+async def test_conversa_so_do_vendedor_devolvida_a_ia_nao_abre() -> None:
+    c = await _cenario([texto("Claro! Qual capacidade você quer?")], dono="vendedor")
+    c.vendedor_diz("Oi, aqui é o João, da loja.")
+    await _responde_o_vendedor_antes(c)
+    c.conversas.definir_dono(c.lead_id, "ia")
+    await c.turno("quero o 17 pro")
+    assert c.canal.textos == ["Claro! Qual capacidade você quer?"]
+    assert "abertura_enviada" not in _tipos(c)
+
+
+async def test_retorno_da_ia_nao_abre() -> None:
+    """Prazo do vendedor vencido: a IA volta (`ia_retornou`, `frase_retorno`) e a conversa segue,
+    sem apresentacao nova, mesmo com o estado antigo sem `ultima_resposta_ia`."""
+    c = await _cenario([texto("Voltei por aqui. Qual capacidade você quer?")])
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    await c.atendimento.salvar(
+        c.loja_id,
+        c.lead_id,
+        replace(estado, ia_retornou=True, frase_retorno="Voltei por aqui."),
+    )
+    await c.turno("e aí, tem o 17?")
+    assert "abertura_enviada" not in _tipos(c)
+    assert not c.canal.textos[0].startswith("Boa tarde!")

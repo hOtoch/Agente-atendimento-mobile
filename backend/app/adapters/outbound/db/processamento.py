@@ -9,7 +9,7 @@ import uuid
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select, tuple_, update
+from sqlalchemy import exists, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.outbound.db.models import Conversa, Evento, Lead, Mensagem
@@ -95,6 +95,17 @@ class RepositorioProcessamentoSql:
             perfil_versao_id=msg.perfil_versao_id,
         )
         await self._session.commit()
+
+    async def conversa_ja_respondida(self, conversa_id: UUID) -> bool:
+        achou = (
+            await self._session.execute(
+                select(
+                    exists().where(Mensagem.conversa_id == conversa_id, Mensagem.direcao == "saida")
+                )
+            )
+        ).scalar_one()
+        await self._session.commit()  # fecha a transacao de leitura
+        return bool(achou)
 
 
 class RegistroEventosSql:

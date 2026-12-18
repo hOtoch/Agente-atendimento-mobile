@@ -140,3 +140,26 @@ async def test_sem_atendente_e_sem_papel_apresenta_a_equipe() -> None:
     perfil = replace(_PERFIL, nome_atendente=None, papel_atendente=None)
     r = await processar(replace(_CTX, perfil=perfil), EstadoAtendimento())
     assert r.resposta_direta == "Boa tarde! Aqui é da equipe da Conecta Cell. Como posso te chamar?"
+
+
+# --- a abertura so na 1a resposta de verdade (EQ-441) -----------------------------------------
+
+
+async def test_conversa_ja_respondida_nao_abre_mesmo_sem_ultima_resposta_ia() -> None:
+    """Conversa com resposta da IA anterior ao campo `ultima_resposta_ia` (2026-12-07), ou so
+    atendida pelo vendedor: o turno sabe que ha saida na conversa e o estado nao precisa dizer."""
+    ctx = replace(_CTX, conversa_ja_respondida=True)
+    r = await processar(ctx, EstadoAtendimento())
+    assert r.resposta_direta is None and r.mensagem_antes is None
+    assert r.eventos == ()
+
+
+@pytest.mark.parametrize(
+    "marca",
+    [{"ia_retornou": True}, {"devolvida_a_ia": True}, {"frase_retorno": "Voltei por aqui."}],
+)
+async def test_conversa_devolvida_a_ia_nunca_abre(marca: dict[str, object]) -> None:
+    """Retorno da IA depois do vendedor: a conversa ja esta no meio, mesmo que nada na tabela de
+    mensagens diga isso."""
+    r = await processar(_CTX, replace(EstadoAtendimento(), **marca))
+    assert r.resposta_direta is None and r.mensagem_antes is None
