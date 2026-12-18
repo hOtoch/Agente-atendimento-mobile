@@ -93,7 +93,7 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/recomendacao.py` | Venda consultiva: `parse_orcamento`, `recomendar` (principal perto do orçamento + `acima`, só como degrau real, e `abaixo`), `teto_da_busca`, `candidato_de_upgrade`; ver a seção 14; na spec 029, `marca_desejada` devolve `MarcaAmbigua` com duas marcas e `aparelhos_do_cliente` lê o que ele já tem (seção 32) |
 | `backend/app/domain/catalogo.py` | Catálogo da loja (`ultimas_unidades` saiu na spec 037): `normalizar_cor` (cor canônica, inclusive a cor curta da paleta), `canonico_exato` e `familia_da_canonica` (M29, usadas por `cores.py`), `faixa_do_modelo` (nível), `ano_lancamento` e `equivalentes` (o que oferecer quando a loja não tem o modelo); ver a seção 23 |
 | `backend/app/domain/registro.py` | Registro do cliente (formal, neutro, informal, gíria), perfil, emoji, `vocativo`, `vocativo_da_resposta` (1 a cada 3 respostas) e `linha_de_registro` (a nota do turno, com exemplos de escrita informal e gíria); ver a seção 14 |
-| `backend/app/domain/cores.py` | Cor na conversa (M29): `familia_da_cor`, `cor_ao_cliente` (cor em português) e `cores_da_fala` (cores pedidas e recusadas pelo cliente); ver a seção 28. No M34: `lista_de_cores`, `formatar_lista_cores` e `cor_mais_barata` (seção 29). **`domain/elogio.py` foi removido no M29** (a seção 16 ficou como histórico) |
+| `backend/app/domain/cores.py` | Cor na conversa (M29): `familia_da_cor`, `cor_ao_cliente` (cor em português) e `cores_da_fala` (cores pedidas e recusadas pelo cliente); ver a seção 28. No M34: `lista_de_cores`, `formatar_lista_cores` e `cor_mais_barata` (seção 29). Spec 063: `juntar_em_frase` (duas opções numa frase; seção 45). **`domain/elogio.py` foi removido no M29** (a seção 16 ficou como histórico) |
 | `backend/app/domain/retirada.py` | Retirada na loja e entrega por motoboy: `HorarioFuncionamento`, `validar_retirada`, `validar_periodo`, `validar_entrega` e, desde o M20, `pergunta_da_retirada` (a pergunta pronta); ver a seção 19 |
 | `backend/app/domain/abertura.py` | Spec 056: `texto_da_abertura` (o texto fixo da primeira resposta: saudação da hora, apresentação e a pergunta do nome), `EMOJI_DE_CUMPRIMENTO`, `pedido_alem_do_cumprimento` (o pedido da 1ª mensagem, sem o cumprimento; `None` se só houve cumprimento) e `e_pergunta_de_cumprimento`; `separar_abertura` e seus helpers **saíram**; ver a seção 19 |
 | `backend/app/domain/intencoes.py` | `extrair_perguntas` (o que o cliente quer saber, por regras), `responder_faq` (resposta do FAQ com os dados da loja, inclusive nota fiscal e moeda) e `garantias_da_loja` (garantia por tipo); ver a seção 13; no M27, `VALOR_TROCA` e `FOTO` (ver a seção 13) |
@@ -767,6 +767,7 @@ Quem usa: `application/agente/turno/registro.py` (grava `estado.cores_recusadas`
 | `FaltaDado`, `PedirCor`, `PrecoExato` | `dataclass(frozen=True, slots=True)`; `DecisaoPreco` é a união dos três (`DoisPrecos` saiu na spec 037). `FaltaDado.dado` é `"capacidade"`, `"condicao"` ou `"data"` (spec 050: também `"uso"`, ver a seção 39); `PedirCor.cores` vem de `lista_de_cores`; `PrecoExato` tem `item`, `cor_assumida`, `perguntar_cor` (spec 029) e `assumidas` (spec 037) |
 | `lista_de_cores(itens) -> tuple[str, ...]` | Todas as cores informadas, sem repetir (`chave_cor`: "Black" e "Preto" são uma só), no nome que o cliente lê (`cor_ao_cliente`) e com a primeira letra maiúscula ("rosa" → "Rosa"; "Desert Titanium" fica igual); mais unidades primeiro, empate pela ordem de entrada. Cor não informada não entra |
 | `formatar_lista_cores(cores) -> str` | `"- Preto\n- Azul\n- Rosa"` |
+| `juntar_em_frase(opcoes) -> str` | Spec 063: `"Preto e Branco"` (duas), `"Preto, Azul e Rosa"` (três ou mais), uma opção sai como está, vazio dá `""`. Quem decide usar a frase (só com **duas** opções) são as ferramentas (seção 45) |
 | `cor_mais_barata(itens, referencia) -> ItemEstoque \| None` | Mesmo modelo, capacidade e condição da referência, de outra cor e com `preco_pix` **menor**; a mais barata, ou `None` |
 | `mostra_desinteresse(texto) -> bool` | Sem acento nem caixa. Verdadeiro para adjetivo de preço (`caro`, `salgado`, `puxado`, `pesado`, `preço/valor alto`, `tá muito caro/alto`), expressões inteiras (`vou pensar`, `não compensa`, `fora do orçamento`, `faz por menos`, `consegue melhorar`, `último preço`...) e pedido de desconto (`desconto`, `abaixa`, `abatimento`). Falso quando o cliente nega até 3 palavras antes na mesma frase ("não achei caro", "sem desconto mesmo") e para "caro amigo" (tratamento) |
 | `CampoPreferencia.DATA_COMPRA` | "Ainda não sei" a data (`não sei`, `não tenho data/previsão`, `sem data/previsão`, `não decidi`) conta como resposta; fica fora do enum de `registrar_interesse` (só o código a detecta, na `consultar_preco`) |
@@ -980,7 +981,9 @@ flowchart TD
     B -- não --> C{"candidato VALOR_CONCORRENTE?"}
     C -- sim --> V["VALOR_CONCORRENTE (o nome espera)"]
     C -- não --> E{"há candidatos?"}
-    E -- sim --> U["o ÚLTIMO candidato que chegou"]
+    E -- sim --> E2{"cliente sem modelo, candidato<br/>ORCAMENTO ou MARCA, uso nem dito<br/>nem perguntado? (spec 063)"}
+    E2 -- sim --> US0["USO (o candidato fica adiado)"]
+    E2 -- não --> U["o ÚLTIMO candidato que chegou"]
     E -- não --> F{"nome pendente e (uso ou pendência a perguntar)?"}
     F -- sim --> NM2["NOME (modo NORMAL)"]
     F -- não --> G{"consultivo, uso não dito nem perguntado,<br/>aparelho ainda não escolhido?"}
@@ -1069,6 +1072,18 @@ Dependências: `preco_aparelho.py` passou a importar `sem_cores_recusadas` de `c
 | `ja_resolvido(Candidato(ORCAMENTO, ...), ficha)` | Verdadeiro com `ficha.orcamento_max` (ver seção 41) |
 
 Quem usa: `ferramentas/_comum.py::_modelo_da_loja`, chamado por `consultar_estoque`, `consultar_preco` e `registrar_interesse` (ver [agente.md](agente.md), seção "Lista de modelos limitada a 3 e só a marca vira orçamento (spec 060)"). Dependências: `estoque.py` passou a importar `catalogo` (de dentro das funções); nenhuma dependência nova de pacote.
+
+### 45. Uso antes do orçamento e duas opções numa frase (`proximo_passo.py`, `cores.py`, spec 063)
+
+**Visão leiga:** o dono refez no simulador a conversa de quem diz só "um iPhone": a IA perguntava logo "quanto você quer investir?". Um bom vendedor primeiro descobre **para que** a pessoa vai usar o aparelho (foto, jogo, trabalho) e só depois fala de valor. A regra agora é do código: se o cliente ainda não sabe o aparelho, a pergunta do uso vem antes do orçamento e da marca, em qualquer ritmo da loja. E quando há **duas** cores a escolher, o texto sai numa frase ("Tem nas cores Preto e Branco.") em vez de uma lista de dois itens.
+
+| Item | O que faz |
+|---|---|
+| `_uso_antes(situacao, candidato) -> bool` (`proximo_passo.py`, privada) | Verdadeiro quando o candidato é `MARCA`, ou `ORCAMENTO` de origem diferente de `"estoque"`, **e** a ficha não tem modelo (`ficha.interesse.modelo is None`), **e** o uso não foi dito (`ficha.uso` vazio) **e** não foi perguntado (`uso_perguntado`). O `ORCAMENTO` de origem `estoque` (o cliente sabia o modelo e a loja não tem) fica de fora: ali o orçamento continua sendo a pergunta certa |
+| `decidir` (regra nova, entre a do concorrente e a do último candidato) | Com candidatos, se `_uso_antes(s, ultimo)`, devolve `Passo.USO` com `adiado=ultimo`. O `_fechar_objetivo` marca `uso_perguntado` quando o objetivo final é `USO`; no turno seguinte o passo adiado volta pela regra do passo adiado (ou vem de novo da ferramenta) |
+| `juntar_em_frase(opcoes) -> str` (`cores.py`) | Ver seção 29. Só monta o texto; usada por `consultar_estoque` e `consultar_preco` (ver [agente.md](agente.md), seção "Conversas modelo no prompt, duas cores em frase e uso antes do orçamento (spec 063)") |
+
+Ordem de prioridade do `decidir` agora: parada (`NENHUM`), valor do concorrente, **uso antes do orçamento ou da marca**, último candidato, nome, uso no ritmo consultivo, passo adiado ou primeira pendência. Sem migration, sem dependência nova.
 
 ## Fluxos principais (com diagramas)
 
@@ -1241,7 +1256,8 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_perguntas_resposta.py` | Spec 037: `perguntas_da_resposta` e `mais_de_uma_pergunta` (URL não conta, cumprimento não conta, aspas e parênteses depois do "?"); spec 052: as perguntas emendadas por "e" (caso de 2026-12-17) contam como duas, e "Qual cor e capacidade?" continua uma |
 | `test_preco_aparelho_a_partir_de.py` | Spec 059: `libera_no_segundo_pedido` (0, 1 e 2 pedidos), `menor_preco` (o mais barato, empate na menor capacidade, cor recusada fora, só recusadas usa todas, lista vazia levanta), `decidir_preco(segundo_pedido=True)` (sem capacidade, condição ou com cores de preços diferentes vira `APartirDe`; a ordem capacidade, condição, cor; a data não segura; o uso continua primeiro; "tanto faz" segue pela mais cara; produto definido é o mesmo exato de antes) |
 | `test_proximo_passo.py` | Spec 052: `decidir` (a ordem de prioridade regra a regra, o caso de 2026-12-17 nos ritmos direto e consultivo (spec 056: sem os modos da 1ª resposta), nome do perfil do WhatsApp nunca vira `NOME`, o último candidato vence, `pular`), a pergunta-modelo de cada passo nos três tons, `texto_do_objetivo`, `candidato_da_ficha` e `passo_da_pendencia` |
-| `test_cores.py` | M34: `lista_de_cores` (sem repetir, maiúscula, ordem por unidades), `formatar_lista_cores`, `cor_mais_barata`; M29: `cores_da_fala` (caso de 2026-12-08: "nada de preto" e "tem rosa ou azul?"; "tem azul não?" não recusa; "preto nem branco"; verbo depois da cor recusada fecha a recusa, `test_verbo_depois_da_cor_recusada_fecha_a_recusa`), `familia_da_cor`, `cor_ao_cliente` (Pink/Black/Blue em português, Desert Titanium igual) |
+| `test_proximo_passo_uso_antes.py` | Spec 063: `_uso_antes` pelo `decidir` (só a marca e a recomendação sem orçamento: uso, com o orçamento adiado; `MARCA` e `ORCAMENTO` de origem `recomendacao`; modelo na ficha, uso dito ou perguntado e `ORCAMENTO` de origem `estoque` não mudam; o adiado volta no turno seguinte) |
+| `test_cores.py` | M34: `lista_de_cores` (sem repetir, maiúscula, ordem por unidades), `formatar_lista_cores`, `cor_mais_barata`; spec 063: `juntar_em_frase` (uma, duas, três e vazio); M29: `cores_da_fala` (caso de 2026-12-08: "nada de preto" e "tem rosa ou azul?"; "tem azul não?" não recusa; "preto nem branco"; verbo depois da cor recusada fecha a recusa, `test_verbo_depois_da_cor_recusada_fecha_a_recusa`), `familia_da_cor`, `cor_ao_cliente` (Pink/Black/Blue em português, Desert Titanium igual) |
 | `test_resiliencia.py`, `test_midia.py` | M41: `decidir_apos_falha` (1ª nova tentativa, 2ª e além vendedor), as constantes da spec; marcadores de ida e volta, `acao_para_midia` por tipo e dono, `nome_do_tipo` e os motivos novos como falha técnica |
 | `test_retirada.py` | Validação de retirada, período e entrega e `pergunta_da_retirada` (só o horário, tratamento, hoje/amanhã/data, horário com minutos, casos genéricos) |
 | `test_abertura.py` | `texto_da_abertura` (spec 056: a tabela de exemplos da tech-spec, com e sem nome, sem atendente, papel que cita a loja, emoji, saudação maiúscula) e `e_pergunta_de_cumprimento`; os testes de `separar_abertura` saíram com a função |
@@ -1335,6 +1351,9 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - **`estoque.py` e `catalogo.py` se importam em círculo (spec 060).** `catalogo` importa `estoque`; por isso `so_marca` e `mais_novos` importam `inferir_marca` e `ano_lancamento` de dentro da função. Mover o import para o topo do módulo quebra a carga.
 - **`so_marca` e `mais_novos` dependem das tabelas do `catalogo` (spec 060).** Marca desconhecida do `inferir_marca` não vira pedido de orçamento, e modelo sem `ano_lancamento` vai para o fim dos 3 mostrados.
 - **A ordem em `resolver_modelo` importa (spec 062).** O `so_marca` vem antes do `ModeloAparelho.de(texto)` (iPhone conhecido): a chave "seminovo" começa por "se" e casaria com o iPhone SE. Palavra nova de condição entra em `_NOVO`/`_SEMINOVO`; "vitrine" não é condição.
+- **`_uso_antes` vale em qualquer ritmo, não só no consultivo (spec 063).** A regra `_quer_uso` (uso antes do preço, ritmo consultivo) continua existindo e só roda sem candidatos; a nova roda **com** candidato `ORCAMENTO`/`MARCA`. Quem mexer em uma precisa olhar a outra, para o uso não ser perguntado duas vezes (o `uso_perguntado` é a trava das duas).
+- **`_uso_antes` lê `origem != "estoque"` (spec 063).** É a string do rastro do candidato, não um tipo: quem renomear a origem do `ORCAMENTO` do "modelo fora do estoque" (`ferramentas/estoque.py`) reabre o bug de perguntar o uso a quem já tinha dito o modelo.
+- **`juntar_em_frase` não decide quando usar frase (spec 063).** O corte "duas opções = frase, três ou mais = lista" está em cada ferramenta (`len(cores) == 2`); uma terceira ferramenta que liste opções precisa repetir a regra.
 
 ## Specs relacionadas
 
@@ -1377,3 +1396,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [060-lista-de-modelos-limitada](../specs/060-lista-de-modelos-limitada/prd.md): `so_marca`, `mais_novos`, `MAX_MODELOS_OFERECIDOS`, `resolver_modelo` com a marca e `ja_resolvido` do `ORCAMENTO` (seção 44) ([tech-spec](../specs/060-lista-de-modelos-limitada/tech-spec.md)).
 - [061-taxas-do-erp-e-sem-reuniao](../specs/061-taxas-do-erp-e-sem-reuniao/prd.md): `domain/onboarding.py` sem `ABAS_ADIAVEIS`, sem `FatosOnboarding.adiadas` e sem `EstadoAba.adiada`/`adiavel` (`completa` = só os dados).
 - [062-so-a-marca-sem-erro](../specs/062-so-a-marca-sem-erro/prd.md): `condicao_citada`, `so_marca` com condição e plural, Redmi/Poco como linhas e `resolver_modelo` com a marca antes do iPhone conhecido (seção 44) ([tech-spec](../specs/062-so-a-marca-sem-erro/tech-spec.md)).
+- [063-conversas-modelo](../specs/063-conversas-modelo/prd.md): `juntar_em_frase` (`domain/cores.py`) e a regra `_uso_antes` do `decidir` (`domain/proximo_passo.py`; seção 45) ([tech-spec](../specs/063-conversas-modelo/tech-spec.md)).
