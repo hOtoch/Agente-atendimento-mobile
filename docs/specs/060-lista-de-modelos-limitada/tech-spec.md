@@ -78,6 +78,13 @@ Nenhuma.
 - O prompt muda → o eval real roda no CD (até US$ 1,00, só aviso).
 - Decisão: "mais novos" pelo ano de lançamento (`ano_lancamento`, que já compara linhas diferentes), e não pelo número do modelo. Motivo: o número não se compara entre linhas (A21 contra S24).
 
+## Desvios aceitos na implementação
+- `resolver_modelo` (domain) usa `so_marca`: o texto que é só a marca casa com todos os modelos dela no estoque. Com 1 modelo, ele é resolvido; com 2 ou mais, fica ambíguo e `_modelo_da_loja` pede o orçamento; com nenhum, cai em "fora do estoque". Sem isso, "um iPhone" e "celular Samsung" caíam em "fora do estoque".
+- `so_marca` não ignora o artigo "a": "Galaxy A" é uma linha, não só a marca.
+- `ja_resolvido` do ORCAMENTO vale também para o passo ORCAMENTO do `_nao_tem` (sem equivalente) quando a ficha já tem `orcamento_max`.
+- `registrar_interesse` com um modelo fora do estoque segue pelo `_nao_tem_o_modelo` (até 3 equivalentes), sem passar pelo erro do `_modelo_da_loja`.
+- O caso do eval de passo usa 6 iPhones no estoque, não 35 (o JSON fica curto; o teste de unidade usa os 35).
+
 ## Fora do escopo técnico
 - `recomendar_aparelho` e `domain/recomendacao.py` não mudam.
 - A lista de cores (`etapa: cores`) continua mostrando todas.
@@ -87,3 +94,4 @@ Nenhuma.
 | Data | Mudança |
 |---|---|
 | 2026-12-18 | Rascunho inicial |
+| 2026-12-18 | Desvios aceitos na implementação (EQ-464) |
