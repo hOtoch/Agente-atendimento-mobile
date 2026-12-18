@@ -293,6 +293,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | EQ-430 | Abertura fixa, voz de vendedora e valor repetido na conversa | `task/056-abertura-e-voz-de-vendedora` | 2026-12-17 | ✅ implementado (spec `docs/specs/056-abertura-e-voz-de-vendedora/`, subtarefas EQ-431 a EQ-436; PR em revisão, merge depois da avaliação local) |
 | EQ-437 | Conversas do simulador fora do painel (Kanban, Conversas, Hoje, Desempenho e handoff) | `task/057-simulador-fora-do-painel` | 2026-12-17 | ✅ implementado, PR em revisão (spec `docs/specs/057-simulador-fora-do-painel/`; onda 1: EQ-438 regra, painel, SSE e handoff e EQ-439 Desempenho) |
 | EQ-446 | Etapa "Estoque e fotos" de Minha loja para lojas com ERP | `task/058-estoque-e-fotos-com-erp` | 2026-12-17 | 🟡 planejado (spec `docs/specs/058-estoque-e-fotos-com-erp/`, subtarefas EQ-447 e EQ-448) |
+| EQ-446 | Etapa "Estoque e fotos" de Minha loja para lojas com ERP | `task/058-estoque-e-fotos-com-erp` | 2026-12-17 | ✅ implementado (spec `docs/specs/058-estoque-e-fotos-com-erp/`, subtarefas EQ-447 e EQ-448; PR em revisão, merge depois da avaliação local) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -1151,3 +1152,8 @@ _Atualizado ao final de cada milestone._
   - `application/simulador/conversa_de_teste.py` (`e_conversa_de_teste`); `CasosPainel._visiveis` filtra Kanban, Lista e pendências; `FiltroEventosPainel` filtra o SSE de todo papel (`dono_do_lead` devolve o canal); handoff do simulador sai cedo; métricas SQL excluem `webchat` em leads, mensagens e eventos.
   - Ficou de fora: frontend, apagar dados, exportação ao ERP, follow-up e retorno da IA para o canal de teste.
   - Riscos: não dá mais para testar assumir/devolver pelo Simulador; ~20% dos leads `demo:` do `popular_metricas_demo.py` são `webchat` e saem do Desempenho; o default `canal=WEBCHAT` do repositório em memória do painel esconde leads de teste novos; o SQL do Desempenho usa `CANAL_SIMULADOR` e não `CANAIS_DE_TESTE` (canal de teste novo exige mexer nos dois).
+- **2026-12-17 — EQ-446 Etapa "Estoque e fotos" de Minha loja para lojas com ERP** (EQ-447 e EQ-448; spec 058).
+  - "Loja com ERP" = conexão com o ERP salva (`CasosDeUsoConfig.estoque_vem_do_erp`). Com ela: a etapa fica pronta com 1+ aparelho (0 → "confirme os aparelhos pendentes na tela Estoque"); `PUT /config/estoque` devolve 409 `estoque_do_erp` e a planilha de estoque volta com erro no relatório; `GET /config/estoque` traz `origem` (só no schema de saída). O mapeamento de SKU saiu da aba e da tela.
+  - Painel: etapa "Estoque e fotos"; com ERP, quadro "Seu estoque vem do ERP" (aparelhos, última sincronização, pendentes, "Abrir o Estoque") e as fotos, sem grade nem planilha.
+  - Ficou de fora: apagar tabela, rotas e conversores do mapeamento (ficam para o ERP simulado; helpers do painel sem uso); endpoint de resumo do estoque.
+  - Riscos: a loja perde a edição manual assim que salva a conexão, antes de sincronizar; o quadro conta o estoque lendo `GET /config/estoque` inteiro.

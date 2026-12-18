@@ -114,3 +114,4 @@ engano, apagar à mão o estoque que vem do ERP.
 |---|---|
 | 2026-12-17 | Rascunho inicial |
 | 2026-12-17 | Aprovado pelo dono |
+| 2026-12-17 | Implementada (EQ-447 e EQ-448) |
