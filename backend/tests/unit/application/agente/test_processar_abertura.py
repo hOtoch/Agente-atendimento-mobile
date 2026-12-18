@@ -409,3 +409,23 @@ async def test_pedido_pendente_sobrevive_ao_descarte_da_resposta() -> None:
     assert estado.pedido_antes_do_nome == _PRIMEIRA_FALA
     await c.caso(c.conversa_id)
     assert f"«{_PRIMEIRA_FALA}»" in _estado_do_turno(c.llm, 1)
+
+
+# --- depois da abertura a IA nao cumprimenta (EQ-442) -----------------------------------------
+
+
+async def test_com_a_abertura_antes_do_llm_a_mensagem_de_estado_nao_traz_a_saudacao() -> None:
+    """Com o nome conhecido a abertura ja cumprimentou numa mensagem separada: a linha "Se
+    cumprimentar, use: ..." fica de fora, mas a hora da loja continua."""
+    c = await _cenario([texto("Temos sim! Qual capacidade você prefere?")], nome_contato="Hugo")
+    await c.turno(_PRIMEIRA_FALA)
+    estado_msg = _estado_do_turno(c.llm)
+    assert "Se cumprimentar" not in estado_msg
+    assert "Agora são" in estado_msg
+
+
+async def test_depois_da_abertura_sem_nome_a_mensagem_de_estado_nao_traz_a_saudacao() -> None:
+    c = await _cenario([texto("Prazer, Hugo! Qual capacidade você prefere?")])
+    await c.turno(_PRIMEIRA_FALA)
+    await c.turno("sou o hugo")
+    assert "Se cumprimentar" not in _estado_do_turno(c.llm)

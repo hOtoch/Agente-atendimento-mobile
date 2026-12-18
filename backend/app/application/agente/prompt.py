@@ -203,7 +203,8 @@ def _rotulo_marca(marca: str) -> str:
 
 
 def _linha_atendente(perfil: PerfilLoja) -> str:
-    """A persona: como o agente se apresenta (nome e papel); sem nome, da equipe da loja."""
+    """A persona: quem o agente e (nome e papel); sem nome, da equipe da loja. A apresentacao em
+    si e da abertura fixa do codigo (spec 056)."""
     loja = perfil.nome_exibicao
     papel = (perfil.papel_atendente or "").strip()
     if not papel:
@@ -212,8 +213,8 @@ def _linha_atendente(perfil: PerfilLoja) -> str:
         papel = f"{papel} da {loja}"
     nome = (perfil.nome_atendente or "").strip()
     if nome:
-        return f"Atendente (como você se apresenta): {nome}, {papel}"
-    return f"Atendente (como você se apresenta): {papel} (sem nome próprio: não invente um)"
+        return f"Atendente (quem você é): {nome}, {papel}"
+    return f"Atendente (quem você é): {papel} (sem nome próprio: não invente um)"
 
 
 def _bloco_loja(
