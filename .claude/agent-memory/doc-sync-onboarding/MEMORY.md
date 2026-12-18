@@ -18,3 +18,4 @@
 - [Preço no 2º pedido (spec 059)](project_preco_segundo_pedido.md) — onde propagar a_partir_de, opção única, fim da colagem; eval 56 casos
 - [Lista de modelos limitada a 3 (spec 060)](project_lista_modelos_3.md) — onde propagar so_marca/mais_novos; eval 57 casos; §1.6 é do orquestrador
 - [Taxas do ERP e sem reunião (spec 061)](project_taxas_erp_sem_reuniao.md) — botão de puxar, fim das abas adiadas, coluna órfã; front 170 testes
+- [Só a marca sem erro (spec 062)](project_so_marca_sem_erro.md) — PedidoSemModelo, condicao_citada; reescreve linhas da 060 em agente.md; eval 57 casos
