@@ -1,33 +1,30 @@
 "use client"
 
 import { useId, useState } from "react"
-import { Check, ChevronDown, Circle, CircleDot, Clock, type LucideIcon } from "lucide-react"
+import { Check, ChevronDown, Circle, CircleDot, type LucideIcon } from "lucide-react"
 
 import { Progresso } from "@/components/ui/progresso"
 import { cn } from "@/lib/utils"
 
-export type EstadoEtapa = "feita" | "agora" | "adiada" | "falta"
+export type EstadoEtapa = "feita" | "agora" | "falta"
 export type ItemTrilha = { id: string; rotulo: string; estado: EstadoEtapa; opcional?: boolean }
 export type GrupoTrilha = { titulo: string; itens: ItemTrilha[] }
 
 const PALAVRA: Record<EstadoEtapa, string> = {
   feita: "Feita",
   agora: "Agora",
-  adiada: "Na reunião",
   falta: "Falta",
 }
 
 const ICONE: Record<EstadoEtapa, LucideIcon> = {
   feita: Check,
   agora: CircleDot,
-  adiada: Clock,
   falta: Circle,
 }
 
 const COR_ESTADO: Record<EstadoEtapa, string> = {
   feita: "text-success",
   agora: "text-primary",
-  adiada: "text-muted-foreground",
   falta: "text-muted-foreground",
 }
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { Check, Clock, Hourglass } from "lucide-react"
+import { Check, Hourglass } from "lucide-react"
 import Link from "next/link"
 import { useState, type ReactNode } from "react"
 
@@ -90,8 +90,7 @@ export function RevisaoEnvio({
   const [erros, setErros] = useState<string[]>([])
 
   const abas = estado.abas.filter((a) => a.aba !== "revisao")
-  const completas = abas.filter((a) => a.completa && !a.adiada)
-  const adiadas = abas.filter((a) => a.adiada)
+  const completas = abas.filter((a) => a.completa)
   // Aba opcional nunca é pendência (o dono pode pular).
   const pendentes = abas.filter((a) => !a.completa && !passoPorId(a.aba)?.opcional)
   const aguardandoEnvio = estado.situacao === "aguardando_onboarding"
@@ -126,19 +125,11 @@ export function RevisaoEnvio({
         <CardHeader>
           <CardTitle>Resumo</CardTitle>
           <CardDescription>Clique numa aba pendente para voltar e completar.</CardDescription>
-          <AjudaCampo rotulo="Resumo">O que ficou para a reunião a gente vê juntos.</AjudaCampo>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {completas.length > 0 ? (
             <Grupo titulo="Completas" icone={<Check aria-hidden="true" className="size-4 text-success" />}>
               {completas.map((a) => (
-                <li key={a.aba}>{tituloDaAba(a.aba)}</li>
-              ))}
-            </Grupo>
-          ) : null}
-          {adiadas.length > 0 ? (
-            <Grupo titulo="Para a reunião" icone={<Clock aria-hidden="true" className="size-4 text-muted-foreground" />}>
-              {adiadas.map((a) => (
                 <li key={a.aba}>{tituloDaAba(a.aba)}</li>
               ))}
             </Grupo>

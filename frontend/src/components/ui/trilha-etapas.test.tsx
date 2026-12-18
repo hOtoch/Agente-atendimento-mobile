@@ -16,7 +16,7 @@ const GRUPOS: GrupoTrilha[] = [
     titulo: "Seus preços",
     itens: [
       { id: "vendedores", rotulo: "Vendedores", estado: "agora" },
-      { id: "taxas", rotulo: "Taxas", estado: "adiada" },
+      { id: "taxas", rotulo: "Taxas", estado: "falta" },
       { id: "entrega", rotulo: "Entrega", estado: "falta", opcional: true },
     ],
   },
@@ -45,7 +45,8 @@ describe("TrilhaEtapas", () => {
     const negocio = within(nav).getByRole("button", { name: /Negócio/ })
     expect(negocio).toHaveTextContent("Feita")
     expect(within(nav).getByRole("button", { name: /^Vendedores/ })).toHaveTextContent("Agora")
-    expect(within(nav).getByRole("button", { name: /Taxas/ })).toHaveTextContent("Na reunião")
+    expect(within(nav).getByRole("button", { name: /Taxas/ })).toHaveTextContent("Falta")
+    expect(within(nav).queryByText("Na reunião")).not.toBeInTheDocument()
     expect(within(nav).getByRole("button", { name: /Entrega/ })).toHaveTextContent("Falta")
   })
 

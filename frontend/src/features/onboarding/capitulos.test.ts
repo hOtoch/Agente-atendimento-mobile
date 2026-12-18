@@ -82,21 +82,13 @@ describe("itensDaTrilha", () => {
     expect(itens.find((i) => i.id === "atendimento")?.opcional).toBe(true)
   })
 
-  it("Taxas adiada: o item Taxas é adiada", () => {
-    const grupos = itensDaTrilha(estadoFalso({ abas: { taxas: { adiada: true } } }), "negocio")
-    expect(grupos[1].itens.find((i) => i.id === "taxas")?.estado).toBe("adiada")
-  })
-
-  it("adiada vale mesmo com completa=true (como o servidor manda); a atual prevalece sobre tudo", () => {
-    const estado = estadoFalso({
-      abas: {
-        taxas: { completa: true, adiada: true },
-        preco: { completa: true },
-      },
-    })
+  it("não existe estado 'adiada': o item é feita, falta ou agora", () => {
+    const estado = estadoFalso({ abas: { taxas: { completa: true }, preco: { completa: true } } })
     const itens = itensDaTrilha(estado, "preco").flatMap((g) => g.itens)
-    expect(itens.find((i) => i.id === "taxas")?.estado).toBe("adiada")
+    expect(itens.find((i) => i.id === "taxas")?.estado).toBe("feita")
+    expect(itens.find((i) => i.id === "troca")?.estado).toBe("falta")
     expect(itens.find((i) => i.id === "preco")?.estado).toBe("agora")
+    expect(new Set(itens.map((i) => i.estado))).not.toContain("adiada")
   })
 })
 
@@ -115,13 +107,8 @@ describe("proximaQueFalta", () => {
     expect(proximaQueFalta(estado, "preco")).toBe("troca")
   })
 
-  it("tudo completo ou adiado: revisão", () => {
-    const estado = estadoFalso({
-      abas: {
-        ...completas(...TODAS_OBRIGATORIAS.filter((a) => a !== "taxas")),
-        taxas: { adiada: true },
-      },
-    })
+  it("tudo completo: revisão", () => {
+    const estado = estadoFalso({ abas: completas(...TODAS_OBRIGATORIAS) })
     expect(proximaQueFalta(estado, "preco")).toBe("revisao")
     expect(proximaQueFalta(estado, "revisao")).toBe("revisao")
   })
