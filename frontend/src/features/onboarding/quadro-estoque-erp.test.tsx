@@ -82,6 +82,15 @@ describe("QuadroEstoqueErp", () => {
     expect(await screen.findByText("3 aparelhos esperam você")).toBeInTheDocument()
   })
 
+  it("pendentes em texto legível nos dois temas: muted-foreground, nunca warning-foreground (avaliação local de 2026-12-17)", async () => {
+    // No tema escuro, `warning-foreground` (texto para fundo amarelo) sumia sobre o cartão (DESIGN.md: aviso em texto
+    // usa muted-foreground com o ícone em text-warning).
+    montar(resumo({ pendentes: [{ erp_id: "1" }, { erp_id: "2" }] }))
+    const linha = (await screen.findByText(/2 aparelhos esperam você/)).closest("p")
+    expect(linha).toHaveClass("text-muted-foreground")
+    expect(linha).not.toHaveClass("text-warning-foreground")
+  })
+
   it("1 pendente: 'espera você'", async () => {
     montar(resumo({ pendentes: [{ erp_id: "1" }] }))
     expect(await screen.findByText("1 aparelho espera você")).toBeInTheDocument()
