@@ -292,6 +292,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | EQ-424 | Correções do cadastro do ERP vistas em produção (IMEI no nome, marca repetida, modelo da IA, falhas e teto, menu "Estoque") | `task/055-correcoes-cadastro-erp` | 2026-12-17 | ✅ implementado (spec `docs/specs/055-correcoes-cadastro-erp/`, subtarefas EQ-425 a EQ-427; inclui a EQ-318; PR em revisão, merge depois da avaliação local) |
 | EQ-430 | Abertura fixa, voz de vendedora e valor repetido na conversa | `task/056-abertura-e-voz-de-vendedora` | 2026-12-17 | ✅ implementado (spec `docs/specs/056-abertura-e-voz-de-vendedora/`, subtarefas EQ-431 a EQ-436; PR em revisão, merge depois da avaliação local) |
 | EQ-437 | Conversas do simulador fora do painel (Kanban, Conversas, Hoje, Desempenho e handoff) | `task/057-simulador-fora-do-painel` | 2026-12-17 | ✅ implementado, PR em revisão (spec `docs/specs/057-simulador-fora-do-painel/`; onda 1: EQ-438 regra, painel, SSE e handoff e EQ-439 Desempenho) |
+| EQ-446 | Etapa "Estoque e fotos" de Minha loja para lojas com ERP | `task/058-estoque-e-fotos-com-erp` | 2026-12-17 | 🟡 planejado (spec `docs/specs/058-estoque-e-fotos-com-erp/`, subtarefas EQ-447 e EQ-448) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -363,6 +364,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | EQ-424 | EQ-425 tradução (IMEI e marca no nome), EQ-426 sugestão da IA (modelo, log, teto), EQ-427 menu "Estoque" | | | |
 | EQ-430 | EQ-431 texto da abertura, EQ-432 valor repetido, EQ-433 voz de vendedora, EQ-434 checagem da Qualidade | EQ-435 abertura no turno e decisor | EQ-436 eval | |
 | EQ-437 | EQ-438 regra, painel, SSE e handoff ✅, EQ-439 Desempenho ✅ | | | |
+| EQ-446 | EQ-447 backend (checklist, trava, `origem`) | EQ-448 painel ("Estoque e fotos" com o quadro do ERP) | | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
