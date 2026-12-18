@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (67 arquivos sem o `__init__.py`, mais o pacote `qualidade/`; entre eles `pendencia.py`, da spec 047, `proximo_passo.py`, da spec 052, e `horario_loja.py` e `fora_do_horario.py`, da spec 053; entre eles `credencial_erp.py` e `taxas_erp.py`, documentados em [estoque-erp.md](estoque-erp.md), e `cadastro_erp.py`, `cadastro_erp_traducao.py` e `cadastro_erp_validacao.py`, documentados em [cadastro-erp.md](cadastro-erp.md)) · Testes: `backend/tests/unit/domain/` (71 arquivos sem o `__init__.py`, mais `qualidade/` com 3) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (67 arquivos sem o `__init__.py`, mais o pacote `qualidade/`; entre eles `pendencia.py`, da spec 047, `proximo_passo.py`, da spec 052, e `horario_loja.py` e `fora_do_horario.py`, da spec 053; entre eles `credencial_erp.py` e `taxas_erp.py`, documentados em [estoque-erp.md](estoque-erp.md), e `cadastro_erp.py`, `cadastro_erp_traducao.py` e `cadastro_erp_validacao.py`, documentados em [cadastro-erp.md](cadastro-erp.md)) · Testes: `backend/tests/unit/domain/` (72 arquivos sem o `__init__.py`, mais `qualidade/` com 3) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -69,7 +69,7 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/ficha.py` | Ficha de qualificação parcial, `Pendencia`, trava `pode_passar_preco`, (de)serialização JSON |
 | `backend/app/domain/formas_pagamento.py` | `FormasAceitas`: quais formas de pagamento a loja aceita |
 | `backend/app/domain/kanban.py` | Etapas do funil, `calcular_etapa`, movimento manual, evento `EtapaMudou` |
-| `backend/app/domain/estoque.py` | `ItemEstoque`, `Condicao`, `MapeamentoSku`, `filtrar`, `resolver_modelo`; na spec 050, `BateriaDaCor` e `baterias_por_cor` (seção 39) |
+| `backend/app/domain/estoque.py` | `ItemEstoque`, `Condicao`, `MapeamentoSku`, `filtrar`, `resolver_modelo`; na spec 060, `so_marca`, `mais_novos` e `MAX_MODELOS_OFERECIDOS` (seção 44); na spec 050, `BateriaDaCor` e `baterias_por_cor` (seção 39) |
 | `backend/app/domain/oferta.py` | `motivo_nao_ofertavel`: regra de quando um item de ERP pode ir ao agente. **Sem uso em produção desde a spec 042** (o Mercado Phone passou a usar `cadastro_erp_traducao.traduzir`); o `MotivoDescarte` e o `PRECO_MINIMO_OFERTAVEL` continuam em uso |
 | `backend/app/domain/parser_sku.py` | Parser heurístico da descrição de produto do ERP ("IPH 15 PRO 256 TIT NAT") |
 | `backend/app/domain/distribuicao.py` | Distribuição de leads por porcentagem (algoritmo de déficit) |
@@ -375,7 +375,7 @@ Legenda: as transições "automáticas" (primeiras linhas) são as de `calcular_
 - `ItemEstoque` (imutável): `sku`, `modelo`, `capacidade`, `cor`, `condicao` (`Condicao.NOVO|SEMINOVO`), `preco_pix`, `quantidade`, `bateria_pct`, `desatualizado`. Validações: quantidade >= 0; `bateria_pct` só para seminovo e dentro de 0..100 (`ValueError`). `disponivel` = `quantidade > 0`. `desatualizado` é marcado pelo decorator de resiliência quando o dado veio de cache/fallback (ver [estoque-erp.md](estoque-erp.md)).
 - `MapeamentoSku`: traduz um SKU externo do ERP para `(modelo, capacidade, cor, condicao)`.
 - `filtrar(itens, modelo, capacidade=None, cor=None)`: só itens **disponíveis** do modelo; cor ignora acento e caixa e exclui item sem cor quando a cor é filtrada; preserva a ordem.
-- `resolver_modelo(texto, modelos_do_estoque)`: iPhone conhecido vale sempre (mesmo sem estoque, `ModeloResolvido`). Outro texto casa com os modelos do estoque, com ou sem a marca na frente; **nome exato** tem prioridade sobre **começo do nome**; mais de um candidato -> `ModeloAmbiguo(candidatos)` (o cliente escolhe); nenhum -> `ModeloForaDoEstoque`.
+- `resolver_modelo(texto, modelos_do_estoque)`: iPhone conhecido vale sempre (mesmo sem estoque, `ModeloResolvido`). Outro texto casa com os modelos do estoque, com ou sem a marca na frente; **nome exato** tem prioridade sobre **começo do nome**; mais de um candidato -> `ModeloAmbiguo(candidatos)` (o cliente escolhe); nenhum -> `ModeloForaDoEstoque`. **Spec 060:** texto que é só a marca (`so_marca`: "iPhone", "um iphone", "celular Samsung") casa com **todos** os modelos dela no estoque (1 modelo: resolvido; 2 ou mais: `ModeloAmbiguo`; nenhum: `ModeloForaDoEstoque`); ver a seção 44.
 
 #### `oferta.py` — "esse item do ERP pode ir ao agente?"
 
@@ -969,7 +969,7 @@ Funções e tipos puros, sem IO (`backend/app/domain/proximo_passo.py`):
 | `texto_do_objetivo(objetivo) -> str` | O bloco que o LLM lê, na mensagem de estado e no resultado de cada ferramenta: "OBJETIVO DO TURNO: <descrição do passo> (<detalhe>)." e a linha `Pergunta (modelo; adapte as palavras sem mudar o assunto e não faça outra pergunta): "<pergunta-modelo>"`. Com `NENHUM` e pergunta proibida: "...; não faça nenhuma pergunta nesta resposta."; sem proibição: "...não há pergunta obrigatória." |
 | `candidato_da_ficha(ficha, origem) -> Candidato \| None` | O candidato da primeira pendência que vale perguntar; `None` com a ficha completa. É o que as ferramentas devolvem quando o próximo passo é só "o que falta na ficha" |
 | `passo_da_pendencia(pendencia, ficha) -> Passo` | O passo que cobre a pendência (`APARELHO_MODELO` vira `MODELO`, `ESTOQUE_CONFIRMADO` vira `COR`, `TEM_TROCA` vira `TROCA`...). Com a cor já dada, ou "tanto faz" na cor, o que falta do estoque é `ESCOLHER_OPCAO` |
-| `ja_resolvido(candidato, ficha) -> bool` | EQ-389 (revisão do PR #490): diz se a ficha já responde o que o candidato perguntaria (`COR`/`ESCOLHER_OPCAO` com o sku confirmado, `CAPACIDADE`, `CONDICAO`, `OFERECER_EQUIVALENTE` só quando a ficha tem um modelo diferente do `pedido` e do `na_ficha` do candidato (o aparelho que a ficha tinha quando a oferta nasceu; o `consultar_estoque` grava o iPhone conhecido sem estoque antes de oferecer o equivalente; sem `pedido` a oferta nunca cai), `USO`, e os passos de pendência quando ela sumiu de `pendencias(ficha)`). O `decidir` descarta, antes das regras, os candidatos novos e o passo adiado já resolvidos; `ACEITA_OFERTA`, `HORARIO_RETIRADA`, `FICHA_CORRETA`, `VALOR_CONCORRENTE` e `NENHUM` nunca contam como resolvidos |
+| `ja_resolvido(candidato, ficha) -> bool` | EQ-389 (revisão do PR #490): diz se a ficha já responde o que o candidato perguntaria (`COR`/`ESCOLHER_OPCAO` com o sku confirmado, `CAPACIDADE`, `CONDICAO`, `OFERECER_EQUIVALENTE` só quando a ficha tem um modelo diferente do `pedido` e do `na_ficha` do candidato (o aparelho que a ficha tinha quando a oferta nasceu; o `consultar_estoque` grava o iPhone conhecido sem estoque antes de oferecer o equivalente; sem `pedido` a oferta nunca cai), `USO`, `ORCAMENTO` com `ficha.orcamento_max` preenchido (spec 060: quem já disse o valor não ouve a pergunta de novo), e os passos de pendência quando ela sumiu de `pendencias(ficha)`). O `decidir` descarta, antes das regras, os candidatos novos e o passo adiado já resolvidos; `ACEITA_OFERTA`, `HORARIO_RETIRADA`, `FICHA_CORRETA`, `VALOR_CONCORRENTE` e `NENHUM` nunca contam como resolvidos |
 
 **Ordem de prioridade do `decidir`** (a primeira regra que vale ganha):
 
@@ -1053,6 +1053,20 @@ Quem usa: `application/horario_loja.py` (`ConfigurarHorarioLoja`, a validação 
 | `preco_demorou` (mudança) | Passa a contar a partir do **2º** pedido sem valor (`pedidos >= 2`): o 1º pode esperar o produto definido e a data. Handoff zera a contagem; o R$ na resposta encerra a espera |
 
 Dependências: `preco_aparelho.py` passou a importar `sem_cores_recusadas` de `cores.py` (já era dependência); `proximo_passo.py` e `qualidade/checagens.py` não ganharam import novo. O valor do "a partir de" sai à vista, **já com o desconto dado**, mas essa conta é da ferramenta (`consultar_preco::_a_partir_de`), não do domínio.
+
+### 44. Lista de modelos limitada a 3 e só a marca (`estoque.py`, `proximo_passo.py`, spec 060)
+
+**Visão leiga:** caso real do dono (2026-12-18): a cliente pediu sugestão de iPhone e a IA listou 35 modelos de uma vez. O domínio ganhou duas funções para que isso não se repita: uma que reconhece quando o cliente disse **só a marca** (não é um modelo, então a IA pergunta o orçamento e recomenda) e outra que, quando o nome bate com vários modelos de verdade, escolhe os **3 mais novos** para oferecer.
+
+| Item | O que faz |
+|---|---|
+| `MAX_MODELOS_OFERECIDOS: Final = 3` | Teto de qualquer lista de modelos que a IA recebe |
+| `so_marca(texto) -> str \| None` | A marca, quando o texto é só ela. Normaliza (sem acento, minúsculas), tira artigos e palavras genéricas (`um`, `uma`, `de`, `celular`, `aparelho`, `modelo`, `smartphone`...; o artigo "a" **fica**, porque "Galaxy A" é uma linha) e usa `catalogo.inferir_marca` no conjunto e em cada palavra: só vale se todas apontam a mesma marca. "iPhone 15", "Galaxy S" e "A15" devolvem `None`. O import de `catalogo` é local à função (o `catalogo` importa `estoque`; evita o ciclo) |
+| `mais_novos(modelos, precos, n=3) -> list[ModeloAparelho]` | Sem repetir, ordena por `catalogo.ano_lancamento` (maior primeiro; sem ano, no fim), empate pelo maior preço no estoque (`precos`; sem preço, por último) e depois pelo nome; devolve os `n` primeiros. Três ordenações estáveis, do critério menos importante ao mais. O número do modelo não serve: não se compara entre linhas (A21 e S24) |
+| `resolver_modelo` (mudança) | Texto que é `so_marca` casa com todos os modelos da marca no estoque antes de tentar o casamento pelo nome |
+| `ja_resolvido(Candidato(ORCAMENTO, ...), ficha)` | Verdadeiro com `ficha.orcamento_max` (ver seção 41) |
+
+Quem usa: `ferramentas/_comum.py::_modelo_da_loja`, chamado por `consultar_estoque`, `consultar_preco` e `registrar_interesse` (ver [agente.md](agente.md), seção "Lista de modelos limitada a 3 e só a marca vira orçamento (spec 060)"). Dependências: `estoque.py` passou a importar `catalogo` (de dentro das funções); nenhuma dependência nova de pacote.
 
 ## Fluxos principais (com diagramas)
 
@@ -1211,6 +1225,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_intencoes.py`, `test_recomendacao.py` | Spec 053: horário do FAQ em frase legível (geral, de um dia, com observação, texto antigo inalterado, `resposta_cobre` com as horas da grade); extração das perguntas (nota fiscal, juros, débito, moeda, misto; "desconto no débito" não é negociação), `responder_faq` (garantia por tipo e texto antigo, nota fiscal, moeda) e `resposta_cobre`; `recomendar` com `acima` só por degrau real (geração anterior nunca é "passo acima") |
 | `test_kanban.py` | derivação da etapa, não regressão, venda fechada, movimento manual, eventos, propriedade da cadeia |
 | `test_estoque.py` | `ItemEstoque`, `filtrar`, `resolver_modelo` (ambiguidade, exato vs prefixo) |
+| `test_estoque_lista_de_modelos.py` | Spec 060: `so_marca` ("iPhone", "um iphone", "Samsung", "celular samsung" → marca; "iPhone 15", "Galaxy S", "A15" → `None`), `mais_novos` (os 3 mais novos, empate pelo preço, sem ano no fim, sem repetir) e `resolver_modelo` com só a marca |
 | `test_oferta.py` | cada motivo de descarte, precedência, R$ 0,01 |
 | `test_parser_sku.py` | os 39 SKUs do seed do `erp-mock` + acessórios + confiança baixa |
 | `test_distribuicao.py` | 1.000 leads 50/30/20, desempate, inativos, pesos, mudança de peso |
@@ -1315,6 +1330,8 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - **`fora_do_horario` e `ia_no_horario` são regras diferentes (spec 053).** A primeira usa o expediente da loja (`perfil_loja.horarios`, seção 42); a segunda, o horário em que a IA fala (`horario_ia`, seção 35). Nenhuma lê a outra.
 - **A lista de siglas dos dias está repetida (spec 053).** `horario_loja._DIAS` e `retirada._DIAS` são duas tuplas iguais (`seg`..`dom`, índice = `date.weekday()`), e o canônico gravado por uma é lido pela outra (`HorarioFuncionamento.de_mapa`); nada garante isso por tipo, só os testes.
 - **A abertura fixa é texto do código, sem versão por tom (spec 056).** `texto_da_abertura` não lê o tom da loja nem o registro do cliente: só o emoji varia (com o perfil de atendimento "poucos" ou "bastante", ver `turno/abertura.py`). A saudação vem da hora local do turno (`relogio_turno.saudacao`); um cliente que escreve às 23h59 e é atendido (por exemplo, na retomada da abertura do horário da IA) na manhã seguinte recebe o "bom dia" da hora do envio. O texto "Meu nome é <atendente>" depende do que a loja cadastrou em `perfil_loja.nome_atendente` e `papel_atendente`; um papel com a loja dentro ("consultora da Conecta Cell") não a repete, mas um papel com outro nome de loja a repete.
+- **`estoque.py` e `catalogo.py` se importam em círculo (spec 060).** `catalogo` importa `estoque`; por isso `so_marca` e `mais_novos` importam `inferir_marca` e `ano_lancamento` de dentro da função. Mover o import para o topo do módulo quebra a carga.
+- **`so_marca` e `mais_novos` dependem das tabelas do `catalogo` (spec 060).** Marca desconhecida do `inferir_marca` não vira pedido de orçamento, e modelo sem `ano_lancamento` vai para o fim dos 3 mostrados.
 
 ## Specs relacionadas
 
@@ -1354,3 +1371,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [054-codigo-nao-reescreve](../specs/054-codigo-nao-reescreve/prd.md): `perguntas_resposta.inserir_antes_da_pergunta` e a contagem de perguntas emendadas mais estreita (`_e_segunda_pergunta`) (tarefas EQ-397 e EQ-409) ([tech-spec](../specs/054-codigo-nao-reescreve/tech-spec.md)).
 - [056-abertura-e-voz-de-vendedora](../specs/056-abertura-e-voz-de-vendedora/prd.md): `texto_da_abertura` e `EMOJI_DE_CUMPRIMENTO` (`domain/abertura.py`; `separar_abertura` removida), `valores_em_reais` público e `frases_repetidas(..., ditos)` (`domain/repeticao.py`), checagem `linguagem_de_sistema` (`domain/qualidade/checagens.py`) e o decisor sem os modos da primeira resposta (`domain/proximo_passo.py`) ([tech-spec](../specs/056-abertura-e-voz-de-vendedora/tech-spec.md))
 - [059-momento-do-preco-e-opcao-unica](../specs/059-momento-do-preco-e-opcao-unica/prd.md): `APartirDe`, `menor_preco`, `libera_no_segundo_pedido`, `decidir_preco(segundo_pedido=)`, `Passo.ACEITA_OPCAO_UNICA`, checagem `valor_liberado_nao_dito` e `preco_demorou` a partir do 2º pedido (seção 43) ([tech-spec](../specs/059-momento-do-preco-e-opcao-unica/tech-spec.md)).
+- [060-lista-de-modelos-limitada](../specs/060-lista-de-modelos-limitada/prd.md): `so_marca`, `mais_novos`, `MAX_MODELOS_OFERECIDOS`, `resolver_modelo` com a marca e `ja_resolvido` do `ORCAMENTO` (seção 44) ([tech-spec](../specs/060-lista-de-modelos-limitada/tech-spec.md)).

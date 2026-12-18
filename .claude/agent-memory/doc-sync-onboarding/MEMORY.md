@@ -15,3 +15,5 @@
 - [Abertura fixa e voz de vendedora (spec 056)](project_abertura_voz_vendedora.md) — onde propagar abertura/valores_ditos; eval 53 casos; restos a grepar
 - [Simulador fora do painel (spec 057)](project_simulador_fora_painel.md) — onde propagar `e_conversa_de_teste`, SSE de todo papel e o `demo:` em webchat
 - [Estoque e fotos com ERP (spec 058)](project_estoque_fotos_erp.md) — trava pela conexão salva, origem, quadro do ERP; front 169 testes
+- [Preço no 2º pedido (spec 059)](project_preco_segundo_pedido.md) — onde propagar a_partir_de, opção única, fim da colagem; eval 56 casos
+- [Lista de modelos limitada a 3 (spec 060)](project_lista_modelos_3.md) — onde propagar so_marca/mais_novos; eval 57 casos; §1.6 é do orquestrador
