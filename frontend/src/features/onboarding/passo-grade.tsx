@@ -1,10 +1,8 @@
 "use client"
 
-import Link from "next/link"
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 
 import { AjudaCampo } from "@/components/ui/ajuda-campo"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -16,11 +14,11 @@ import {
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/toast"
-import { formatarData } from "@/features/configuracoes/erp"
 
 import { somaPercentuais } from "./conversores"
-import { type Cliente, type DefinicaoGrade, type SomenteLeitura } from "./grades"
+import { type Cliente, type DefinicaoGrade, type OrigemTaxas } from "./grades"
 import { ImportarPlanilha } from "./importar-planilha"
+import { OrigemDasTaxas } from "./origem-taxas"
 import { useRegistrarSalvar, type RegistrarSalvar } from "./salvar-aba"
 
 function formatarPercentual(n: number): string {
@@ -45,34 +43,14 @@ function SomaPercentuais({ linhas }: { linhas: DataGridRow[] }) {
   )
 }
 
-function OrigemDaGrade({ leitura, avisos }: { leitura: SomenteLeitura | null; avisos: string[] }) {
-  if (!leitura && avisos.length === 0) return null
+function AvisosDaGrade({ avisos }: { avisos: string[] }) {
+  if (avisos.length === 0) return null
   return (
-    <div className="flex flex-col gap-2">
-      {leitura ? (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">{leitura.selo}</Badge>
-            {leitura.atualizadaEm ? (
-              <span className="text-sm text-muted-foreground">
-                Atualizadas em {formatarData(leitura.atualizadaEm)}
-              </span>
-            ) : null}
-          </div>
-          <p className="text-sm text-muted-foreground">{leitura.comoEditar}</p>
-          <Link href="/configuracoes?ajuste=erp" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-            Abrir a conexão com o ERP
-          </Link>
-        </>
-      ) : null}
-      {avisos.length > 0 ? (
-        <ul className="list-disc pl-5 text-sm text-muted-foreground">
-          {avisos.map((aviso) => (
-            <li key={aviso}>{aviso}</li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
+    <ul className="list-disc pl-5 text-sm text-muted-foreground">
+      {avisos.map((aviso) => (
+        <li key={aviso}>{aviso}</li>
+      ))}
+    </ul>
   )
 }
 
@@ -109,8 +87,9 @@ export function PassoGrade({
   // Caixa que acompanha a grade (se a definição tem); `caixaMexida` é o que decide mandar o valor no PUT.
   const [caixa, setCaixa] = useState(false)
   const [caixaMexida, setCaixaMexida] = useState(false)
-  // Grade cujos valores vêm de fora (ex.: taxas do ERP): só leitura, e os avisos da última leitura.
-  const [leitura, setLeitura] = useState<SomenteLeitura | null>(null)
+  // Grade cujos valores vêm de fora (ex.: taxas do ERP): só leitura; a origem das taxas e os avisos da última leitura.
+  const [leitura, setLeitura] = useState(false)
+  const [origemTaxas, setOrigemTaxas] = useState<OrigemTaxas | null>(null)
   const [avisos, setAvisos] = useState<string[]>([])
 
   useEffect(() => {
@@ -122,7 +101,8 @@ export function PassoGrade({
         setLinhas(dados.linhas)
         setCaixa(dados.caixa ?? false)
         setCaixaMexida(false)
-        setLeitura(dados.somenteLeitura ?? null)
+        setLeitura(dados.somenteLeitura ?? false)
+        setOrigemTaxas(dados.origemTaxas ?? null)
         setAvisos(dados.avisos ?? [])
         setFalhaAoCarregar(null)
         setErros({})
@@ -198,7 +178,19 @@ export function PassoGrade({
 
         {acoes && !leitura ? acoes(recarregar) : null}
 
-        <OrigemDaGrade leitura={leitura} avisos={avisos} />
+        {origemTaxas ? (
+          <OrigemDasTaxas
+            origem={origemTaxas.origem}
+            sincronizadasEm={origemTaxas.sincronizadasEm}
+            erpConectado={origemTaxas.erpConectado}
+            avisos={avisos}
+            cliente={cliente}
+            lojaId={lojaId}
+            aoPuxar={recarregar}
+          />
+        ) : (
+          <AvisosDaGrade avisos={avisos} />
+        )}
 
         {falhaAoCarregar ? (
           <p role="alert" className="text-sm text-danger">

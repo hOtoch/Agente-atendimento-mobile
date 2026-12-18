@@ -36,10 +36,10 @@ describe("PassoGrade: taxas do ERP (somente leitura)", () => {
     avisos: ["O ERP não tem taxa de débito."],
   }
 
-  it("mostra o selo, a data, os avisos e o caminho para editar", async () => {
+  it("mostra a origem, a data, os avisos e o caminho para editar", async () => {
     montar(rotas(DO_ERP))
     expect(await screen.findByRole("table", { name: "Taxas" })).toBeInTheDocument()
-    expect(screen.getByText("Do ERP")).toBeInTheDocument()
+    expect(screen.getByText("Taxas do ERP")).toBeInTheDocument()
     expect(screen.getByText(/Atualizadas em 15\/12\/2026/)).toBeInTheDocument()
     expect(screen.getByText("O ERP não tem taxa de débito.")).toBeInTheDocument()
     expect(
@@ -91,10 +91,11 @@ describe("PassoGrade: taxas do ERP (somente leitura)", () => {
 })
 
 describe("PassoGrade: taxas da planilha", () => {
-  it("segue editável como hoje, sem selo do ERP", async () => {
+  it("segue editável, com a origem \"digitadas pela loja\"", async () => {
     montar(rotas({ origem: "planilha", sincronizadas_em: null, avisos: [] }))
     await screen.findByRole("table", { name: "Taxas" })
-    expect(screen.queryByText("Do ERP")).not.toBeInTheDocument()
+    expect(screen.queryByText("Taxas do ERP")).not.toBeInTheDocument()
+    expect(screen.getByText("Taxas digitadas pela loja")).toBeInTheDocument()
     expect(screen.getAllByRole("textbox").length).toBeGreaterThan(0)
     expect(screen.getByRole("button", { name: /adicionar parcela/i })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Salvar" })).toBeInTheDocument()
@@ -110,7 +111,8 @@ describe("PassoGrade: taxas da planilha", () => {
     )
     await screen.findByRole("table", { name: "Taxas" })
     expect(screen.getByText("Não foi possível ler as taxas do ERP: chave recusada.")).toBeInTheDocument()
-    expect(screen.queryByText("Do ERP")).not.toBeInTheDocument()
+    expect(screen.queryByText("Taxas do ERP")).not.toBeInTheDocument()
+    expect(screen.getByText("Taxas digitadas pela loja")).toBeInTheDocument()
     expect(screen.getAllByRole("textbox").length).toBeGreaterThan(0)
     expect(screen.getByRole("button", { name: "Salvar" })).toBeInTheDocument()
   })
@@ -134,5 +136,58 @@ describe("PassoGrade: taxas da planilha", () => {
     await user.type(campo, "1")
     await user.click(screen.getByRole("button", { name: "Salvar" }))
     expect(await screen.findByText(mensagem)).toBeInTheDocument()
+  })
+})
+
+describe("PassoGrade: puxar as taxas do ERP", () => {
+  const PUXAR = `${ROTA}/puxar-erp`
+  const DO_ERP = { origem: "erp", sincronizadas_em: "2026-12-15T13:30:00Z", avisos: [], erp_conectado: true }
+
+  it("sem erp_conectado não tem o botão", async () => {
+    montar(rotas({ origem: "planilha", sincronizadas_em: null, avisos: [], erp_conectado: false }))
+    await screen.findByRole("table", { name: "Taxas" })
+    expect(screen.queryByRole("button", { name: "Puxar taxas do ERP agora" })).not.toBeInTheDocument()
+  })
+
+  it("puxar com taxas da loja confirma, chama a rota e recarrega a grade (agora só leitura)", async () => {
+    const user = userEvent.setup()
+    let lidas = 0
+    const { cliente, chamadas } = apiFalsa({
+      [`GET ${ROTA}`]: () => {
+        lidas += 1
+        const corpo =
+          lidas === 1
+            ? { taxas: TAXAS, origem: "planilha", sincronizadas_em: null, avisos: [], erp_conectado: true }
+            : { taxas: TAXAS, ...DO_ERP }
+        return { corpo }
+      },
+      [`POST ${PUXAR}`]: { corpo: { status: "aplicado", avisos: [], taxas: { taxas: TAXAS, ...DO_ERP } } },
+    })
+    render(<PassoGrade definicao={GRADE_TAXAS} cliente={cliente} lojaId={LOJA} aoSalvar={() => {}} />)
+    await screen.findByRole("table", { name: "Taxas" })
+    await user.click(screen.getByRole("button", { name: "Puxar taxas do ERP agora" }))
+    await user.click(screen.getByRole("button", { name: "Trocar pelas do ERP" }))
+    expect(await screen.findByText("Taxas atualizadas do ERP")).toBeInTheDocument()
+    expect(await screen.findByText("Taxas do ERP")).toBeInTheDocument()
+    expect(chamadas.filter((c) => c.method === "POST")).toHaveLength(1)
+    expect(lidas).toBe(2)
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+  })
+
+  it("sem_taxas mostra o aviso e a grade continua editável", async () => {
+    const user = userEvent.setup()
+    montar(
+      rotas(
+        { origem: "planilha", sincronizadas_em: null, avisos: [], erp_conectado: true },
+        { [`POST ${PUXAR}`]: { corpo: { status: "sem_taxas", avisos: [], taxas: { taxas: TAXAS } } } },
+      ),
+    )
+    await screen.findByRole("table", { name: "Taxas" })
+    await user.click(screen.getByRole("button", { name: "Puxar taxas do ERP agora" }))
+    await user.click(screen.getByRole("button", { name: "Trocar pelas do ERP" }))
+    expect(
+      await screen.findByText("O ERP não tem taxas de cartão cadastradas; vale a grade"),
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole("textbox").length).toBeGreaterThan(0)
   })
 })

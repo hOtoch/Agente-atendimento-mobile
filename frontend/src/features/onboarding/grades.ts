@@ -24,26 +24,27 @@ export type Cliente = ReturnType<typeof criarCliente>
 export type TipoImportacao = "troca" | "taxas" | "estoque"
 
 /**
- * Grade cujos valores vêm de fora (ex.: o ERP) e que por isso não se edita: o painel mostra o selo da origem,
- * a data da última atualização e como o dono volta a editar.
+ * Origem das taxas (spec 061): o painel mostra de onde vêm, a data da última atualização, os avisos e, com o ERP
+ * conectado, o botão de puxar na hora.
  */
-export type SomenteLeitura = {
-  /** Selo curto da origem, ex.: "Do ERP". */
-  selo: string
-  /** Quando os valores foram atualizados pela última vez (ISO); `null` se não se sabe. */
-  atualizadaEm: string | null
-  /** Frase que diz como voltar a editar. */
-  comoEditar: string
+export type OrigemTaxas = {
+  origem: "erp" | "planilha"
+  /** Quando as taxas do ERP foram atualizadas pela última vez (ISO); `null` se não se sabe. */
+  sincronizadasEm: string | null
+  /** Conexão salva e chave colada: só então o botão de puxar aparece. */
+  erpConectado: boolean
 }
 
 /**
  * O que uma grade carrega: as linhas e, quando a grade tem, o valor da caixa que a acompanha.
- * `somenteLeitura` trava a grade (sem edição, adicionar, salvar nem importar); `avisos` aparecem sob o título.
+ * `somenteLeitura` trava a grade (sem edição, adicionar, salvar nem importar); `avisos` aparecem sob o título;
+ * `origemTaxas` troca o quadro de avisos pelo da origem das taxas.
  */
 export type Carga = {
   linhas: DataGridRow[]
   caixa?: boolean
-  somenteLeitura?: SomenteLeitura
+  somenteLeitura?: boolean
+  origemTaxas?: OrigemTaxas
   avisos?: string[]
 }
 
@@ -196,15 +197,12 @@ export const GRADE_TAXAS: DefinicaoGrade = {
     return {
       linhas: taxasParaLinhas(dados.taxas),
       avisos: dados.avisos ?? [],
-      ...(dados.origem === "erp"
-        ? {
-            somenteLeitura: {
-              selo: "Do ERP",
-              atualizadaEm: dados.sincronizadas_em ?? null,
-              comoEditar: "Para editar, desligue “Usar as taxas do cartão do ERP” em Ajustes.",
-            },
-          }
-        : {}),
+      somenteLeitura: dados.origem === "erp",
+      origemTaxas: {
+        origem: dados.origem === "erp" ? "erp" : "planilha",
+        sincronizadasEm: dados.sincronizadas_em ?? null,
+        erpConectado: dados.erp_conectado ?? false,
+      },
     }
   },
   salvar: async (c, lojaId, linhas) => {
@@ -212,8 +210,8 @@ export const GRADE_TAXAS: DefinicaoGrade = {
     return resultado(
       await c.PUT("/lojas/{loja_id}/config/taxas", {
         params: { path: { loja_id: lojaId } },
-        // `origem` é só leitura (o servidor ignora), mas o tipo gerado a exige.
-        body: { ...taxas, origem: "planilha" },
+        // `origem` e `erp_conectado` são só leitura (o servidor ignora), mas o tipo gerado os exige.
+        body: { ...taxas, origem: "planilha", erp_conectado: false },
       }),
       "taxas",
       (indice, campo) => {
