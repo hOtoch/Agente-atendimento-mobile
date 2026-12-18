@@ -1,5 +1,6 @@
 "use client"
 
+import { CircleAlert } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 
@@ -122,7 +123,8 @@ export function QuadroEstoqueErp({
               </p>
             )}
             {sinc.pendentes > 0 ? (
-              <p className="text-sm text-warning-foreground">
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <CircleAlert aria-hidden="true" className="size-3.5 text-warning" />
                 {sinc.pendentes} {plural(sinc.pendentes, "aparelho espera", "aparelhos esperam")} você
               </p>
             ) : null}
