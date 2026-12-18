@@ -70,15 +70,9 @@ class RespostasNegocioSchema(BaseModel):
         )
 
 
-class AdiadasIn(BaseModel):
-    abas: list[Aba]
-
-
 class EstadoAbaSchema(BaseModel):
     aba: Aba
     completa: bool
-    adiada: bool
-    adiavel: bool
     pendencias: list[str]
 
     @classmethod
@@ -86,8 +80,6 @@ class EstadoAbaSchema(BaseModel):
         return cls(
             aba=a.aba,
             completa=a.completa,
-            adiada=a.adiada,
-            adiavel=a.adiavel,
             pendencias=list(a.pendencias),
         )
 

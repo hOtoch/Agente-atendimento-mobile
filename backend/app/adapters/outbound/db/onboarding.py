@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.adapters.outbound.db.models import Loja, OnboardingLojaRow, UsuarioRow
 from app.application.onboarding.portas import ResumoLoja, SituacaoAtual
 from app.domain.onboarding import (
-    Aba,
     CanalAtendimento,
     Condicao,
     Erp,
@@ -77,13 +76,12 @@ class RepositorioOnboardingSql:
     def __init__(self, session: AsyncSession) -> None:
         self._s = session
 
-    async def obter(self, loja_id: UUID) -> tuple[RespostasNegocio, frozenset[Aba]]:
+    async def obter(self, loja_id: UUID) -> RespostasNegocio:
+        # a coluna `abas_adiadas` ficou no banco sem leitura (spec 061): a marca antiga nao vale
         linha = await self._s.get(OnboardingLojaRow, loja_id, populate_existing=True)
         if linha is None:
-            return RespostasNegocio(), frozenset()
-        return respostas_de_json(linha.respostas_negocio), frozenset(
-            Aba(a) for a in linha.abas_adiadas
-        )
+            return RespostasNegocio()
+        return respostas_de_json(linha.respostas_negocio)
 
     async def _gravar(self, loja_id: UUID, **valores: Any) -> None:
         # upsert: a primeira gravacao cria a linha; as seguintes mexem so na coluna enviada
@@ -99,9 +97,6 @@ class RepositorioOnboardingSql:
 
     async def salvar_negocio(self, loja_id: UUID, r: RespostasNegocio) -> None:
         await self._gravar(loja_id, respostas_negocio=respostas_para_json(r))
-
-    async def salvar_adiadas(self, loja_id: UUID, abas: frozenset[Aba]) -> None:
-        await self._gravar(loja_id, abas_adiadas=sorted(str(a) for a in abas))
 
 
 class SituacaoLojasSql:

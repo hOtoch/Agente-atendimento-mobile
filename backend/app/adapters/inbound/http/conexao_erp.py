@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.adapters.inbound.http.config import taxas_out
 from app.adapters.inbound.http.schemas_conexao_erp import (
     ChaveErpEntrada,
     ChaveErpSaida,
@@ -17,13 +19,18 @@ from app.adapters.inbound.http.schemas_conexao_erp import (
     TesteConexaoErpSaida,
     UnidadeErpSaida,
 )
+from app.adapters.inbound.http.schemas_config import TaxasSchema
+from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.conexao_erp import ConfigurarConexaoErp, EntradaConexaoErp
 from app.application.config.credencial_erp import EstadoCredencial, GerenciarCredencialErp
 from app.application.estoque_erp import ConexaoErpNaoConfigurada, SincronizarEstoqueErp
+from app.application.taxas_erp import PuxarTaxasErp
 from app.domain.conexao_erp import INTERVALO_MIN_PADRAO, PROVEDOR_MERCADOPHONE, ConexaoErp
 from app.infra.dependencias import (
+    get_casos_config,
     get_configurar_conexao_erp,
     get_gerenciar_credencial_erp,
+    get_puxar_taxas_erp,
     get_session,
     get_sincronizar_estoque_erp,
     loja_autorizada_admin_altera,
@@ -35,6 +42,8 @@ Casos = Annotated[ConfigurarConexaoErp, Depends(get_configurar_conexao_erp)]
 Credenciais = Annotated[GerenciarCredencialErp, Depends(get_gerenciar_credencial_erp)]
 Sessao = Annotated[AsyncSession, Depends(get_session)]
 Sincronizador = Annotated[SincronizarEstoqueErp, Depends(get_sincronizar_estoque_erp)]
+CasosConfig = Annotated[CasosDeUsoConfig, Depends(get_casos_config)]
+Puxar = Annotated[PuxarTaxasErp, Depends(get_puxar_taxas_erp)]
 
 
 def _out(
@@ -180,4 +189,35 @@ async def sincronizar_estoque_erp(
         await casos.obter(loja_id),
         await credenciais.estado(loja_id),
         taxas=resultado.relatorio.get("taxas"),
+    )
+
+
+class PuxarTaxasErpSaida(BaseModel):
+    status: Literal["aplicado", "sem_taxas", "erro"]
+    avisos: list[str]
+    taxas: TaxasSchema
+    """A grade como o `GET /config/taxas` a devolve, ja depois de puxar."""
+
+
+@router.post("/lojas/{loja_id}/config/taxas/puxar-erp", response_model=PuxarTaxasErpSaida)
+async def puxar_taxas_erp(
+    loja_id: UUID, casos: Casos, casos_config: CasosConfig, puxar: Puxar
+) -> PuxarTaxasErpSaida:
+    """Puxa as taxas do cartao do ERP agora (so as taxas, nunca o estoque; spec 061).
+
+    Sem conexao salva: 409 `conexao`; sem chave: 409 `sem_chave`. Se a opcao "Usar as taxas do
+    cartao do ERP" estava desligada, o botao a liga. ERP fora ou chave recusada nao e erro HTTP:
+    200 com `status="erro"` e o motivo em `avisos` (a grade fica como estava). `sem_taxas`: o ERP
+    nao tem taxa de cartao e a grade nao muda.
+    """
+    await _conexao_configurada(casos, loja_id)  # 404 se a loja nao existe, 409 sem conexao
+    resultado = await puxar.puxar(loja_id)
+    return PuxarTaxasErpSaida(
+        status=resultado.status,
+        avisos=list(resultado.avisos),
+        taxas=taxas_out(
+            await casos_config.obter_taxas(loja_id),
+            await casos_config.estado_taxas(loja_id),
+            erp_conectado=True,
+        ),
     )

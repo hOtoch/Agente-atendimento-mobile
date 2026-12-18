@@ -2,7 +2,7 @@
 
 A situacao do agente por loja e as abas do onboarding sao decididas aqui, nunca no prompt nem
 na tela. O estado das abas e calculado a partir de fatos ja lidos (checklist, respostas,
-abas adiadas, WhatsApp).
+WhatsApp).
 """
 
 from __future__ import annotations
@@ -37,11 +37,8 @@ class Aba(StrEnum):
     REVISAO = "revisao"
 
 
-ABAS_ADIAVEIS: frozenset[Aba] = frozenset({Aba.TAXAS, Aba.TROCA, Aba.ESTOQUE, Aba.WHATSAPP})
-"""Abas que o dono pode deixar para a reuniao ("vou ver isso na reuniao")."""
-
 ABAS_OPCIONAIS: frozenset[Aba] = frozenset({Aba.ATENDIMENTO})
-"""Abas que nunca impedem o envio e nao entram na contagem de progresso (nem sao adiaveis)."""
+"""Abas que nunca impedem o envio e nao entram na contagem de progresso."""
 
 ABAS_OBRIGATORIAS: tuple[Aba, ...] = tuple(
     a for a in Aba if a is not Aba.REVISAO and a not in ABAS_OPCIONAIS
@@ -187,7 +184,6 @@ class FatosOnboarding:
     detalhes: Mapping[str, str | None]
     """Detalhe do checklist por chave, para a mensagem de pendencia."""
     negocio: RespostasNegocio
-    adiadas: frozenset[Aba]
     whatsapp_conectado: bool | None
     """None = nao deu para consultar."""
     situacao: SituacaoAgente
@@ -202,8 +198,6 @@ class FatosOnboarding:
 class EstadoAba:
     aba: Aba
     completa: bool
-    adiada: bool
-    adiavel: bool
     pendencias: tuple[str, ...]
     """Frases para o usuario (vazio quando completa)."""
 
@@ -230,10 +224,8 @@ _PENDENCIA_PADRAO: Mapping[str, str] = {
 }
 
 PENDENCIA_GARANTIA = "Garantia"
-PENDENCIA_WHATSAPP_DESCONECTADO = "conecte ou marque 'vou ver isso na reunião'"
-PENDENCIA_WHATSAPP_SEM_CONSULTA = (
-    "não foi possível conferir o WhatsApp agora; tente de novo ou marque 'vou ver isso na reunião'"
-)
+PENDENCIA_WHATSAPP_DESCONECTADO = "conecte o número da loja"
+PENDENCIA_WHATSAPP_SEM_CONSULTA = "não foi possível conferir o WhatsApp agora; tente de novo"
 
 
 def _pendencias_checklist(f: FatosOnboarding, chaves: Sequence[str]) -> tuple[str, ...]:
@@ -276,18 +268,13 @@ def avaliar_abas(f: FatosOnboarding) -> list[EstadoAba]:
     for aba in Aba:
         if aba is Aba.REVISAO:
             enviado = f.situacao is not SituacaoAgente.AGUARDANDO_ONBOARDING
-            estados.append(EstadoAba(aba, enviado, False, False, ()))
+            estados.append(EstadoAba(aba, enviado, ()))
             continue
         if aba is Aba.ATENDIMENTO:
-            estados.append(EstadoAba(aba, f.perfil_atendimento_enviado, False, False, ()))
+            estados.append(EstadoAba(aba, f.perfil_atendimento_enviado, ()))
             continue
-        adiavel = aba in ABAS_ADIAVEIS
         pendencias = _pendencias_da_aba(aba, f)
-        completa_pelos_dados = not pendencias
-        # aba ja preenchida deixa de contar como adiada: a marcacao nao importa mais
-        adiada = adiavel and aba in f.adiadas and not completa_pelos_dados
-        completa = adiada or completa_pelos_dados
-        estados.append(EstadoAba(aba, completa, adiada, adiavel, () if completa else pendencias))
+        estados.append(EstadoAba(aba, not pendencias, pendencias))
     return estados
 
 

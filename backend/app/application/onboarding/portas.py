@@ -8,7 +8,7 @@ from typing import NamedTuple, Protocol
 from uuid import UUID
 
 from app.application.config.modelos import ItemChecklist, PerfilLoja
-from app.domain.onboarding import Aba, RespostasNegocio, SituacaoAgente
+from app.domain.onboarding import RespostasNegocio, SituacaoAgente
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,13 +31,11 @@ class SituacaoAtual(NamedTuple):
 
 
 class RepositorioOnboarding(Protocol):
-    async def obter(self, loja_id: UUID) -> tuple[RespostasNegocio, frozenset[Aba]]:
-        """Respostas e abas adiadas; vazios se a loja ainda nao tem linha."""
+    async def obter(self, loja_id: UUID) -> RespostasNegocio:
+        """Respostas de "Sobre o seu negocio"; vazias se a loja ainda nao tem linha."""
         ...
 
     async def salvar_negocio(self, loja_id: UUID, r: RespostasNegocio) -> None: ...
-
-    async def salvar_adiadas(self, loja_id: UUID, abas: frozenset[Aba]) -> None: ...
 
 
 class SituacaoLojas(Protocol):

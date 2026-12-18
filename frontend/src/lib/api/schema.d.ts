@@ -1095,6 +1095,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lojas/{loja_id}/config/taxas/puxar-erp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Puxar Taxas Erp
+         * @description Puxa as taxas do cartao do ERP agora (so as taxas, nunca o estoque; spec 061).
+         *
+         *     Sem conexao salva: 409 `conexao`; sem chave: 409 `sem_chave`. Se a opcao "Usar as taxas do
+         *     cartao do ERP" estava desligada, o botao a liga. ERP fora ou chave recusada nao e erro HTTP:
+         *     200 com `status="erro"` e o motivo em `avisos` (a grade fica como estava). `sem_taxas`: o ERP
+         *     nao tem taxa de cartao e a grade nao muda.
+         */
+        post: operations["puxar_taxas_erp_lojas__loja_id__config_taxas_puxar_erp_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lojas/{loja_id}/config/troca": {
         parameters: {
             query?: never;
@@ -1422,23 +1447,6 @@ export interface paths {
         /** Obter Estado */
         get: operations["obter_estado_lojas__loja_id__onboarding_get"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lojas/{loja_id}/onboarding/adiadas": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Define o conjunto inteiro de abas deixadas para a reuniao */
-        put: operations["salvar_adiadas_lojas__loja_id__onboarding_adiadas_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1853,11 +1861,6 @@ export interface components {
             pix_favorecido?: string | null;
             /** Valor Total */
             valor_total?: string | null;
-        };
-        /** AdiadasIn */
-        AdiadasIn: {
-            /** Abas */
-            abas: components["schemas"]["Aba"][];
         };
         /**
          * AlertaErp
@@ -2626,10 +2629,6 @@ export interface components {
         /** EstadoAbaSchema */
         EstadoAbaSchema: {
             aba: components["schemas"]["Aba"];
-            /** Adiada */
-            adiada: boolean;
-            /** Adiavel */
-            adiavel: boolean;
             /** Completa */
             completa: boolean;
             /** Pendencias */
@@ -4312,6 +4311,17 @@ export interface components {
             /** Pronto */
             pronto: boolean;
         };
+        /** PuxarTaxasErpSaida */
+        PuxarTaxasErpSaida: {
+            /** Avisos */
+            avisos: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "aplicado" | "sem_taxas" | "erro";
+            taxas: components["schemas"]["TaxasSchema-Output"];
+        };
         /** RastroLeadSchema */
         RastroLeadSchema: {
             /**
@@ -4784,6 +4794,11 @@ export interface components {
             /** Avisos */
             avisos?: string[];
             /**
+             * Erp Conectado
+             * @default false
+             */
+            erp_conectado: boolean;
+            /**
              * Origem
              * @default planilha
              * @enum {string}
@@ -4798,6 +4813,11 @@ export interface components {
         "TaxasSchema-Output": {
             /** Avisos */
             avisos?: string[];
+            /**
+             * Erp Conectado
+             * @default false
+             */
+            erp_conectado: boolean;
             /**
              * Origem
              * @default planilha
@@ -7851,6 +7871,39 @@ export interface operations {
             };
         };
     };
+    puxar_taxas_erp_lojas__loja_id__config_taxas_puxar_erp_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PuxarTaxasErpSaida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     obter_troca_lojas__loja_id__config_troca_get: {
         parameters: {
             query?: never;
@@ -8803,57 +8856,6 @@ export interface operations {
             };
             /** @description Loja nao encontrada. */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    salvar_adiadas_lojas__loja_id__onboarding_adiadas_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                loja_id: string;
-            };
-            cookie?: {
-                sessao?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AdiadasIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EstadoOnboardingSchema"];
-                };
-            };
-            /** @description Loja nao encontrada. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Onboarding ja enviado, ou incompleto no envio. */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

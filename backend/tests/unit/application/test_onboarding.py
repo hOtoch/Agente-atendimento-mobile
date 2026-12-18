@@ -20,7 +20,6 @@ from app.application.onboarding import (
 from app.application.onboarding.portas import SituacaoAtual
 from app.application.relogio import RelogioParedeFalso
 from app.domain.onboarding import (
-    ABAS_ADIAVEIS,
     Aba,
     CanalAtendimento,
     Condicao,
@@ -105,7 +104,7 @@ async def test_salvar_negocio() -> None:
     assert e.negocio == _negocio()
     assert e.pode_enviar
     assert e.concluidas == 9
-    assert (await c.repo.obter(c.loja))[0] == _negocio()
+    assert await c.repo.obter(c.loja) == _negocio()
 
 
 async def test_salvar_negocio_parcial_e_permitido() -> None:
@@ -121,7 +120,7 @@ async def test_salvar_negocio_invalido_vira_erro_de_validacao() -> None:
     (erro,) = exc.value.erros
     assert erro.caminho == "erp_outro"
     assert erro.mensagem == "Diga qual sistema a loja usa"
-    assert (await c.repo.obter(c.loja))[0] == RespostasNegocio()
+    assert await c.repo.obter(c.loja) == RespostasNegocio()
 
 
 @pytest.mark.parametrize("situacao", [SituacaoAgente.LIBERADO, SituacaoAgente.SUSPENSO])
@@ -132,28 +131,22 @@ async def test_negocio_so_leitura_depois_de_liberado(situacao: SituacaoAgente) -
     assert not (await c.casos.estado(c.loja)).negocio_editavel
 
 
-async def test_adiar_completa_aba() -> None:
+async def test_aba_vazia_e_pendente_e_nao_ha_como_adiar() -> None:
+    """Spec 061: sem "vou ver isso na reuniao"; o caso de uso nao oferece o adiamento."""
     c = Cenario()
     c.checklist.itens["taxas"] = False
     c.whatsapp.estado = False
-    antes = await c.casos.estado(c.loja)
-    assert antes.concluidas == 6
-    e = await c.casos.salvar_adiadas(c.loja, frozenset({Aba.TAXAS, Aba.WHATSAPP}))
-    assert e.concluidas == 8
+    e = await c.casos.estado(c.loja)
+    assert e.concluidas == 6
     taxas = next(a for a in e.abas if a.aba == Aba.TAXAS)
-    assert taxas.completa and taxas.adiada
+    assert not taxas.completa and taxas.pendencias
+    assert not hasattr(c.casos, "salvar_adiadas")
+    assert not hasattr(c.repo, "salvar_adiadas")
 
 
-async def test_aba_nao_adiavel_recusada() -> None:
+async def test_repositorio_devolve_so_as_respostas_do_negocio() -> None:
     c = Cenario()
-    with pytest.raises(ErrosDeValidacao) as exc:
-        await c.casos.salvar_adiadas(c.loja, frozenset({Aba.LOJA, Aba.TAXAS}))
-    assert exc.value.erros[0].caminho == "abas"
-    assert (await c.repo.obter(c.loja))[1] == frozenset()
-    for aba in (Aba.NEGOCIO, Aba.VENDEDORES, Aba.PRECO, Aba.PAGAMENTO, Aba.REVISAO):
-        with pytest.raises(ErrosDeValidacao):
-            await c.casos.salvar_adiadas(c.loja, frozenset({aba}))
-    await c.casos.salvar_adiadas(c.loja, ABAS_ADIAVEIS)
+    assert await c.repo.obter(c.loja) == RespostasNegocio()
 
 
 async def test_whatsapp_fora_do_ar_pendencia() -> None:

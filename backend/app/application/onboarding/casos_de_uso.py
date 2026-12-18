@@ -20,9 +20,7 @@ from app.application.relogio import RelogioParedePort
 from app.domain import onboarding as dominio
 from app.domain.garantia import CadastroGarantia, garantia_cadastrada
 from app.domain.onboarding import (
-    ABAS_ADIAVEIS,
     ABAS_OPCIONAIS,
-    Aba,
     EstadoAba,
     FatosOnboarding,
     RespostasNegocio,
@@ -62,14 +60,13 @@ class CasosOnboarding:
 
     async def estado(self, loja_id: UUID) -> EstadoOnboarding:
         situacao, enviado_em = await self._situacao(loja_id)
-        negocio, adiadas = await self.repositorio.obter(loja_id)
+        negocio = await self.repositorio.obter(loja_id)
         itens = await self.checklist_loja.checklist(loja_id)
         perfil = await self.checklist_loja.obter_perfil(loja_id)
         fatos = FatosOnboarding(
             checklist={i.chave: i.completo for i in itens},
             detalhes={i.chave: i.detalhe for i in itens},
             negocio=negocio,
-            adiadas=adiadas,
             whatsapp_conectado=await self.whatsapp.conectado(loja_id),
             situacao=situacao,
             perfil_atendimento_enviado=(
@@ -109,16 +106,6 @@ class CasosOnboarding:
         await self.repositorio.salvar_negocio(loja_id, r)
         return await self.estado(loja_id)
 
-    async def salvar_adiadas(self, loja_id: UUID, abas: frozenset[Aba]) -> EstadoOnboarding:
-        await self._situacao(loja_id)
-        invalidas = sorted(a.value for a in abas - ABAS_ADIAVEIS)
-        if invalidas:
-            raise ErrosDeValidacao(
-                [ErroCampo("abas", "Só dá para deixar para a reunião: " + ", ".join(invalidas))]
-            )
-        await self.repositorio.salvar_adiadas(loja_id, abas)
-        return await self.estado(loja_id)
-
     async def enviar(self, loja_id: UUID) -> EstadoOnboarding:
         atual = await self.estado(loja_id)
         nova = dominio.enviar(atual.situacao, atual.pendencias_envio)
@@ -150,7 +137,7 @@ class CasosLiberacao:
         resumo = next((r for r in await self.situacoes.listar() if r.loja_id == loja_id), None)
         if resumo is None:
             raise UsuarioNaoEncontrado(email)
-        negocio, _ = await self.repositorio.obter(loja_id)
+        negocio = await self.repositorio.obter(loja_id)
         return resumo, negocio
 
     async def liberar(self, email: str, *, forcar: bool = False) -> SituacaoAgente:

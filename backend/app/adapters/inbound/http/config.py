@@ -28,6 +28,7 @@ from app.application.config.modelos import (
     PerfilLoja,
     VendedorLoja,
 )
+from app.application.taxas_erp import PuxarTaxasErp
 from app.domain.desconto import PoliticaDesconto, RegraOportunidadeUnica
 from app.domain.pagamento import (
     DescontoPix,
@@ -39,12 +40,18 @@ from app.domain.pagamento import (
 )
 from app.domain.troca import SEM, DescontoTroca, LinhaTroca, TabelaTroca
 from app.domain.valores import Dinheiro
-from app.infra.dependencias import get_casos_config, get_session, loja_autorizada_admin_altera
+from app.infra.dependencias import (
+    get_casos_config,
+    get_puxar_taxas_erp,
+    get_session,
+    loja_autorizada_admin_altera,
+)
 
 router = APIRouter(tags=["config"], dependencies=[Depends(loja_autorizada_admin_altera)])
 
 Casos = Annotated[CasosDeUsoConfig, Depends(get_casos_config)]
 Sessao = Annotated[AsyncSession, Depends(get_session)]
+Puxar = Annotated[PuxarTaxasErp, Depends(get_puxar_taxas_erp)]
 
 
 # --- dominio -> schema ------------------------------------------------------------------------
@@ -120,7 +127,7 @@ def _pagamento_out(p: PagamentoLoja) -> s.PagamentoSchema:
     )
 
 
-def _taxas_out(t: TabelaTaxas, estado: EstadoTaxas) -> s.TaxasSchema:
+def taxas_out(t: TabelaTaxas, estado: EstadoTaxas, *, erp_conectado: bool) -> s.TaxasSchema:
     itens = sorted(t.taxas.items(), key=lambda kv: (str(kv[0][0]).zfill(2), kv[0][1].value))
     return s.TaxasSchema(
         taxas=[
@@ -130,6 +137,7 @@ def _taxas_out(t: TabelaTaxas, estado: EstadoTaxas) -> s.TaxasSchema:
         origem=estado.origem,
         sincronizadas_em=estado.sincronizadas_em,
         avisos=list(estado.avisos),
+        erp_conectado=erp_conectado,
     )
 
 
@@ -295,19 +303,26 @@ async def atualizar_pagamento(
 
 
 @router.get("/lojas/{loja_id}/config/taxas", response_model=s.TaxasSchema)
-async def obter_taxas(loja_id: UUID, casos: Casos) -> s.TaxasSchema:
-    return _taxas_out(await casos.obter_taxas(loja_id), await casos.estado_taxas(loja_id))
+async def obter_taxas(loja_id: UUID, casos: Casos, puxar: Puxar) -> s.TaxasSchema:
+    return taxas_out(
+        await casos.obter_taxas(loja_id),
+        await casos.estado_taxas(loja_id),
+        erp_conectado=await puxar.disponivel(loja_id),
+    )
 
 
 @router.put("/lojas/{loja_id}/config/taxas", response_model=s.TaxasSchema)
 async def atualizar_taxas(
-    loja_id: UUID, corpo: s.TaxasSchema, casos: Casos, sessao: Sessao
+    loja_id: UUID, corpo: s.TaxasSchema, casos: Casos, sessao: Sessao, puxar: Puxar
 ) -> s.TaxasSchema:
+    # so `taxas` entra: origem, datas, avisos e `erp_conectado` sao somente leitura
     taxas = await casos.atualizar_taxas(
         loja_id, [EntradaTaxa(**t.model_dump()) for t in corpo.taxas]
     )
     await sessao.commit()
-    return _taxas_out(taxas, await casos.estado_taxas(loja_id))
+    return taxas_out(
+        taxas, await casos.estado_taxas(loja_id), erp_conectado=await puxar.disponivel(loja_id)
+    )
 
 
 @router.get("/lojas/{loja_id}/config/troca", response_model=s.TrocaSchema)
