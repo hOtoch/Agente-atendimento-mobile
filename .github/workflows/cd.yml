@@ -1,16 +1,11 @@
 name: CD
 
-# Deploy na VPS (spec 012). Dois gatilhos:
-#   - o CI termina verde na main -> publica sozinho (so se algo implantavel mudou);
-#   - botao manual (Actions > CD > Run workflow): commit/branch e modo do eval de passo a escolha, publica sempre.
+# Deploy na VPS (spec 012). So o botao manual (Actions > CD > Run workflow): commit/branch e modo do eval
+# de passo a escolha, publica sempre. O merge na main nao publica (decisao do dono, 2026-12-19, spec 064:
+# ele testa no local e publica quando decidir).
 # Toda decisao vem de backend/scripts/mudancas.py; aqui so ha encanamento. O envio fala so com o receptor
 # da VPS (infra/prod/receber-deploy.sh): pedidos `versao` e `implantar <sha> <dominio>`.
-# O workflow_run so dispara com este arquivo na main: nao da para testar o CD antes do merge.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       ref:
@@ -34,14 +29,13 @@ permissions:
 jobs:
   implantar:
     name: Implantar
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: producao
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || inputs.ref }}
+          ref: ${{ inputs.ref }}
           fetch-depth: 0
 
       - name: Resolver o commit
@@ -71,7 +65,6 @@ jobs:
       - name: Decidir o que fazer
         id: decisao
         env:
-          EVENT_NAME: ${{ github.event_name }}
           MODO_ROTEIRO: ${{ inputs.roteiro || 'automatico' }}
           PUBLICADO: ${{ steps.publicado.outputs.sha }}
           SHA: ${{ steps.commit.outputs.sha }}
@@ -79,12 +72,8 @@ jobs:
           # O decisor vem do commit do workflow (a main), nao do alvo: um commit antigo (voltar de
           # versao) pode nao ter o mudancas.py ou ter outra CLI.
           git show "$GITHUB_SHA:backend/scripts/mudancas.py" > "$RUNNER_TEMP/mudancas.py"
-          MANUAL=()
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            MANUAL=(--manual)
-          fi
           python3 "$RUNNER_TEMP/mudancas.py" cd \
-            --publicado "$PUBLICADO" --novo "$SHA" --roteiro "$MODO_ROTEIRO" "${MANUAL[@]}"
+            --publicado "$PUBLICADO" --novo "$SHA" --roteiro "$MODO_ROTEIRO" --manual
 
       - uses: astral-sh/setup-uv@v6
         if: steps.decisao.outputs.roteiro == 'true'

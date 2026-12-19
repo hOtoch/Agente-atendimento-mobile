@@ -1,4 +1,4 @@
-"""`.github/workflows/cd.yml`: deploy automatico no merge e botao manual (spec 012).
+"""`.github/workflows/cd.yml`: deploy so pelo botao manual (spec 012; spec 064 tirou o automatico).
 
 So le o YAML (`yaml.safe_load`): nada aqui roda o workflow, fala com a VPS ou chama a LLM.
 Atencao: o PyYAML le a chave `on` como `True` (YAML 1.1), por isso `_gatilhos()`.
@@ -43,19 +43,12 @@ def _comandos(wf: dict[str, Any]) -> str:
     return "\n".join(p.get("run", "") for p in _job(wf)["steps"])
 
 
-def test_gatilho_workflow_run_so_com_sucesso_na_main(wf: dict[str, Any]) -> None:
-    run = _gatilhos(wf)["workflow_run"]
-    assert run["workflows"] == ["CI"]
-    assert run["types"] == ["completed"]
-    assert run["branches"] == ["main"]
-    cond = _job(wf)["if"]
-    assert "github.event.workflow_run.conclusion == 'success'" in cond
-    # o botao manual nao tem workflow_run: a condicao precisa deixa-lo passar
-    assert "workflow_dispatch" in cond
-
-
-def test_so_dois_gatilhos(wf: dict[str, Any]) -> None:
-    assert set(_gatilhos(wf)) == {"workflow_run", "workflow_dispatch"}
+def test_so_o_botao_manual(wf: dict[str, Any]) -> None:
+    """Decisao do dono (2026-12-19, spec 064): o merge na main nao publica mais; ele testa no
+    local e publica pelo botao (Actions > CD > Run workflow)."""
+    assert set(_gatilhos(wf)) == {"workflow_dispatch"}
+    assert "workflow_run" not in CD.read_text(encoding="utf-8")
+    assert "if" not in _job(wf)
 
 
 def test_dispatch_tem_ref_e_roteiro(wf: dict[str, Any]) -> None:
@@ -67,14 +60,13 @@ def test_dispatch_tem_ref_e_roteiro(wf: dict[str, Any]) -> None:
     assert inputs["roteiro"]["default"] == "automatico"
 
 
-def test_decisao_recebe_manual_so_no_botao(wf: dict[str, Any]) -> None:
-    passo = _passo(wf, "Decidir")
-    run = passo["run"]
+def test_decisao_sempre_manual(wf: dict[str, Any]) -> None:
+    """So ha o botao: a decisao recebe sempre `--manual` (o botao sempre publica)."""
+    run = _passo(wf, "Decidir")["run"]
     assert 'mudancas.py" cd' in run or "mudancas.py cd" in run
-    assert "--manual" in run
     assert "--publicado" in run and "--novo" in run and "--roteiro" in run
-    # --manual so quando o evento e o botao
-    assert "workflow_dispatch" in run or "workflow_dispatch" in str(passo.get("env", {}))
+    assert "--manual" in run
+    assert "EVENT_NAME" not in run
 
 
 def test_decisor_vem_do_commit_do_workflow_nao_do_alvo(wf: dict[str, Any]) -> None:
@@ -96,13 +88,12 @@ def test_ambiente_producao_e_permissoes_minimas(wf: dict[str, Any]) -> None:
     assert wf["permissions"] == {"contents": "read"}
 
 
-def test_checkout_do_sha_exato_com_historico(wf: dict[str, Any]) -> None:
+def test_checkout_do_ref_do_botao_com_historico(wf: dict[str, Any]) -> None:
     checkout = next(
         p for p in _job(wf)["steps"] if str(p.get("uses", "")).startswith("actions/checkout")
     )
     assert checkout["with"]["fetch-depth"] == 0
-    assert "workflow_run.head_sha" in str(checkout["with"]["ref"])
-    assert "inputs.ref" in str(checkout["with"]["ref"])
+    assert checkout["with"]["ref"] == "${{ inputs.ref }}"
 
 
 def test_botao_resolve_o_ref_para_sha(wf: dict[str, Any]) -> None:
