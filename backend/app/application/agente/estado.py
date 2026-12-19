@@ -183,6 +183,11 @@ class EstadoAtendimento:
     """A ultima marca que o cliente disse querer ("Apple" de "um iPhone"), gravada pelo gancho
     `marca_pedida` a cada mensagem. So a marca nao vira modelo na ficha, entao e ela que mantem a
     recomendacao e a sugestao de entrada na marca dos turnos seguintes (sem a marca na fala)."""
+    # --- aceite da opcao unica (regressao do PR #501): com padrao, estado antigo le igual ---
+    oferta_unica: dict[str, Any] | None = None
+    """A unica opcao que o `consultar_estoque` ofereceu: `{"sku", "rodada"}`. Um aceite curto
+    ("pode ser", "sim") numa rodada seguinte confirma esse sku, mesmo que a LLM chame a consulta
+    de novo em vez de `confirmar_item` (caso real de 2026-12-19)."""
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -250,6 +255,7 @@ class EstadoAtendimento:
             "pedidos_sem_valor": self.pedidos_sem_valor,
             "pedido_valor_modelo": self.pedido_valor_modelo,
             "marca_pedida": self.marca_pedida,
+            "oferta_unica": self.oferta_unica,
         }
 
     @classmethod
@@ -323,6 +329,7 @@ class EstadoAtendimento:
             pedidos_sem_valor=int(dados.get("pedidos_sem_valor") or 0),
             pedido_valor_modelo=dados.get("pedido_valor_modelo") or None,
             marca_pedida=dados.get("marca_pedida") or None,
+            oferta_unica=dados.get("oferta_unica") or None,
         )
 
 

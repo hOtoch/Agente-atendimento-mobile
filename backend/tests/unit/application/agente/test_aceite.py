@@ -13,6 +13,8 @@ from app.application.agente.aceite import parece_aceite
         "sim", "Sim!", "SIM", "isso", "pode", "pode fechar", "Fechado", "fechado, pode ser assim!",
         "confirmo", "certo", "correto", "beleza", "bora", "ok", "OK!", "perfeito", "show", "👍",
         "Sim, tá tudo certo", "pode confirmar", "está correto sim", "sím", "isso mesmo", "✅",
+        # aceite da opcao unica ("Serve para voce?"), caso real de 2026-12-19
+        "pode ser", "serve", "serve sim",
     ],
 )  # fmt: skip
 def test_aceites(fala: str) -> None:
