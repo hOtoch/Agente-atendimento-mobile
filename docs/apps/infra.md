@@ -10,20 +10,21 @@ memória rápida para a fila de trabalho (Redis) e o programa que fala com o Wha
 
 - **No computador do desenvolvedor** (tudo dentro do WSL, no disco do próprio Linux): um comando (`dev.sh up`) liga todas as peças de apoio em contêineres Docker. É como
   ligar a bancada de trabalho inteira com um único interruptor. Outro comando (`smoke.sh`) confere se tudo está de pé.
-- **Na produção (a VPS, o servidor alugado)**: **o merge na `main` é o deploy**. Quando o CI da `main` termina verde, um robô
+- **Na produção (a VPS, o servidor alugado)**: **o deploy é só pelo botão manual** (desde 2026-12-19, spec 064: o merge na
+  `main` não publica mais, para o dono testar tudo no local antes). Ao clicar em Actions > CD > Run workflow, um robô
   do GitHub (o CD, `cd.yml`) empacota o código, envia ao servidor e troca a versão no ar. Cada envio vira uma "pasta de
   versão" (release); se a nova versão não subir, o servidor **volta sozinho para a anterior**. Um proxy (Caddy) cuida do
-  endereço https e do certificado. Se a mudança foi só em documentação, o robô percebe e **não publica nada**. Quando a
-  mudança mexe na **conversa da IA**, ele roda antes o **ensaio de conversas da Power com a IA de verdade** (custo limitado
-  a US$ 0,70 por rodada): é o "teste de direção" antes de entregar o carro. Se o ensaio reprovar, o deploy só avisa e segue.
-  Para refazer um deploy, voltar de versão ou pular o ensaio, há um botão manual no GitHub (Actions > CD > Run workflow).
+  endereço https e do certificado. O botão **sempre publica** (mesmo se só a documentação mudou). Quando a
+  mudança em relação ao que está no ar mexe na **conversa da IA** (modo `automatico`), ele roda antes o **eval de passo com a IA de verdade** (custo limitado
+  a US$ 1,00 por rodada): é o "teste de direção" antes de entregar o carro. Se o ensaio reprovar, o deploy só avisa e segue.
+  O mesmo botão serve para refazer um deploy, voltar de versão, forçar ou pular o ensaio (`roteiro`).
 - **Proteção e backup (M37)**: três peças opcionais que o dono liga uma de cada vez (passo a passo em [../deploy-vps.md](../deploy-vps.md), seção 8). A **Cloudflare** pode ficar na frente do Caddy (o Caddy passa a confiar só nela e a VPS só atende a ela, via `ufw`); o **backup diário** (3h) manda o banco e as mídias, criptografados na própria VPS, para o R2 e avisa por e-mail (Healthchecks) se falhar; e há um **comando de restauração**. É o seguro da casa: o cofre fica em outro prédio e a chave só o dono tem.
 - **Teste de carga**: um ensaio geral que simula 10 vezes o movimento de uma Black Friday, numa cópia isolada do sistema, sem
   gastar nada com IA e sem mandar mensagem a ninguém.
 - **CI (integração contínua)**: um robô do GitHub que, a cada envio de código, roda lint, tipos, testes e build, **só das
   pastas que mudaram** (mexeu só no painel, o backend nem é testado).
 
-Fluxo típico: o dev liga a infra local, programa e testa; o CI valida no GitHub; o merge na `main` dispara o CD, que publica sozinho.
+Fluxo típico: o dev liga a infra local, programa e testa; o CI valida no GitHub; o merge na `main` **não** publica; o dono publica quando decide, pelo botão do CD.
 
 ## Responsabilidades
 
@@ -38,7 +39,7 @@ Fluxo típico: o dev liga a infra local, programa e testa; o CI valida no GitHub
 | Restaurar um backup (banco de conferência ou por cima da produção) | `infra/prod/restaurar.sh` |
 | Cloudflare na frente: IPs confiáveis no Caddy e firewall só para ela | `infra/prod/cloudflare-ips.sh`, `atendimento-cloudflare-ips.{service,timer}`, `infra/prod/Caddyfile` |
 | Decidir quais jobs do CI rodam e se o CD publica / roda o eval de passo real | `backend/scripts/mudancas.py` |
-| Publicar uma versão automaticamente (build do painel, envio por SSH, eval de passo real) | `.github/workflows/cd.yml` |
+| Publicar uma versão pelo botão manual (build do painel, envio por SSH, eval de passo real) | `.github/workflows/cd.yml` |
 | Receber o pedido do CD na VPS (comando forçado da chave SSH) | `infra/prod/receber-deploy.sh` |
 | Aplicar a versão na VPS (release, dependências, migrations, troca, rollback) | `infra/prod/deploy-remoto.sh` |
 | Teste de carga ponta a ponta sem custo | `infra/k6/` |
@@ -68,7 +69,7 @@ Fluxo típico: o dev liga a infra local, programa e testa; o CI valida no GitHub
 | `infra/prod/receber-deploy.sh` | Receptor SSH na VPS (`/usr/local/sbin/receber-deploy`): só entende `versao` e `implantar <sha> <dominio>`. |
 | `infra/prod/deploy-remoto.sh` | Lado VPS do deploy (releases, dependências, migrations, systemd, rollback; atualiza o receptor). |
 | `.github/workflows/ci.yml` | CI do GitHub Actions (job `mudancas` + 4 jobs filtrados por pasta). |
-| `.github/workflows/cd.yml` | CD: deploy automático após o CI verde da `main` e botão manual. |
+| `.github/workflows/cd.yml` | CD: deploy só pelo botão manual (`workflow_dispatch`; o gatilho `workflow_run` do CI saiu em 2026-12-19, spec 064). |
 | `backend/scripts/mudancas.py` | Decisor puro (só stdlib) usado pelo CI e pelo CD; testes em `backend/tests/unit/test_mudancas.py`. |
 
 ## Entidades e dados
@@ -211,21 +212,22 @@ O teste `backend/tests/unit/test_caddyfile.py` garante que a linha `DOMINIO {` c
 | `/etc/caddy/cloudflare/ips.caddy`, `/etc/caddy/origem/*.caddy` | Trechos que o Caddyfile importa (IPs da Cloudflare, gerado; certificado de origem, do dono). |
 
 **CD (`.github/workflows/cd.yml`)**: um único job `Implantar` (ambiente `producao` do GitHub, restrito à `main`, timeout de 40 min).
-Dois gatilhos: `workflow_run` do CI (só `conclusion == success` e só na `main`) e `workflow_dispatch` (botão manual). Toda decisão vem do
-`mudancas.py`; o YAML só faz o encanamento. Fila `concurrency: cd-producao` com `cancel-in-progress: false` (dois merges seguidos publicam um depois do outro).
+**Um único gatilho: `workflow_dispatch` (botão manual).** O gatilho `workflow_run` (CI verde na `main` publicava sozinho) e o `if` do job saíram em 2026-12-19
+(spec 064, EQ-498, decisão do dono: o merge não publica mais). Toda decisão vem do
+`mudancas.py`; o YAML só faz o encanamento. Fila `concurrency: cd-producao` com `cancel-in-progress: false` (dois cliques seguidos publicam um depois do outro).
 
 | Entrada do botão manual | Valores | Efeito |
 |---|---|---|
 | `ref` | commit, branch ou tag (padrão `main`) | O que publicar (para voltar de versão, o SHA de um commit antigo bom). |
 | `roteiro` (o nome ficou; é o eval de passo) | `automatico` (padrão), `forcar`, `pular` | `automatico`: roda o eval de passo só se a conversa da IA mudou; `forcar`: sempre; `pular`: nunca (o resumo registra). |
 
-O botão **sempre publica** (`--manual`), mesmo se só docs mudaram. O checkout é do SHA exato (`workflow_run.head_sha` ou o `ref`) com histórico completo.
+O botão **sempre publica** (`--manual`), mesmo se só docs mudaram. O checkout é do `inputs.ref` com histórico completo (`fetch-depth: 0`); a decisão recebe `--manual` incondicionalmente (não há mais teste de `EVENT_NAME` no passo; o resumo ainda imprime o gatilho, sempre `workflow_dispatch`).
 
 Passos do job, em ordem:
 
 1. **Configurar a chave SSH** (`DEPLOY_SSH_KEY` e `DEPLOY_KNOWN_HOSTS`, `umask 077`); o SSH usa `StrictHostKeyChecking=yes` e `BatchMode`.
 2. **Consultar a versão publicada**: `ssh <host> versao` (o receptor devolve o SHA do `REVISION`, vazio se for release legado).
-3. **Decidir**: o `mudancas.py` **do commit do workflow** (`git show "$GITHUB_SHA:backend/scripts/mudancas.py"`, porque o alvo do botão pode ser anterior à M24) roda `cd --publicado <sha> --novo <sha> --roteiro <modo> [--manual]` e lê `implantar`, `roteiro` e `motivo`.
+3. **Decidir**: o `mudancas.py` **do commit do workflow** (`git show "$GITHUB_SHA:backend/scripts/mudancas.py"`, porque o alvo do botão pode ser anterior à M24) roda `cd --publicado <sha> --novo <sha> --roteiro <modo> --manual` e lê `implantar`, `roteiro` e `motivo`.
 4. **Eval de passo com a LLM real** (só se `roteiro == true`; até o M44 era o roteiro da Power): `uv sync --frozen` e `uv run python -m evals.passo --modo real --teto-us 1.00 --confirmo-custo --saida $RUNNER_TEMP/eval`,
    com `continue-on-error`. As chaves (`ROTEIRO_ANTHROPIC_API_KEY` e `ROTEIRO_OPENAI_API_KEY`, separadas das de produção; o eval usa a do `LLM_PROVIDER`) e `LLM_PROVIDER`/`LLM_MODEL`/`LLM_FALLBACK_MODEL` (variáveis do ambiente) só existem **neste passo**.
    Código diferente de 0 vira `::warning::` e um bloco AVISO no resumo; **o deploy segue**:
@@ -325,10 +327,10 @@ flowchart TD
 
 ### CI (`.github/workflows/ci.yml`)
 
-Dispara **só em `push`** (sem `pull_request`: um push com PR aberto roda uma vez só); `concurrency` cancela execuções antigas da mesma ref, menos na `main` (lá cada merge roda inteiro, para não ficar sem CD); permissão só de leitura.
+Dispara **só em `push`** (sem `pull_request`: um push com PR aberto roda uma vez só); `concurrency` cancela execuções antigas da mesma ref, menos na `main` (lá cada merge roda inteiro: um CI cancelado deixaria os jobs filtrados daquele push sem rodar); permissão só de leitura.
 O job `mudancas` roda primeiro (`fetch-depth: 0`) e chama `backend/scripts/mudancas.py ci --base <sha> --head <sha>`, que escreve quatro saídas
 (`backend`, `frontend`, `erp-mock`, `infra`). Cada job abaixo declara `needs: mudancas` e `if: needs.mudancas.outputs[...] == 'true'`. **Job pulado conta como verde**
-(para o merge e para o CD).
+(para o merge; o CD não depende mais do CI).
 
 Base da comparação: na `main`, o `github.event.before` do push (zeros ou commit sumido = "base desconhecida" = tudo roda); nas outras branches, o `merge-base` com a `origin/main` (o PR inteiro, não só o último push).
 
@@ -350,7 +352,7 @@ Só biblioteca padrão (roda com `python3` no runner, antes do `uv sync`, e não
 | `jobs_ci(arquivos)` | Por prefixo: `backend/` (e, desde o M37, **tudo** de `infra/prod/`, além do `cd.yml`, do `openapi.json` e dos dados do erp-mock: os testes dessas coisas moram no backend), `frontend/`, `services/erp-mock/`, e `infra/` + `.env.example` + `.github/workflows/` para o job `infra`. `.md` fora de `backend/app/` não liga job nenhum. Mudou `.github/workflows/ci.yml` ou o próprio `mudancas.py`: **todos** os jobs rodam. |
 | `implantavel(arquivos)` | Falso só se **todos** os arquivos forem `docs/`, `.claude/`, `.github/` ou `*.md`. Exceção: `.md` dentro de `backend/app/` é código (o prompt do agente, `application/agente/templates/sistema_base.md`, muda o comportamento e precisa de deploy). |
 | `conversa_mudou(arquivos)` | Algum arquivo em `backend/app/application/agente/`, `application/perfil_atendimento/`, `application/llm.py`, `adapters/outbound/llm/`, `domain/`, `backend/evals/`, `backend/pyproject.toml` ou `backend/uv.lock`. |
-| `decidir_cd(arquivos, modo, manual)` | Automático e nada implantável: não publica. Senão: `forcar` roda o roteiro, `pular` não; `automatico` roda se a base é desconhecida (por segurança) ou se `conversa_mudou`. O botão manual (`manual=True`) sempre publica. |
+| `decidir_cd(arquivos, modo, manual)` | Sem `manual` e nada implantável: não publica (ramo que o `cd.yml` não usa mais, porque passa sempre `--manual`; fica no decisor e nos testes). Senão: `forcar` roda o roteiro, `pular` não; `automatico` roda se a base é desconhecida (por segurança) ou se `conversa_mudou`. `manual=True` sempre publica (é o que o CD faz hoje). |
 
 CLI: `mudancas.py ci --base <sha|vazio> --head <sha>` e `mudancas.py cd --publicado <sha|vazio> --novo <sha> --roteiro automatico|forcar|pular [--manual]`.
 Base vazia, só zeros, commit que não existe no clone ou `git diff` falho viram `None`.
@@ -432,35 +434,31 @@ graph TD
 
 ```mermaid
 sequenceDiagram
-    participant Dev as Merge na main
+    participant Dev as Dono (botao manual)
     participant CI as CI (push na main)
     participant CD as CD (runner GitHub)
     participant REC as receber-deploy (VPS)
     participant VPS as deploy-remoto.sh (VPS)
     participant SD as systemd
-    Dev->>CI: push (jobs filtrados por pasta)
-    CI-->>CD: workflow_run concluido com sucesso
+    Dev->>CI: merge na main (jobs filtrados por pasta; nao publica)
+    Dev->>CD: Actions > CD > Run workflow (ref e roteiro)
     CD->>REC: ssh versao (SHA publicado)
-    CD->>CD: mudancas.py cd (implantar? roteiro?)
-    alt nada implantavel (so docs/meta)
-        CD-->>Dev: resumo "nada publicado"
-    else implantar
-        opt conversa da IA mudou (ou forcar)
-            CD->>CD: evals.passo --modo real (LLM real, teto US$ 1,00, so avisa)
-        end
-        CD->>CD: npm run build com /api e confere o bundle
-        CD->>REC: ssh implantar sha dominio (tar no stdin)
-        REC->>REC: extrai release e grava REVISION
-        REC->>VPS: deploy-remoto.sh release dominio
-        VPS->>VPS: uv sync, npm ci, compose up, alembic upgrade head
-        VPS->>SD: troca link app e restart api, worker, painel
-        alt API e painel saudaveis
-            VPS-->>CD: OK release no ar
-            CD->>CD: confere https dominio /api/health e /login
-        else falhou
-            VPS->>SD: rollback para o release anterior
-            VPS-->>CD: erro (run vermelho)
-        end
+    CD->>CD: mudancas.py cd --manual (sempre implanta; roteiro?)
+    opt conversa da IA mudou (ou forcar)
+        CD->>CD: evals.passo --modo real (LLM real, teto US$ 1,00, so avisa)
+    end
+    CD->>CD: npm run build com /api e confere o bundle
+    CD->>REC: ssh implantar sha dominio (tar no stdin)
+    REC->>REC: extrai release e grava REVISION
+    REC->>VPS: deploy-remoto.sh release dominio
+    VPS->>VPS: uv sync, npm ci, compose up, alembic upgrade head
+    VPS->>SD: troca link app e restart api, worker, painel
+    alt API e painel saudaveis
+        VPS-->>CD: OK release no ar
+        CD->>CD: confere https dominio /api/health e /login
+    else falhou
+        VPS->>SD: rollback para o release anterior
+        VPS-->>CD: erro (run vermelho)
     end
 ```
 
@@ -546,12 +544,12 @@ Em produção, o destino do deploy **não está no repositório**: vem dos segre
 - **Teste de carga só local**: roda em Linux/WSL (usa `docker exec`, `ip route` etc.) e não está no CI.
 - **API fora do host do Docker volta a quebrar o webhook**: com a API no Windows (fluxo antigo) e sem `API_HOST_IP`, a Evolution leva `ECONNREFUSED 172.17.0.1:8000`, porque `host-gateway` aponta para a VM do WSL e não para o Windows.
 
-- **O merge na `main` é o deploy.** Desde 2026-12-15 o portão humano é a **avaliação local do dono** (`/executar` sobe a branch do PR no local e o merge só vem com o OK dele; CLAUDE.md §2); depois do merge, o único freio é o CI verde e, para a conversa da IA, o eval de passo real, que **só avisa** (reprovou, sem chave ou acima do teto: `::warning::` e bloco AVISO no resumo, e o deploy segue). Quem não ler o resumo do run publica mesmo assim. Cada rodada paga LLM real (estimativa de cerca de US$ 0,75 com o modelo do CD, anotada no CLAUDE.md §1.6; teto US$ 1,00 desde 2026-12-14).
+- **O merge na `main` NÃO é mais o deploy (desde 2026-12-19, spec 064).** Antes, o CI verde na `main` publicava sozinho (`workflow_run`); agora só o botão manual publica, e a VPS fica na versão anterior até alguém clicar (merge sem clique = código na `main` que não está no ar; o próximo clique leva tudo junto, inclusive migrations). O portão humano continua sendo a **avaliação local do dono** (`/executar` sobe a branch do PR no local e o merge só vem com o OK dele; CLAUDE.md §2). No clique, o único freio é, para a conversa da IA, o eval de passo real, que **só avisa** (reprovou, sem chave ou acima do teto: `::warning::` e bloco AVISO no resumo, e o deploy segue). Quem não ler o resumo do run publica mesmo assim. Cada rodada paga LLM real (estimativa de cerca de US$ 0,75 com o modelo do CD, anotada no CLAUDE.md §1.6; teto US$ 1,00 desde 2026-12-14).
 - **Teto do eval em vários lugares (atualizado no M45).** US$ 1,00 vive em `backend/evals/passo/__main__.py` (`TETO_PADRAO_US`) e **duas vezes** em `cd.yml` (`--teto-us 1.00` e o texto do aviso do código 4). (O US$ 0,70 do teste automático do perfil, `TETO_TESTE_US`, saiu junto com o teste na spec 045.) Mudar um sem os outros desalinha o CD.
-- **Primeiro deploy pelo CD exige o passo manual do dono** (chave dedicada, receptor instalado em `/usr/local/sbin/receber-deploy`, linha com comando forçado no `authorized_keys`, ambiente `producao` com segredos). O `workflow_run` só dispara com o `cd.yml` já na `main`, então o CD não pode ser testado antes do merge que o traz; esse primeiro deploy leva junto tudo que ficou sem publicar.
+- **Primeiro deploy pelo CD exige o passo manual do dono** (chave dedicada, receptor instalado em `/usr/local/sbin/receber-deploy`, linha com comando forçado no `authorized_keys`, ambiente `producao` com segredos). O ambiente `producao` só aceita a `main`, então o CD só roda com o workflow já na `main`. O primeiro deploy levou junto tudo que ficou sem publicar; hoje, como o merge não publica, o próximo clique faz o mesmo.
 - **A chave do CD publica código como root.** O comando forçado impede shell, mas o pacote enviado roda o `deploy-remoto.sh` como root na VPS. Por isso a chave só vive no ambiente `producao` (restrito à `main`); `DEPLOY_KNOWN_HOSTS` precisa ser conferido pela impressão digital do servidor.
 - **O receptor se atualiza um deploy atrasado.** O `deploy-remoto.sh` reinstala o `receber-deploy.sh` depois do health check; o receptor em execução (que chamou o script) segue a versão antiga até o deploy seguinte. Mudança no protocolo do receptor pede dois deploys.
-- **`concurrency` do CI não cancela na `main`.** Nas branches o push novo cancela o anterior; na `main` não, porque um CI cancelado sai `cancelled` no `workflow_run` (aquele merge ficaria sem CD) e os jobs filtrados do push dele não rodariam. O CD ainda compara com o commit **realmente publicado** (`REVISION`).
+- **`concurrency` do CI não cancela na `main`.** Nas branches o push novo cancela o anterior; na `main` não, porque um CI cancelado deixaria os jobs filtrados do push dele sem rodar (antes da spec 064 também deixaria o merge sem CD, que dependia do `workflow_run`). O CD ainda compara com o commit **realmente publicado** (`REVISION`).
 - **Release legado sem `REVISION` = base desconhecida.** `versao` volta vazio, o decisor trata como "tudo mudou" e roda o eval por segurança (`commit publicado desconhecido`). Vale para o primeiro deploy pelo CD.
 - **`.github/` não é implantável, mas `cd.yml` liga o CI.** Mudar só o `cd.yml` não publica nada (CD pula), mas liga os jobs `infra` e `backend` (o `test_workflow_cd.py` está no backend); só `ci.yml` e o `mudancas.py` ligam **todos** os jobs. Arquivos de fora do `backend/` que só os testes do backend conferem (receptor, `deploy-remoto.sh`, `cd.yml`, `openapi.json` do painel, dados do ERP simulado) também ligam o Backend: teste novo do backend que leia arquivo de fora precisa entrar em `CAMINHOS_JOB["backend"]`.
 - **`.md` do prompt do agente é código.** `backend/app/application/agente/templates/sistema_base.md` está dentro de `backend/app/`, então conta como implantável e como conversa da IA; qualquer outro `.md` fora de `backend/app/` é documentação.
@@ -569,7 +567,8 @@ Em produção, o destino do deploy **não está no repositório**: vem dos segre
 
 ## Specs relacionadas
 
-- [012-ci-enxuto-cd](../specs/012-ci-enxuto-cd/prd.md) ([tech-spec](../specs/012-ci-enxuto-cd/tech-spec.md)): CI só em push com filtro por pasta, CD automático no merge, receptor SSH e aposentadoria do `deploy.ps1`.
+- [012-ci-enxuto-cd](../specs/012-ci-enxuto-cd/prd.md) ([tech-spec](../specs/012-ci-enxuto-cd/tech-spec.md)): CI só em push com filtro por pasta, CD automático no merge (virou só botão manual na spec 064), receptor SSH e aposentadoria do `deploy.ps1`.
 - [027-cloudflare-protecao-backup](../specs/027-cloudflare-protecao-backup/prd.md) ([tech-spec](../specs/027-cloudflare-protecao-backup/tech-spec.md)): backup diário no R2 (`backup.sh`, `restaurar.sh`, `backup_retencao.py`), Caddy atrás da Cloudflare, `cloudflare-ips.sh`, timers instalados pelo `deploy-remoto.sh` e `infra/prod/` ligando o job `backend` do CI (#437 a #441).
 - [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md) ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)): cenário k6 `primeiras_simultaneas` e a checagem de respostas e de conversa única em `checar_contagem.py`.
+- [064-cd-so-manual](../specs/064-cd-so-manual/prd.md): o CD perdeu o gatilho `workflow_run`; só o botão manual publica e o merge na `main` não publica mais (EQ-498).
 - [035-eval-proximo-turno](../specs/035-eval-proximo-turno/prd.md) ([tech-spec](../specs/035-eval-proximo-turno/tech-spec.md)): o CI roda `python -m evals.passo --modo fake` no lugar do eval fake e do roteiro da Power; o CD roda `evals.passo --modo real` com teto de US$ 1,00 e lê `*-passo-*.json` no resumo (M45, EQ-222).

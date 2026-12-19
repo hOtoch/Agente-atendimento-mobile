@@ -75,11 +75,11 @@ copie os do dev. Troque `dominio.com` pelo seu domínio.
 ### Chave do Mercado Phone por loja (M36, spec 025)
 
 O deploy do M36 tira a chave do ERP do `.env` e passa a guardá-la **por loja, cifrada no banco**. Como o CD publica
-sozinho no merge, a ordem importa (o `.env` tem de estar pronto **antes**):
+pelo botão (antes de 2026-12-19, sozinho no merge), a ordem importa (o `.env` tem de estar pronto **antes**):
 
-1. **Antes do merge**: gere a `CHAVE_MESTRA_SEGREDOS` (comando na tabela acima) e ponha no `.env` da VPS
+1. **Antes de publicar**: gere a `CHAVE_MESTRA_SEGREDOS` (comando na tabela acima) e ponha no `.env` da VPS
    (`/opt/atendimento/app/.env`). Guarde uma cópia no mesmo backup das outras chaves.
-2. **Merge na `main`**: o CD publica e aplica a migration `0020` (cria `credencial_erp`; ela **não** copia nada do `.env`).
+2. **Publicar** (botão do CD; na época, o merge na `main`): o CD publica e aplica a migration `0020` (cria `credencial_erp`; ela **não** copia nada do `.env`).
    A partir daqui, até o passo 3, o ERP da Power **não sincroniza** (loja sem chave é pulada; o estoque salvo é mantido).
 3. **Rode a transição** na VPS (mesmo padrão dos outros comandos da equipe, ver seção 5; `--simular` antes, se quiser):
 
@@ -101,15 +101,18 @@ a chave mestra se perder, todas as lojas aparecem como "chave recusada" até col
 
 ## Atualizar a versão no ar (o CD)
 
-Depois do preparo (seções 2 e 3), do primeiro deploy e do passo único do CD (abaixo), **toda atualização é o merge na
-`main`**: o workflow [`cd.yml`](../.github/workflows/cd.yml) dispara quando o CI da `main` termina verde e publica sozinho.
-Não existe mais script na máquina do dono (o `deploy.ps1` e o clone em `D:\` saíram).
+Depois do preparo (seções 2 e 3), do primeiro deploy e do passo único do CD (abaixo), **toda atualização é o botão
+manual**: GitHub > Actions > CD > Run workflow (veja "Botão manual", abaixo). O workflow [`cd.yml`](../.github/workflows/cd.yml)
+tem **um único gatilho, o `workflow_dispatch`**. **O merge na `main` não publica mais** (decisão do dono em 2026-12-19, spec 064,
+EQ-498: ele testa tudo no local e publica quando decidir; até então o CI verde na `main` disparava o CD sozinho). Merge sem clicar
+no botão deixa a VPS na versão anterior. Não existe mais script na máquina do dono (o `deploy.ps1` e o clone em `D:\` saíram).
 
 O que o CD faz, em ordem (a decisão de cada passo vem de [`backend/scripts/mudancas.py`](../backend/scripts/mudancas.py), com testes):
 
-1. pergunta à VPS qual commit está no ar (`ssh … versao`) e compara com o novo (`git diff --name-only`);
-2. **só docs, `.claude/`, `.github/` ou `.md` fora de `backend/app/` mudaram** → não publica nada (o resumo do run diz isso). O prompt
-   do agente é `.md` dentro de `backend/app/`, então conta como código;
+1. faz o checkout do `ref` informado no botão (padrão `main`), pergunta à VPS qual commit está no ar (`ssh … versao`) e compara com o novo (`git diff --name-only`);
+2. a decisão (`mudancas.py cd`) recebe sempre `--manual`, então **o botão publica sempre**, mesmo que só docs, `.claude/`, `.github/` ou
+   `.md` fora de `backend/app/` tenham mudado (a regra "só isso não publica" do `mudancas.py` só vale sem `--manual`, que o CD não usa mais). O prompt
+   do agente é `.md` dentro de `backend/app/`, então conta como código para o eval;
 3. se a **conversa da IA mudou** (agente, perfil de atendimento, adaptadores da LLM, `domain/`, `evals/`, `pyproject.toml`/`uv.lock`),
    roda o **eval de passo** com a **LLM real** (veja "Eval real no CD", abaixo; era o roteiro da Power até o M44). Reprovou, sem chave ou acima do teto: só **avisa**, o deploy segue;
 4. faz o build do painel no runner (`NEXT_PUBLIC_API_URL=/api`) e recusa o bundle se tiver `localhost:8000`;
@@ -121,11 +124,11 @@ O que o CD faz, em ordem (a decisão de cada passo vem de [`backend/scripts/muda
 7. guarda os 3 releases mais recentes, confere `https://<dominio>/api/health` e `/login` e escreve o resumo do run (commit novo,
    publicado antes, se o eval rodou e por quê, resultado e custo do eval).
 
-Os deploys entram numa **fila** (`concurrency: cd-producao`, sem cancelar): dois merges seguidos publicam um depois do outro.
+Os deploys entram numa **fila** (`concurrency: cd-producao`, sem cancelar): dois cliques seguidos publicam um depois do outro.
 O `.env` de produção e as mídias do chat ficam em `/opt/atendimento/shared` (fora dos releases; cada release tem links para eles).
 Migrations só aditivas: o rollback volta o código, não desfaz migration. (A `0030`, spec 045, também é aditiva, mas **promove** versões de perfil pendentes: ver a seção do perfil de atendimento, mais abaixo.)
 
-**Exceção: a migration `0022` (spec 031) junta e apaga conversas duplicadas** (deixa uma conversa por lead e cria o índice único em `conversas.lead_id`); o rollback do código funciona com o índice único, mas as conversas apagadas não voltam. Antes do merge, confira na VPS quantas existem: `SELECT lead_id, count(*) FROM conversas GROUP BY 1 HAVING count(*) > 1;`. Se houver, avise o dono: a migration move as mensagens para a conversa mais recente, então nada se perde, mas o histórico vira uma conversa só.
+**Exceção: a migration `0022` (spec 031) junta e apaga conversas duplicadas** (deixa uma conversa por lead e cria o índice único em `conversas.lead_id`); o rollback do código funciona com o índice único, mas as conversas apagadas não voltam. Antes de publicar, confira na VPS quantas existem: `SELECT lead_id, count(*) FROM conversas GROUP BY 1 HAVING count(*) > 1;`. Se houver, avise o dono: a migration move as mensagens para a conversa mais recente, então nada se perde, mas o histórico vira uma conversa só.
 
 ### Botão manual (refazer, voltar de versão, forçar ou pular o eval)
 
@@ -136,7 +139,7 @@ GitHub > **Actions** > **CD** > **Run workflow**. Dois campos:
 | `ref` | commit, branch ou tag (padrão `main`) | O que publicar. Para **voltar de versão**, informe o SHA de um commit antigo bom. |
 | `roteiro` (o nome ficou; é o eval de passo) | `automatico` (padrão), `forcar`, `pular` | `automatico`: roda só se a conversa mudou em relação ao que está no ar. `forcar`: roda sempre. `pular`: nunca roda (emergência; o resumo registra o pulo). |
 
-O botão **sempre publica**, mesmo quando só docs mudaram (serve para refazer um deploy que falhou ou reaplicar o mesmo commit).
+O botão **sempre publica**, mesmo quando só docs mudaram (serve para publicar uma versão nova, refazer um deploy que falhou ou reaplicar o mesmo commit).
 Deixe "Use workflow from" em `main` (o ambiente `producao` só aceita a `main`); o commit a publicar é o campo `ref`.
 
 ### Eval real no CD (LLM paga)
@@ -194,8 +197,8 @@ Faça uma vez; nada disso é refeito a cada deploy. O primeiro deploy pelo CD s�
 
 6. **Teste**: Actions > CD > Run workflow com `roteiro = pular`. O resumo do run mostra o commit novo e o publicado antes.
 
-O `cd.yml` só dispara da `main`, então não dá para testar o CD antes do primeiro merge com ele. O primeiro deploy pelo CD
-(M24) leva junto tudo que ficou sem publicar; acompanhe o run.
+O ambiente `producao` só aceita a `main`, então o CD só roda com "Use workflow from" = `main`. O primeiro deploy pelo CD
+(M24) levou junto tudo que ficou sem publicar; como o merge não publica mais, o mesmo vale agora: o próximo clique leva tudo que entrou na `main` desde o último deploy. Acompanhe o run.
 
 ### Se o CD falhar
 
@@ -331,7 +334,7 @@ Depois de mudar o `.env`: `systemctl restart atendimento-api atendimento-worker`
 - **Backup**: não é mais pendência. O backup diário do banco e das mídias no R2, com aviso se falhar, e a restauração estão
   na seção 8 (partes 3 e 7). Os snapshots da hospedagem continuam valendo como segunda camada, mas **não** substituem o backup
   da seção 8: ficam no mesmo provedor da VPS.
-- Atualizar uma versão: o CD faz tudo (merge na `main` ou botão manual). À mão, só em emergência: refaça os passos 4 e 5
+- Atualizar uma versão: o CD faz tudo, pelo botão manual (o merge na `main` não publica). À mão, só em emergência: refaça os passos 4 e 5
   (o `alembic upgrade head` aplica migrations novas) e `systemctl restart atendimento-api atendimento-worker atendimento-painel`.
 
 ## 8. Cloudflare, Turnstile e backup (passo a passo do dono, M37)
@@ -403,7 +406,7 @@ Turnstile antes de o painel enviá-lo, **todo login dá erro**. Por isso: primei
 2. No GitHub: **Settings → Environments → producao → Variables → Add variable**: nome `NEXT_PUBLIC_TURNSTILE_SITE_KEY`,
    valor = a Site Key. É uma **variável**, não segredo (ela fica visível no JavaScript do painel de qualquer jeito).
 3. **Publique o painel de novo** para a chave entrar no build: Actions → **CD** → Run workflow, `ref = main`, `roteiro = pular`
-   (o botão sempre publica; ver "Botão manual"). Se a M37 ainda nem foi publicada, o próprio merge faz isso.
+   (o botão sempre publica; ver "Botão manual"). Se a M37 ainda nem foi publicada, este mesmo clique a publica.
 4. **Confira o painel** antes de continuar: `https://dominio.com/login` mostra o quadradinho de verificação do Turnstile e o
    login continua funcionando (a API ainda ignora o token).
 5. **Só agora** ponha o segredo na VPS e reinicie a API:

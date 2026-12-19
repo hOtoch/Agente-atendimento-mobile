@@ -79,7 +79,7 @@ Versões: o `backend/pyproject.toml` declara limites mínimos (`>=`); a coluna "
 | Infra local | Docker Compose | Postgres 16, Redis 7, Evolution | Sobe tudo com `bash infra/dev.sh up` (no Windows, o desenvolvimento inteiro roda dentro do WSL, no disco do próprio WSL). |
 | Produção | VPS Ubuntu + Caddy + systemd + Docker (só para Postgres/Redis/Evolution); Cloudflare opcional na frente (proxy, Turnstile) e R2 para o backup | ver [deploy-vps.md](deploy-vps.md) | Um domínio só: painel em `/`, API em `/api`. |
 | Carga | k6 | (imagem `grafana/k6`) | Teste de carga sem custo (LLM simulado). |
-| CI e CD | GitHub Actions | `actions/checkout@v4`, `setup-node@v4` (Node 24) | CI (só em `push`): job `mudancas` + backend, frontend, erp-mock, infra filtrados por pasta. CD (`cd.yml`): deploy automático na `main` e botão manual. |
+| CI e CD | GitHub Actions | `actions/checkout@v4`, `setup-node@v4` (Node 24) | CI (só em `push`): job `mudancas` + backend, frontend, erp-mock, infra filtrados por pasta. CD (`cd.yml`): deploy só pelo botão manual (o merge na `main` não publica). |
 
 Observação: o context.md §5 cita TanStack Query, mas o painel **não** o usa (decisão de 2026-11-20: hooks por feature com o cliente tipado). Não há `@tanstack/*` no `package.json`.
 
@@ -99,7 +99,7 @@ PS Power/                      raiz do repositório (aninhado em outro repo git:
 ├── services/erp-mock/         ERP simulado (FastAPI independente, com seu próprio pyproject/uv.lock)
 ├── infra/                     docker-compose, dev.sh, smoke.sh, k6/, prod/ (Caddy, systemd, receptor e deploy remoto)
 ├── docs/                      documentação (esta; guias temáticos; specs/ das tasks)
-└── .github/workflows/         ci.yml (CI) e cd.yml (deploy automático)
+└── .github/workflows/         ci.yml (CI) e cd.yml (deploy pelo botão manual)
 ```
 
 ### 3.1 Raiz e módulos fora do `backend/app`
@@ -845,7 +845,7 @@ São as duas variáveis `NEXT_PUBLIC_*` usadas em `frontend/src` (conferido por 
 
 ### Produção (VPS)
 
-Um domínio só: o **Caddy** termina o HTTPS, serve o painel (`next start`, 127.0.0.1:3000) em `/` e a API (uvicorn, 127.0.0.1:8000) em `/api/*` (o prefixo é removido; `flush_interval -1` para o SSE). API, worker e painel são três unidades **systemd** (`infra/prod/atendimento-*.service`); Postgres, Redis e Evolution seguem em Docker com portas presas em `127.0.0.1` (o job Infra do CI falha se alguma porta de produção sair de 127.0.0.1, porque portas do Docker passam por cima do ufw). O deploy é **automático**: o merge na `main` com o CI verde dispara o CD (`.github/workflows/cd.yml`), que builda o painel no runner com `NEXT_PUBLIC_API_URL=/api`, envia o pacote por SSH ao receptor da VPS (`infra/prod/receber-deploy.sh`, só aceita `versao` e `implantar`), cria release novo e faz rollback automático se API ou painel não responderem (`deploy-remoto.sh`). Só docs/`.claude/`/`.github/`/`.md` não publicam; o eval de passo real roda antes só se a conversa da IA mudou (ver [apps/infra.md](apps/infra.md) e [deploy-vps.md](deploy-vps.md)).
+Um domínio só: o **Caddy** termina o HTTPS, serve o painel (`next start`, 127.0.0.1:3000) em `/` e a API (uvicorn, 127.0.0.1:8000) em `/api/*` (o prefixo é removido; `flush_interval -1` para o SSE). API, worker e painel são três unidades **systemd** (`infra/prod/atendimento-*.service`); Postgres, Redis e Evolution seguem em Docker com portas presas em `127.0.0.1` (o job Infra do CI falha se alguma porta de produção sair de 127.0.0.1, porque portas do Docker passam por cima do ufw). O deploy é **só pelo botão manual** (Actions > CD > Run workflow; o merge na `main` **não** publica desde 2026-12-19, spec 064): o CD (`.github/workflows/cd.yml`) builda o painel no runner com `NEXT_PUBLIC_API_URL=/api`, envia o pacote por SSH ao receptor da VPS (`infra/prod/receber-deploy.sh`, só aceita `versao` e `implantar`), cria release novo e faz rollback automático se API ou painel não responderem (`deploy-remoto.sh`). O botão sempre publica; o eval de passo real roda antes só se a conversa da IA mudou (modo `automatico`; `forcar` e `pular` mandam) (ver [apps/infra.md](apps/infra.md) e [deploy-vps.md](deploy-vps.md)).
 
 **Cloudflare, backup e firewall (M37, spec 027; tudo ligado pelo dono em [deploy-vps.md](deploy-vps.md), seção 8, e opcional: sem os arquivos novos o Caddy age como antes).**
 
@@ -881,11 +881,9 @@ O CI dispara só em `push` (sem `pull_request`). O job `mudancas` roda `backend/
 ```mermaid
 graph LR
     PUSH["push"] --> CI["CI: mudancas + jobs por pasta"]
-    CI -->|"verde na main (workflow_run)"| CD["CD: cd.yml"]
-    BOTAO["botao manual: ref e eval"] --> CD
-    CD -->|"mudancas.py cd"| DEC{"algo implantavel?"}
-    DEC -- "so docs/meta" --> FIM["resumo: nada publicado"]
-    DEC -- sim --> ROT{"conversa da IA mudou?"}
+    CI -. "nao dispara o CD" .-> CD["CD: cd.yml"]
+    BOTAO["botao manual: ref e eval (unico gatilho)"] --> CD
+    CD -->|"mudancas.py cd --manual (sempre implanta)"| ROT{"conversa da IA mudou?"}
     ROT -- sim --> REAL["eval de passo real (LLM paga, teto US$ 1,00, so avisa)"]
     ROT -- nao --> BUILD
     REAL --> BUILD["build do painel e pacote"]
@@ -939,7 +937,7 @@ Itens verificados no código nesta geração da documentação:
 - **Teto do roteiro real em US$ 0,70 (M22).** *(Superado pelo M45: o teto do CD é US$ 1,00; o teste do perfil, que tinha o seu de US$ 0,70, saiu na spec 045; ver o item do M45 no fim desta lista.)* O roteiro da Power passou de 18 para 21 casos e o teto subiu de US$ 0,50 para US$ 0,70 no deploy (hoje `cd.yml`, `--teto-us`), em `evals/roteiro.py` e no teste automático de perfil (`TETO_TESTE_US`), por decisão do dono em 2026-12-05 (`CLAUDE.md` §1.6). Os valores precisam andar juntos.
 - **Cartão sem bandeira é teto, não preço exato (M22).** A proposta, as alternativas e o acordo usam a maior taxa entre as bandeiras quando o cliente não diz a bandeira; o valor aparece como "até" e `PagamentoInformado.bandeira` pode ser `None` em qualquer leitura da ficha.
 - **O FAQ lateral e as contas de pagamento saem do código, não do modelo (M23).** Nota fiscal, garantia por tipo e moeda vêm do perfil e do pagamento da loja (lidos a cada turno); juros, débito e pagamento dividido vêm de `consultar_preco` (`calcular_pagamento`, `parcela_ate`, `entrada_do_misto`). Frase de cliente fora dos padrões de regex não gera a nota do gancho (a IA ainda pode chamar a ferramenta pelo prompt); detalhes e limites em [apps/agente.md](apps/agente.md) ("Catálogo limpo e perguntas laterais").
-- **O merge na `main` é o deploy (M24).** Desde a spec 012 não há script na máquina do dono: o CD (`cd.yml`) publica sozinho depois do CI verde, o eval de passo real só roda quando a conversa da IA muda (lista em `backend/scripts/mudancas.py`) e só avisa se reprovar. A chave SSH do CD tem comando forçado (`receber-deploy.sh`), mas quem a tem publica código como root; ver [apps/infra.md](apps/infra.md) (pegadinhas) e [deploy-vps.md](deploy-vps.md).
+- **O merge na `main` era o deploy (M24); desde 2026-12-19 só o botão manual publica (spec 064, EQ-498).** Desde a spec 012 não há script na máquina do dono: o CD (`cd.yml`) tinha o gatilho `workflow_run` e publicava sozinho depois do CI verde; o dono tirou o gatilho para testar tudo no local antes. Merge sem clique deixa a VPS atrás da `main`. O eval de passo real só roda quando a conversa da IA muda (lista em `backend/scripts/mudancas.py`) e só avisa se reprovar. A chave SSH do CD tem comando forçado (`receber-deploy.sh`), mas quem a tem publica código como root; ver [apps/infra.md](apps/infra.md) (pegadinhas) e [deploy-vps.md](deploy-vps.md).
 - **A qualidade da IA (M25) é boletim do dia anterior, só para o admin geral (antes da M26, a "equipe").** O cron das 04h de Brasília confere por código as conversas reais (sem LLM) a partir do `rastro_turno`; se o worker estiver parado a essa hora, o dia fica "sem análise" e só o comando `scripts/qualidade.py` recupera (o rastro dura 30 dias). As checagens são heurísticas conservadoras e duplicam em parte as de `backend/evals/` até a M28. O trecho guardado com cada violação é anonimizado por padrões (telefone, e-mail, CPF, cartão, nomes) e vale 90 dias; por isso só `usuarios.admin` lê. Detalhes em [apps/qualidade-ia.md](apps/qualidade-ia.md).
 - **A troca só é dita no fim da avaliação e nenhuma frase com valor se repete (M27, spec 015).** Muda a decisão de 2026-12-05 (spec 010): `registrar_usado` só devolve o `texto_pronto` da estimativa quando tela, traseira, carcaça e bateria já foram respondidas (e uma vez, `estimativa_troca_dita`); antes disso devolve só o `maximo_sem_avarias`, que a IA diz se o cliente perguntar. O gancho `repeticao.depois` tira da resposta a frase com o mesmo valor em R$ ou o aviso de pré-análise da resposta anterior (`ultima_resposta_ia`). Estado novo vive no JSON do estado (sem migration). Ver [apps/agente.md](apps/agente.md).
 - **Parcelas sem juros até N (M27).** `regras_preco.sem_juros_ate` (migration 0018, padrão 1 = sem parcelamento sem juros) zera a taxa do cartão até N parcelas; vale só com `repassa_taxa`. Vem da tela de Preço (`GET/PUT /lojas/{loja_id}/config/preco`) e chega à IA em `consultar_preco` (`cartao.sem_juros_ate`, `frase_sem_juros`). Ver [apps/config-loja.md](apps/config-loja.md) e [apps/dominio.md](apps/dominio.md).
@@ -994,7 +992,7 @@ Itens verificados no código nesta geração da documentação:
 - [004-simulador-depuracao](specs/004-simulador-depuracao/prd.md): fim do chat público, chat do Simulador autenticado e rota de depuração (mapa de módulos, fluxo da mensagem, pipeline HTTP e SSE) ([tech-spec](specs/004-simulador-depuracao/tech-spec.md)).
 - [010-preco-sem-trava](specs/010-preco-sem-trava/prd.md): bandeira fora da conversa, estimativa da troca, gancho `repeticao` (nenhuma pergunta repetida), roteiro da Power com 21 casos e teto de US$ 0,70 (mapa do turno, pegadinhas 13.2) ([tech-spec](specs/010-preco-sem-trava/tech-spec.md)).
 - [011-catalogo-cadastro](specs/011-catalogo-cadastro/prd.md): catálogo limpo (cor única, "mais N", equivalente por nível), cadastro com nota fiscal, garantia por tipo, outras informações, moedas e regra do débito (migration 0015) e perguntas laterais respondidas pelo código ([tech-spec](specs/011-catalogo-cadastro/tech-spec.md)).
-- [012-ci-enxuto-cd](specs/012-ci-enxuto-cd/prd.md): CI só em push com filtro por pasta, CD automático no merge (`cd.yml`), receptor SSH na VPS e aposentadoria do `deploy.ps1`; ver [apps/infra.md](apps/infra.md).
+- [012-ci-enxuto-cd](specs/012-ci-enxuto-cd/prd.md): CI só em push com filtro por pasta, CD automático no merge (`cd.yml`; virou só botão manual na spec 064), receptor SSH na VPS e aposentadoria do `deploy.ps1`; ver [apps/infra.md](apps/infra.md).
 - [013-raio-x-producao](specs/013-raio-x-producao/prd.md): raio-x da produção (M25): análise diária da qualidade da IA, `usuarios.equipe` (substituída pelo admin na M26), rotas `/equipe/*` (hoje `/admin/*`), cron `analisar_qualidade`, migration 0016 e tela `/qualidade` (mapa de módulos, pipeline HTTP, tarefas assíncronas e variáveis `QUALIDADE_*`); ver [apps/qualidade-ia.md](apps/qualidade-ia.md) ([tech-spec](specs/013-raio-x-producao/tech-spec.md)).
 - [014-admin-geral](specs/014-admin-geral/prd.md): admin geral da plataforma (M26): login sem loja (`usuarios.admin`, migration 0017) no lugar da marca `equipe`, `/equipe/*` → `/admin/*`, rotas `/admin/lojas/...`, `loja_autorizada_admin_altera`, `domain/acesso.py` e tela `/lojas` (mapa de módulos, pipeline HTTP e erros); ver [apps/auth.md](apps/auth.md) ([tech-spec](specs/014-admin-geral/tech-spec.md)).
 - [015-troca-sem-repeticao](specs/015-troca-sem-repeticao/prd.md): troca só no fim da avaliação, frase com valor sem repetir, resposta em até 3 mensagens com "digitando...", foto pedida antes da escolha, parcelas com a troca, "sem juros até Nx" (migration 0018) e aviso do desconto da oportunidade única (M27) ([tech-spec](specs/015-troca-sem-repeticao/tech-spec.md)).
