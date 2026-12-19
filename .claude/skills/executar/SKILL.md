@@ -103,7 +103,7 @@ Siga a skill `/revisar` com o número do PR (loop de até 3 rodadas com o agente
      (`transitionJiraIssue`; nada fecha sozinho, não há `Closes`). Se a branch tem um merge da `main`
      (`canBeRebased` falso no GraphQL), use `--merge`. Conflito com a `main` → `git rebase origin/main`, bateria rápida, push com
      `--force-with-lease`, espere o CI e confira de novo no local antes do merge.
-  **O merge na `main` dispara o deploy** (CD, `.github/workflows/cd.yml`): publica sozinho se o CI da `main` ficar verde e algo implantável mudou. Acompanhe o run em `gh run list --workflow CD` e relate o resultado; se o CD falhar, avise o usuário (não tente outro deploy por conta própria; ver `docs/deploy-vps.md`).
+  **O merge na `main` não publica** (spec 064): o deploy é o botão manual do CD (Actions > CD > Run workflow), que só o dono aperta. Depois do merge, confira o CI da `main` e lembre o dono de que a produção só muda quando ele publicar (ver `docs/deploy-vps.md`).
 - **REPROVADO após 3 rodadas** → não faça merge; relate os bloqueantes restantes e pergunte como seguir.
 - Relate: tarefas concluídas no Jira, link do PR, veredito final e rodadas, o que ficou pendente.
 
