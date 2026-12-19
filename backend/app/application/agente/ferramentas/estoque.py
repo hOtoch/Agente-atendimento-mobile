@@ -6,6 +6,7 @@ import asyncio
 from dataclasses import replace
 from typing import Any
 
+from app.application.agente.aceite import parece_aceite
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.estado import EstadoAtendimento, chave_aparelho
 from app.application.config.modelos import LojaNaoEncontrada
@@ -736,12 +737,11 @@ async def _consultar_estoque(
     elif len(itens) == 1 or _novos_iguais(itens):
         i = itens[0]
         ja_aceita = estado.ficha.interesse.sku_estoque_confirmado == i.sku
-        if ja_aceita or _disse_tudo(
-            i,
-            capacidade_da_entrada,
-            condicao_da_entrada,
-            cor_da_entrada,
-            prefs,
+        aceitou_oferta = not ja_aceita and _aceitou_a_oferta(i, estado, ctx)
+        if (
+            ja_aceita
+            or aceitou_oferta
+            or _disse_tudo(i, capacidade_da_entrada, condicao_da_entrada, cor_da_entrada, prefs)
         ):
             ficha = ficha.com_interesse(
                 capacidade=i.capacidade,
@@ -750,7 +750,9 @@ async def _consultar_estoque(
             )
             etapa = {
                 "sku_confirmado": i.sku,
-                "mensagem": (
+                "mensagem": _ACEITOU_A_OFERTA
+                if aceitou_oferta
+                else (
                     "Só existe uma opção compatível, então o cliente já fica com ela: diga qual "
                     "é (a cor, se houver)."
                 ),
@@ -850,8 +852,33 @@ async def _consultar_estoque(
             estoque_consultado=True,
             bateria_avisada=novos_avisados,
             uso_perguntado=uso_perguntado,
+            oferta_unica=(
+                {"sku": oferta_unica.sku, "rodada": ctx.rodada}
+                if oferta_unica is not None
+                else None
+            ),
         ),
         passo,
+    )
+
+
+_ACEITOU_A_OFERTA = (
+    "O cliente aceitou a única opção que você ofereceu: ela já está separada para ele. Não "
+    "ofereça de novo nem volte à capacidade ou à cor; siga o objetivo do turno."
+)
+
+
+def _aceitou_a_oferta(
+    item: ItemEstoque, estado: EstadoAtendimento, ctx: ContextoFerramentas
+) -> bool:
+    """A fala do cliente e um aceite curto ("pode ser", "sim", "serve") da opcao unica que a IA
+    ofereceu numa rodada ANTERIOR. A LLM pode ler o "pode ser" como "tanto faz" e consultar de
+    novo em vez de chamar `confirmar_item`: o codigo confirma (caso real de 2026-12-19)."""
+    oferta = estado.oferta_unica or {}
+    return (
+        oferta.get("sku") == item.sku
+        and oferta.get("rodada") != ctx.rodada
+        and parece_aceite(ctx.fala_do_cliente or "")
     )
 
 

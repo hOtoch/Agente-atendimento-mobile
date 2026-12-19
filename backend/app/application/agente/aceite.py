@@ -1,8 +1,8 @@
 """`parece_aceite`: o cliente aceitou a ficha de confirmacao? (funcao pura, sem IO)
 
 Conservadora de proposito: na duvida devolve False e a IA pergunta de novo. Aceite e uma fala
-curta com um marcador afirmativo (sim, isso, pode fechar, fechado, confirmo, ok, 👍...) que nao
-e pergunta, nao nega e nao pede desconto, brinde ou mudanca.
+curta com um marcador afirmativo (sim, isso, pode fechar, fechado, confirmo, serve, ok, 👍...)
+que nao e pergunta, nao nega e nao pede desconto, brinde ou mudanca.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ _MAX_PALAVRAS = 20
 _EMOJIS = ("👍", "✅", "👌", "🤝", "🙌", "🤙", "💪")
 _AFIRMATIVOS = re.compile(
     r"\b(sim|isso|pode|pode fechar|fechado|fechou|confirmo|confirmado|confirma|confirmar|certo|"
-    r"correto|beleza|bora|"
+    r"correto|beleza|bora|serve|"
     r"ok|okay|okey|perfeito|show|combinado|aceito|vamos|topo|positivo|tudo certo|ta bom|"
     r"esta bom|esta certo|isso mesmo)\b"
 )
