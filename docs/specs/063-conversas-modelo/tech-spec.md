@@ -80,7 +80,7 @@ O `_fechar_objetivo` já marca `uso_perguntado` quando o objetivo final é `USO`
 Nada disso entra na mensagem de estado nem no bloco da loja: o prefixo continua igual para todas as lojas e cacheável.
 
 ## Dados e migrations
-Nenhuma. Nenhuma coluna, evento ou chave de estado novo. O tipo `lacuna` do evento `saida_corrigida` é só um valor novo do campo `tipo`.
+Nenhuma migration nem coluna. O tipo `lacuna` do evento `saida_corrigida` é só um valor novo do campo `tipo`. A correção da avaliação local (2026-12-19) criou a chave de estado `oferta_unica` (`{sku, rodada}`, com padrão: o estado antigo é lido igual): o `consultar_estoque` grava a opção única oferecida e, numa rodada seguinte, com a mesma opção e uma fala de aceite curta (`parece_aceite`, que passou a contar "serve"), confirma o sku em vez de oferecer de novo.
 
 ## Critério de aceite → teste
 | Critério (PRD) | Teste | Tipo |
@@ -127,3 +127,4 @@ Nenhuma. Nenhuma coluna, evento ou chave de estado novo. O tipo `lacuna` do even
 |---|---|
 | 2026-12-18 | Rascunho inicial |
 | 2026-12-18 | T2 (EQ-489): duas linhas na tabela das cores, decididas na implementação (2º pedido do valor em frase; bateria pedida sem dado segue em lista, como a regra da bateria) |
+| 2026-12-19 | Avaliação local do dono: o "pode ser" à opção única repetia a oferta. Chave de estado `oferta_unica` e aceite curto confirmando a opção no `consultar_estoque` (teste `test_estoque_opcao_unica_aceite.py`) |

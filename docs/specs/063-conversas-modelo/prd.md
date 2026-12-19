@@ -56,6 +56,7 @@ A IA conduzir a conversa como um bom vendedor da loja, aprendendo com 5 conversa
 - O exemplo mostra um passo e o objetivo do turno manda outro → vale o objetivo do turno. Cada exemplo mostra o objetivo que a IA estava seguindo, para ela aprender a seguir o objetivo, não a ordem do exemplo.
 - Cliente fala a marca e o modelo juntos depois da pergunta do uso ("quero o 13 mesmo") → a IA segue pelo modelo, sem insistir no orçamento.
 - Cliente não responde o uso nem o orçamento → as perguntas não se repetem (regra de hoje).
+- O cliente responde "pode ser" (ou "sim", "serve") à única opção que a IA ofereceu → o aparelho fica confirmado e a IA segue; a oferta não se repete (caso da avaliação local de 2026-12-19).
 - Prompt maior → cerca de 1,3 mil tokens a mais nas instruções fixas, que ficam no cache. Estimativa: US$ 0,005 a US$ 0,01 a mais por conversa, sobre ~US$ 0,079 hoje.
 
 ## Fora do escopo
@@ -84,3 +85,4 @@ A IA conduzir a conversa como um bom vendedor da loja, aprendendo com 5 conversa
 | Data | Mudança |
 |---|---|
 | 2026-12-18 | Rascunho inicial |
+| 2026-12-19 | Caso de borda do aceite curto à opção única (avaliação local do dono) |
